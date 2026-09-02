@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 
 
@@ -30,10 +31,10 @@ THRESHOLDS = {1: 55, 2: 60, 3: 65, 4: 70, 5: 75, 6: 80, 7: 84, 8: 88, 9: 92, 10:
 MAX_REVISIONS = {0: 0, 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 3, 8: 3, 9: 4, 10: 5}
 
 
-def dimension(value: str) -> tuple[str, float]:
+def dimension(value: str) -> tuple[str, int]:
     try:
         key, score_text = value.split("=", 1)
-        score = float(score_text)
+        score = int(score_text)
     except ValueError as exc:
         raise argparse.ArgumentTypeError("Use KEY=SCORE") from exc
     if key not in WEIGHTS:
@@ -68,6 +69,12 @@ def parse_args() -> argparse.Namespace:
         help="Required once for each of: " + ", ".join(HARD_GATES),
     )
     parser.add_argument("--needs-user-decision", action="store_true")
+    parser.add_argument(
+        "--repairability",
+        choices=("repairable", "prohibited_core", "needs_human", "not_applicable"),
+        default="not_applicable",
+    )
+    parser.add_argument("--target-hash", help="Exact sha256:<64 hex> digest of the reviewed artifact")
     parser.add_argument("--dimension", action="append", default=[], type=dimension)
     return parser.parse_args()
 
@@ -76,6 +83,8 @@ def main() -> int:
     args = parse_args()
     if args.revision_round < 0:
         raise SystemExit("revision round cannot be negative")
+    if args.target_hash and not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", args.target_hash):
+        raise SystemExit("--target-hash must be sha256:<64 hex>")
 
     supplied_gates: dict[str, str] = {}
     for key, status in args.hard_gate:
@@ -83,29 +92,43 @@ def main() -> int:
             raise SystemExit(f"Hard gate supplied more than once: {key}")
         supplied_gates[key] = status
     missing_gates = [key for key in HARD_GATES if key not in supplied_gates]
-    hard_gates = {key: supplied_gates.get(key, "unknown") for key in HARD_GATES}
-    hard_gate_failure_count = sum(status != "pass" for status in hard_gates.values())
+    hard_gate_statuses = {key: supplied_gates.get(key, "unknown") for key in HARD_GATES}
+    hard_gates = {key: {"status": status, "notes": []} for key, status in hard_gate_statuses.items()}
+    hard_gate_failure_count = sum(status != "pass" for status in hard_gate_statuses.values())
 
     base = {
+        "schema_version": "2.0",
         "review_level": args.level,
         "revision_round": args.revision_round,
         "max_revision_rounds": MAX_REVISIONS[args.level],
         "hard_gates": hard_gates,
         "hard_gate_failure_count": hard_gate_failure_count,
         "missing_hard_gates": missing_gates,
+        "repairability": args.repairability,
+        "target_hash": args.target_hash,
     }
     if missing_gates:
         result = {**base, "mode": "scored" if args.level else "pass_through", "decision": "reject", "reason": "hard_gate_evidence_missing"}
-    elif any(status == "fail" for status in hard_gates.values()):
-        result = {**base, "mode": "scored" if args.level else "pass_through", "decision": "reject", "reason": "hard_gate_failed"}
-    elif any(status == "unknown" for status in hard_gates.values()):
+    elif any(status == "unknown" for status in hard_gate_statuses.values()):
         result = {**base, "mode": "scored" if args.level else "pass_through", "decision": "escalate", "reason": "hard_gate_unknown"}
+    elif any(status == "fail" for status in hard_gate_statuses.values()):
+        if args.repairability == "repairable" and args.revision_round < MAX_REVISIONS[args.level]:
+            decision, reason = "revise", "hard_gate_repairable"
+        elif args.repairability == "needs_human":
+            decision, reason = "escalate", "hard_gate_needs_human"
+        else:
+            decision, reason = "reject", "hard_gate_prohibited_core"
+        result = {**base, "mode": "scored" if args.level else "pass_through", "decision": decision, "reason": reason}
     elif args.needs_user_decision:
         result = {**base, "mode": "scored" if args.level else "pass_through", "decision": "escalate", "reason": "user_decision_required"}
     elif args.level == 0:
         result = {**base, "mode": "pass_through", "decision": "pass", "pass_threshold": None, "quality_score": None, "dimension_floor": None, "dimension_floor_satisfied": None}
     else:
-        scores = dict(args.dimension)
+        scores: dict[str, int] = {}
+        for key, score in args.dimension:
+            if key in scores:
+                raise SystemExit(f"Dimension supplied more than once: {key}")
+            scores[key] = score
         active = ACTIVE.get(args.level, tuple(WEIGHTS))
         missing = [key for key in active if key not in scores]
         if missing:

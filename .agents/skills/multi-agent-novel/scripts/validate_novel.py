@@ -10,6 +10,8 @@ import re
 import sys
 from pathlib import Path
 
+import yaml
+
 
 REQUIRED_FILES = (
     "project.yaml",
@@ -54,6 +56,33 @@ HASH = re.compile(r"sha256:[0-9a-fA-F]{64}\Z")
 PASS_DECISION = re.compile(r"(?im)^\s*decision\s*:\s*['\"]?pass\b")
 
 
+def load_yaml(path: Path) -> dict:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def frontmatter(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---"):
+        return {}
+    match = re.match(r"\A---\s*\n(.*?)\n---(?:\s*\n|\Z)", text, re.DOTALL)
+    if not match:
+        return {}
+    data = yaml.safe_load(match.group(1))
+    return data if isinstance(data, dict) else {}
+
+
+def byte_hash(path: Path) -> str:
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def gate_status(value: object) -> str | None:
+    if isinstance(value, dict):
+        status = value.get("status")
+        return str(status).lower() if status is not None else None
+    return str(value).lower() if value is not None else None
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workspace", type=Path)
@@ -79,63 +108,65 @@ def review_files(root: Path, target_hint: str) -> list[Path]:
 
 
 def report_passes(path: Path) -> bool:
-    text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         try:
-            return str(json.loads(text).get("decision", "")).lower() == "pass"
+            return str(json.loads(path.read_text(encoding="utf-8")).get("decision", "")).lower() == "pass"
         except (json.JSONDecodeError, AttributeError):
             return False
-    return bool(PASS_DECISION.search(text))
+    return str(frontmatter(path).get("decision", "")).lower() == "pass"
 
 
 def report_hard_gates_pass(path: Path) -> bool:
-    text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         try:
-            gates = json.loads(text).get("hard_gates", {})
-            return all(
-                (gates.get(key, {}).get("status") if isinstance(gates.get(key), dict) else gates.get(key)) == "pass"
-                for key in HARD_GATES
-            )
+            gates = json.loads(path.read_text(encoding="utf-8")).get("hard_gates", {})
         except (json.JSONDecodeError, AttributeError):
             return False
-    return all(
-        re.search(rf"(?im)^\s*(?:-\s*)?{re.escape(key)}\s*:\s*['\"]?pass\b", text)
-        for key in HARD_GATES
-    )
+    else:
+        gates = frontmatter(path).get("hard_gates", {})
+    return isinstance(gates, dict) and all(gate_status(gates.get(key)) == "pass" for key in HARD_GATES)
 
 
 def report_mode(path: Path) -> str | None:
-    text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         try:
-            value = json.loads(text).get("mode")
+            value = json.loads(path.read_text(encoding="utf-8")).get("mode")
             return str(value) if value is not None else None
         except (json.JSONDecodeError, AttributeError):
             return None
-    return scalar(text, "mode")
+    value = frontmatter(path).get("mode")
+    return str(value) if value is not None else None
 
 
 def report_decision(path: Path) -> str | None:
-    text = path.read_text(encoding="utf-8")
     if path.suffix.lower() == ".json":
         try:
-            value = json.loads(text).get("decision")
+            value = json.loads(path.read_text(encoding="utf-8")).get("decision")
             return str(value).lower() if value is not None else None
         except (json.JSONDecodeError, AttributeError):
             return None
-    value = scalar(text, "decision")
+    value = frontmatter(path).get("decision")
     return value.lower() if value else None
 
 
-def continuity_report_passes(path: Path) -> bool:
-    text = path.read_text(encoding="utf-8")
+def report_target_hash(path: Path) -> str | None:
     if path.suffix.lower() == ".json":
         try:
-            return str(json.loads(text).get("status", "")).lower() == "pass"
+            value = json.loads(path.read_text(encoding="utf-8")).get("target_hash")
+        except (json.JSONDecodeError, AttributeError):
+            return None
+    else:
+        value = frontmatter(path).get("target_hash")
+    return str(value).lower() if value is not None else None
+
+
+def continuity_report_passes(path: Path) -> bool:
+    if path.suffix.lower() == ".json":
+        try:
+            return str(json.loads(path.read_text(encoding="utf-8")).get("status", "")).lower() == "pass"
         except (json.JSONDecodeError, AttributeError):
             return False
-    return scalar(text, "status") == "pass"
+    return str(frontmatter(path).get("status", "")).lower() == "pass"
 
 
 def concrete(value: str | None) -> bool:
@@ -174,6 +205,37 @@ def state_artifact(
     return target
 
 
+def mapped_artifact(
+    root: Path, entry: object, label: str, errors: list[str]
+) -> Path | None:
+    if not isinstance(entry, dict):
+        errors.append(f"{label} must be a path/hash mapping")
+        return None
+    path_value = entry.get("path")
+    hash_value = entry.get("hash")
+    if not concrete(str(path_value) if path_value is not None else None):
+        errors.append(f"{label}.path must be concrete")
+        return None
+    relative = Path(str(path_value))
+    if relative.is_absolute():
+        errors.append(f"{label}.path must be workspace-relative")
+        return None
+    target = (root / relative).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        errors.append(f"{label}.path escapes the novel workspace")
+        return None
+    if not target.is_file():
+        errors.append(f"{label}.path is missing: {path_value}")
+        return None
+    if not isinstance(hash_value, str) or not HASH.fullmatch(hash_value):
+        errors.append(f"{label}.hash must be a concrete sha256 digest")
+    elif byte_hash(target).lower() != hash_value.lower():
+        errors.append(f"{label}.hash does not match the artifact contents")
+    return target
+
+
 def main() -> int:
     args = parse_args()
     root = args.workspace.expanduser().resolve()
@@ -199,6 +261,27 @@ def main() -> int:
         requirements = (root / "requirements.md").read_text(encoding="utf-8")
         outline = (root / "outline/outline.md").read_text(encoding="utf-8")
         state_text = (root / "state/run-state.yaml").read_text(encoding="utf-8")
+        project_data = load_yaml(root / "project.yaml")
+        state_data = load_yaml(root / "state/run-state.yaml")
+        try:
+            schema_version = int(project_data.get("schema_version", 1))
+        except (TypeError, ValueError):
+            schema_version = -1
+            errors.append("project.yaml schema_version must be an integer")
+        if schema_version not in {1, 2}:
+            errors.append(f"Unsupported project schema_version: {schema_version}")
+        if schema_version == 2:
+            for relative in (
+                "outline/story-ledger.md",
+                "research/proposals/_template.yaml",
+                "final/_manifest-template.yaml",
+            ):
+                if not (root / relative).is_file():
+                    errors.append(f"Missing v2 file: {relative}")
+            if state_data.get("schema_version") != 2:
+                errors.append("v2 project requires state schema_version: 2")
+            if state_data.get("validation_mode") not in {"script", "manual"}:
+                errors.append("v2 state validation_mode must be script or manual")
 
         review_text = scalar(project_text, "review_level")
         try:
@@ -234,6 +317,32 @@ def main() -> int:
             if f"{key}:" not in state_text:
                 errors.append(f"State is missing {key}")
 
+        if schema_version == 2:
+            tasks = state_data.get("tasks", {})
+            if not isinstance(tasks, dict):
+                errors.append("v2 state tasks must be a mapping")
+            else:
+                valid_task_statuses = {"queued", "running", "produced", "validated", "committed", "failed", "stale"}
+                for task_key, task in tasks.items():
+                    if not isinstance(task, dict):
+                        errors.append(f"Task {task_key} must be a mapping")
+                        continue
+                    if task.get("status") not in valid_task_statuses:
+                        errors.append(f"Task {task_key} has invalid status")
+                    allowed = task.get("allowed_writes", [])
+                    if not isinstance(allowed, list):
+                        errors.append(f"Task {task_key} allowed_writes must be a list")
+            for line_no, line in enumerate((root / "state/events.jsonl").read_text(encoding="utf-8").splitlines(), 1):
+                if not line.strip():
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    errors.append(f"events.jsonl line {line_no} is not valid JSON")
+                    continue
+                if not isinstance(event, dict) or not event.get("event_id") or not event.get("type"):
+                    errors.append(f"events.jsonl line {line_no} lacks event_id/type")
+
         mermaid_blocks = re.findall(r"(?is)```mermaid\s+.*?```", outline)
         if len(mermaid_blocks) < 4:
             errors.append("Outline must contain at least four Mermaid views")
@@ -244,12 +353,12 @@ def main() -> int:
         ):
             if not re.search(pattern, outline):
                 errors.append(f"Outline is missing Mermaid view: {marker}")
-        relationship = re.search(
-            r"(?is)##\s*(?:人物关系|Character\s+Relations?).*?```mermaid\s*(?:graph|flowchart)\s+(?:LR|RL|TD|BT)\b",
+        graph_views = re.findall(
+            r"(?is)```mermaid\s*(?:graph|flowchart)\s+(?:LR|RL|TD|BT)\b",
             outline,
         )
-        if not relationship:
-            errors.append("Outline is missing a Mermaid character-relationship view")
+        if len(graph_views) < 2:
+            errors.append("Outline needs distinct causal and character-relationship graph views")
 
         if phase in OUTLINE_REVIEWED_PHASES:
             for label, text in (

@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -20,6 +21,7 @@ FILE_MAP = {
     "project.yaml": "project.yaml",
     "requirements.md": "requirements.md",
     "outline.md": "outline/outline.md",
+    "story-ledger.md": "outline/story-ledger.md",
     "continuity-ledger.md": "canon/continuity-ledger.md",
     "world.md": "canon/world.md",
     "timeline.md": "canon/timeline.md",
@@ -31,6 +33,8 @@ FILE_MAP = {
     "continuity-report.md": "continuity/_template.md",
     "state.yaml": "state/run-state.yaml",
     "sources.yaml": "research/sources.yaml",
+    "research-proposal.yaml": "research/proposals/_template.yaml",
+    "final-manifest.yaml": "final/_manifest-template.yaml",
 }
 GUIDE_ROLES = ("outline", "character", "dialogue", "environment", "review", "director")
 
@@ -52,6 +56,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mode", choices=("interactive", "autopilot"), default="interactive")
     parser.add_argument("--planned-volumes", type=int, default=1)
     parser.add_argument("--planned-chapters", type=int, default=30)
+    parser.add_argument("--planning-mode", choices=("auto", "full_book", "rolling_wave"), default="auto")
+    parser.add_argument("--planning-horizon", type=int, default=3)
     parser.add_argument("--if-exists", choices=("resume", "error"), default="resume")
     return parser.parse_args()
 
@@ -75,7 +81,7 @@ def main() -> int:
     args = parse_args()
     if not SLUG_RE.fullmatch(args.slug):
         raise SystemExit("--slug must use lowercase ASCII letters, digits, and internal hyphens (max 64 chars)")
-    if args.planned_volumes < 1 or args.planned_chapters < 1:
+    if args.planned_volumes < 1 or args.planned_chapters < 1 or args.planning_horizon < 1:
         raise SystemExit("planned volume and chapter counts must be positive integers")
 
     root = Path(args.root).expanduser().resolve()
@@ -83,9 +89,14 @@ def main() -> int:
     ensure_within(root, target)
 
     if target.exists():
-        if args.if_exists == "resume" and (target / "project.yaml").is_file():
-            print(json.dumps({"status": "existing", "workspace": str(target)}, ensure_ascii=False))
+        required_existing = [target / relative for relative in FILE_MAP.values()]
+        required_existing.extend(target / "guides" / role / "guide.md" for role in GUIDE_ROLES)
+        if args.if_exists == "resume" and all(path.is_file() for path in required_existing):
+            print(json.dumps({"status": "existing", "workspace": str(target), "structure_check": "pass"}, ensure_ascii=False))
             return 0
+        if args.if_exists == "resume":
+            missing = [str(path.relative_to(target)) for path in required_existing if not path.is_file()]
+            raise SystemExit("Existing workspace is incomplete; inspect or migrate it instead of resuming: " + ", ".join(missing))
         raise SystemExit(f"Target already exists and is not resumable: {target}")
 
     template = Path(__file__).resolve().parents[1] / "assets" / "novel-template"
@@ -95,6 +106,9 @@ def main() -> int:
 
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     run_id = f"RUN-{dt.datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:8]}"
+    planning_mode = args.planning_mode
+    if planning_mode == "auto":
+        planning_mode = "rolling_wave" if args.planned_chapters > 24 else "full_book"
     values = {
         "{{slug}}": args.slug,
         "{{书名}}": args.title,
@@ -103,24 +117,35 @@ def main() -> int:
         "{{workflow-mode}}": args.mode,
         "{{planned-volumes}}": str(args.planned_volumes),
         "{{planned-chapters}}": str(args.planned_chapters),
+        "{{planning-mode}}": planning_mode,
+        "{{planning-horizon}}": str(args.planning_horizon),
         "{{user-approval-status}}": "pending" if args.mode == "interactive" else "not_required",
         "{{ISO-8601}}": now,
         "{{id}}": run_id.removeprefix("RUN-"),
     }
 
+    root.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{args.slug}.init-", dir=root)).resolve()
+    ensure_within(root, staging)
     try:
         for source_name, relative_target in FILE_MAP.items():
-            render_text(template / source_name, target / relative_target, values)
+            render_text(template / source_name, staging / relative_target, values)
         for role in GUIDE_ROLES:
             role_values = dict(values)
             role_values["{{role}}"] = role
-            render_text(template / "guide.md", target / "guides" / role / "guide.md", role_values)
-        (target / "state" / "events.jsonl").write_text("", encoding="utf-8")
-        for relative in ("canon/characters", "research/notes", "state/checkpoints"):
-            (target / relative).mkdir(parents=True, exist_ok=True)
-    except Exception:
+            render_text(template / "guide.md", staging / "guides" / role / "guide.md", role_values)
+        (staging / "state" / "events.jsonl").write_text("", encoding="utf-8")
+        for relative in ("canon/characters", "research/notes", "research/proposals", "learning", "state/checkpoints", "final"):
+            (staging / relative).mkdir(parents=True, exist_ok=True)
+        missing_created = [relative for relative in FILE_MAP.values() if not (staging / relative).is_file()]
+        if missing_created:
+            raise RuntimeError("Staging validation failed: " + ", ".join(missing_created))
         if target.exists():
-            shutil.rmtree(target)
+            raise FileExistsError(f"Target appeared during initialization: {target}")
+        staging.replace(target)
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging)
         raise
 
     print(
@@ -132,6 +157,10 @@ def main() -> int:
                 "mode": args.mode,
                 "planned_volumes": args.planned_volumes,
                 "planned_chapters": args.planned_chapters,
+                "planning_mode": planning_mode,
+                "planning_horizon": args.planning_horizon,
+                "schema_version": 2,
+                "initialization": "atomic_staging_rename",
                 "next_action": "clarify_requirements",
             },
             ensure_ascii=False,
