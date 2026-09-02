@@ -1,0 +1,10 @@
+schema_version: 2
+proposal_id: "RP-{{task-id}}"
+task_id: "{{task-id}}"
+role: "{{role}}"
+status: proposed
+gap: "{{specific gap}}"
+candidate_guide_entries: []
+candidate_sources: []
+copyright_check: pending
+merge_owner: research_curator

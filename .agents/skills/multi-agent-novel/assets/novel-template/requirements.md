@@ -1,5 +1,5 @@
 ---
-schema_version: 1
+schema_version: 2
 status: clarifying
 requirements_version: 1
 source_prompt_hash: "sha256:{{hash}}"
@@ -27,6 +27,8 @@ source_prompt_hash: "sha256:{{hash}}"
 - 必须出现：{{内容或“无”}}
 - 禁止出现：{{内容或“无”}}
 - 合法合规/年龄分级边界：{{内容}}
+- 用户指定司法辖区（未指定则为 null）：{{内容}}
+- 隐私与现实人物边界：{{内容}}
 
 ## 可逆假设
 

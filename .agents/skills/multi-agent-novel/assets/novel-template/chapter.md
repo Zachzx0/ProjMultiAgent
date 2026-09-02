@@ -1,11 +1,10 @@
 ---
-schema_version: 1
+schema_version: 2
 chapter_id: "{{chapter-id}}"
 packet_id: "PKT-{{chapter-id}}-v001"
 outline_version: 1
 revision_round: 0
 status: integrated
-content_hash: "sha256:{{hash}}"
 ---
 
 # {{章名}}

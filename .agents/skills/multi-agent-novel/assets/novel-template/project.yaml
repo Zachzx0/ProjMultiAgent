@@ -1,4 +1,4 @@
-schema_version: 1
+schema_version: 2
 project_id: "novel-{{slug}}"
 title: "{{书名}}"
 language: zh-CN
@@ -13,6 +13,8 @@ structure:
   planned_volumes: {{planned-volumes}}
   planned_stages_per_volume: 3
   planned_chapters: {{planned-chapters}}
+  planning_mode: {{planning-mode}}
+  detailed_horizon_chapters: {{planning-horizon}}
 
 writing:
   pov: third_limited
@@ -24,10 +26,20 @@ constraints:
   required: []
   forbidden: []
   style_preferences: []
+  jurisdiction: null
+  age_rating: null
+  privacy_boundaries: []
+
+quality_profile:
+  primary_promises: []
+  emphasis: []
+  weight_overrides: {}
 
 workflow:
   mode: {{workflow-mode}}
   outline_gate_required: true
   chapter_by_chapter: true
   allow_parallel_writers: true
+  single_prose_owner_per_beat: true
+  specialist_delivery: mixed
   preserve_user_edits: true

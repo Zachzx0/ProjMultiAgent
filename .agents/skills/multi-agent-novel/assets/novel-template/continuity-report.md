@@ -1,9 +1,10 @@
 ---
-schema_version: 1
+schema_version: 2
 report_id: "CON-{{chapter-id}}-r01"
 chapter_id: "{{chapter-id}}"
-integrated_draft: "work/{{chapter-id}}/integrated.r00.md"
-integrated_hash: "sha256:{{hash}}"
+target_path: "work/{{chapter-id}}/integrated.r00.md"
+target_hash: "sha256:{{hash}}"
+packet_hash: "sha256:{{hash}}"
 status: "{{pass | revise | blocked}}"
 reviewed_at: "{{ISO-8601}}"
 ---
@@ -28,6 +29,7 @@ reviewed_at: "{{ISO-8601}}"
 - 人物知识/伤势/情绪：{{before → after}}
 - 物件、资源与关系：{{before → after}}
 - 因果链：{{内容}}
+- Active modules 生命周期：{{hook/belief/mystery/epoch/tactical/consequence/narrative/lore，未激活则写“无”}}
 
 ## 拟议台账变化
 

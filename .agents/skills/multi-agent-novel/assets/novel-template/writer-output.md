@@ -1,18 +1,22 @@
 ---
-schema_version: 1
+schema_version: 2
 task_key: "{{run-id}}:{{chapter-id}}:{{role}}:{{packet-version}}:{{revision-round}}"
 role: "{{environment|character|dialogue|specialist}}"
 packet_id: "PKT-{{chapter-id}}-v001"
+packet_hash: "sha256:{{hash}}"
+contract_hash: "sha256:{{hash}}"
 input_hash: "sha256:{{hash}}"
+input_artifacts: {}
+lane_mode: "{{constraints|fragments|prose}}"
 status: produced
 covered_beats: ["{{B01}}"]
 ---
 
 # {{role}} 写手交付
 
-## 正文片段
+## 本层交付
 
-{{只写分配节拍的正文}}
+{{按 lane_mode 写约束、片段或唯一 prose-owner 正文}}
 
 ## 状态变化
 

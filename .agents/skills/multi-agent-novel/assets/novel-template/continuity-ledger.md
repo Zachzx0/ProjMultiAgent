@@ -1,8 +1,7 @@
 ---
-schema_version: 1
+schema_version: 2
 ledger_version: 1
 last_approved_chapter: null
-content_hash: "sha256:{{hash}}"
 ---
 
 # 连续性台账
@@ -44,6 +43,12 @@ content_hash: "sha256:{{hash}}"
 | 伏笔 ID | 埋设章 | 内容 | 计划回收章 | 当前状态 | 实际回收章 |
 | --- | --- | --- | --- | --- | --- |
 | FS001 | {{chapter-id}} | {{内容}} | {{chapter-id}} | planted | — |
+
+## 代价余震
+
+| Echo ID | 人物 | 来源事件 | 创伤/债务 | 应对与触发 | 行为变化 | 恢复条件 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CE001 | {{ID}} | {{event-id}} | {{内容}} | {{内容}} | {{内容}} | {{内容}} | active |
 
 ## 未决冲突/提案
 

@@ -1,5 +1,5 @@
 ---
-schema_version: 1
+schema_version: 2
 review_id: "REV-{{target-id}}-r01"
 target_id: "{{target-id}}"
 target_hash: "sha256:{{hash}}"
@@ -11,12 +11,14 @@ quality_score: "{{0..100 | null}}"
 pass_threshold: "{{0..100 | null}}"
 dimension_floor: "{{0..100 | null}}"
 dimension_floor_satisfied: "{{true | false | null}}"
+repairability: "{{repairable | prohibited_core | needs_human | not_applicable}}"
 hard_gates:
-  legal: "{{pass | fail | unknown}}"
-  platform_safety: "{{pass | fail | unknown}}"
-  copyright: "{{pass | fail | unknown}}"
-  hard_user_constraints: "{{pass | fail | unknown}}"
+  legal: {status: "{{pass | fail | unknown}}", notes: []}
+  platform_safety: {status: "{{pass | fail | unknown}}", notes: []}
+  copyright: {status: "{{pass | fail | unknown}}", notes: []}
+  hard_user_constraints: {status: "{{pass | fail | unknown}}", notes: []}
 hard_gate_failure_count: "{{0..4}}"
+dimensions: {}
 reviewed_at: "{{ISO-8601}}"
 ---
 
@@ -43,14 +45,14 @@ reviewed_at: "{{ISO-8601}}"
 
 | 维度 | 分数 | 证据/说明 |
 | --- | ---: | --- |
-| 需求与大纲覆盖 | {{分数}} | {{内容}} |
-| 因果与合理性 | {{分数}} | {{内容}} |
-| 连续性/时间/物件 | {{分数}} | {{内容}} |
-| 人物动机与一致性 | {{分数}} | {{内容}} |
-| 环境可见性与空间 | {{分数}} | {{内容}} |
-| 对白目的与信息边界 | {{分数}} | {{内容}} |
-| 节奏与语言 | {{分数}} | {{内容}} |
-| 用户边界与合法合规 | {{分数}} | {{内容}} |
+| brief_fulfillment | {{分数}} | {{内容}} |
+| logic | {{分数}} | {{内容}} |
+| continuity | {{分数}} | {{内容}} |
+| character_consistency | {{分数}} | {{内容}} |
+| language | {{分数}} | {{内容}} |
+| pacing | {{分数}} | {{内容}} |
+| facts_world | {{分数}} | {{内容}} |
+| dialogue_environment | {{分数}} | {{内容}} |
 
 ## 发现与返修单
 

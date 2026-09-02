@@ -1,4 +1,4 @@
-schema_version: 1
+schema_version: 2
 run_id: "RUN-{{id}}"
 project_id: "novel-{{slug}}"
 phase: intake
@@ -23,12 +23,7 @@ current_chapter:
   packet_version: null
   packet_path: null
   packet_hash: null
-  character_output_path: null
-  character_output_hash: null
-  dialogue_output_path: null
-  dialogue_output_hash: null
-  environment_output_path: null
-  environment_output_hash: null
+  specialist_outputs: {}
   integrated_draft_path: null
   integrated_draft_hash: null
   integration_manifest_path: null
@@ -43,10 +38,22 @@ current_chapter:
   revision_round: 0
 
 tasks: {}
+stale_artifacts: []
+agent_memory_refs: []
+validation_mode: script
+migration:
+  from_schema: null
+  applied_at: null
 
 reviews:
   outline_review_id: null
   current_chapter_review_id: null
+
+final_review:
+  manifest_path: null
+  manifest_hash: null
+  report_path: null
+  report_hash: null
 
 last_committed_checkpoint: null
 next_action: clarify_requirements

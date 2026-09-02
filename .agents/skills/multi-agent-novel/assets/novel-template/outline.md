@@ -1,12 +1,14 @@
 ---
-schema_version: 1
+schema_version: 2
 outline_version: 1
 status: draft
 # status: draft | in_review | revise | agent_approved | approved
 based_on_requirements_hash: "sha256:{{hash}}"
 approved_by: null
 approved_at: null
-content_hash: "sha256:{{hash}}"
+planning_mode: "{{planning-mode}}"
+detailed_horizon_chapters: {{planning-horizon}}
+story_ledger_path: outline/story-ledger.md
 ---
 
 # 《{{书名}}》总纲
@@ -50,6 +52,8 @@ graph LR
 | --- | --- | --- | --- | --- | --- | --- |
 | V01 | S01 建立 | {{问题}} | {{状态}} | {{转折}} | {{结果}} | C001–C010 |
 
+> `rolling_wave` 模式只把当前详细窗口内的章节冻结到可派发程度；远端章节保留稳定目标、转折、结局方向与必须兑现承诺。
+
 ## 章节大纲
 
 ### V01-S01-C001《{{章名}}》
@@ -67,6 +71,8 @@ graph LR
 - 结尾状态：{{人物、关系、环境、物件、信息发生的变化}}
 - 伏笔 / 回收：{{ID 与内容}}
 - 下一章依赖：{{内容}}
+- Active modules：{{hook_payoff / belief_matrix / epoch_transition / tactical_action / mystery_lifecycle / consequence_echo / narrative_contract / lore_admission，或“无”}}
+- Scene change vector：{{goal/risk/knowledge/belief/relationship/emotion/resource/position/promise 的进入→退出}}
 
 ## 关键互动时序图
 

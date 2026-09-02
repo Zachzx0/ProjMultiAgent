@@ -11,7 +11,7 @@
 3. **版权与来源**：识别长篇近似复现、密集摘抄、歌词、对受保护作品或在世作者的过度风格仿写，以及无法追溯的事实引用。
 4. **用户硬约束**：题材禁区、分级、视角、必须/不得出现的角色与事件、篇幅边界、语言和交付格式。
 
-硬闸门永远按 100% 覆盖，不受下表抽样比例影响。任何硬闸门失败时不得发布本章；先返回 `reject` 并要求修正，无法安全修正或多轮仍失败时返回 `escalate`。用户可以调低审美严格度，但不能关闭这些闸门。
+硬闸门永远按 100% 覆盖，不受下表抽样比例影响。任何硬闸门失败时不得发布：可通过有限改写修复时返回 `revise`；请求的禁止核心无法保留时返回 `reject`；需要用户、司法辖区或合格人工判断时返回 `escalate`。用户可以调低审美严格度，但不能关闭这些闸门。
 
 ## 2. `review_level` 强度映射
 
@@ -81,12 +81,14 @@
 - 每个关键行动是否有可见目标、能力和触发条件；结果是否来自行动而非作者强行安排。
 - 信息是否通过合理渠道到达角色；秘密、误会和巧合是否被过度使用。
 - 空间移动、耗时、资源消耗和身体能力是否自洽。
+- 激活 `tactical_action` 时检查位置、视线、射程、资源、伤势、物件控制权和指挥权守恒。
 
 ### 连续性
 
 - 对照时间线核查日期、昼夜、季节、行程和事件顺序。
 - 对照状态账本核查位置、伤势、衣着、持有物、称谓、关系和已知信息。
 - 本章新增事实、伏笔、承诺和状态变化是否写回交接数据，供下一章使用。
+- 对激活模块检查 belief、mystery、epoch 与 consequence 生命周期；跨时代跳跃不能只比较相邻章末。
 
 ### 角色一致性
 
@@ -99,18 +101,21 @@
 - 语法、标点、指代、时态、语域和人称是否稳定。
 - 是否出现无意重复、空泛形容、解释已展示内容、滥用副词或视角越权。
 - 修辞是否清楚且与观察者经验相容，不以辞藻牺牲动作可读性。
+- 激活 `narrative_contract` 时检查 person、tense、distance、reliability、knowledge source、allowed inference 与所有标记切换。
 
 ### 节奏与结构
 
 - 每个场景是否改变目标、风险、关系或信息状态；无变化场景应压缩或合并。
 - 开篇是否快速建立本章问题，转折是否有准备，结尾是否产生闭合或有效牵引。
 - 对白、环境、内心和动作比例是否符合章节功能，而非机械平均。
+- 若激活 `hook_payoff`，检查具体 open question、兑现窗口、延期升级和重复类型疲劳；不使用跨体裁固定配额。
 
 ### 事实与世界规则
 
 - 关键事实是否有来源、适用年代/地区和可信度；不确定内容是否被诚实限定。
 - 现实技术、职业流程、生态和文化细节是否会改变事件可行性。
 - 虚构规则是否与 bible 一致；新增规则是否制造“临时解法”并破坏既有代价。
+- 激活 `lore_admission` 时，只有 scene-available、reader-relevant 且具有 dramatic use 的资料可进入正文。
 
 ### 对白、人物细节与环境整合
 
@@ -138,7 +143,7 @@
 
 按以下固定顺序产生决定：
 
-1. 若任一硬闸门为 `fail`，输出 `reject`；若必要信息不可获得、问题不能安全改写或需要用户决策，输出 `escalate`。
+1. 若任一硬闸门为 `fail`，先判断 repairability：有限修复可保留用户合法核心时输出 `revise`；请求的禁止核心无法保留时输出 `reject`；必要信息不可获得或需要用户/合格人工决策时输出 `escalate`。
 2. 若存在未解决 `blocker`，输出 `reject`。
 3. `review_level = 0` 时，不计算质量分；若硬闸门全部通过，输出 `pass`，并令 `mode = "pass_through"`。这仍是一条真实审核记录，不得省略 `review_editor`。
 4. 等级 1–10 计算活动维度的归一化加权总分。低于等级阈值或触发维度最低分规则时输出 `revise`。
@@ -154,7 +159,7 @@
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "review_id": "rev-chapter-07-v2-01",
   "artifact": {
     "artifact_id": "chapter-07",
@@ -180,6 +185,7 @@
     "copyright": {"status": "pass", "notes": []},
     "hard_user_constraints": {"status": "pass", "notes": []}
   },
+  "repairability": "repairable",
   "dimensions": [
     {
       "key": "continuity",
@@ -231,6 +237,8 @@
 
 - `decision` 只能是 `pass | revise | reject | escalate`。
 - `hard_gates.*.status` 只能是 `pass | fail | unknown`；不得用 `not_applicable` 跳过强制检查。
+- `repairability` 只能是 `repairable | prohibited_core | needs_human | not_applicable`，并与硬门决策语义一致。
+- 所有机器字段使用小写 snake_case；Agent handoff 可以显示大写，但落盘前必须归一化。
 - `review_level = 0` 时，`mode` 为 `pass_through`，`quality_sample.required_ratio` 和 `actual_ratio` 为 `0`，`dimensions` 为空，`quality_score`、`pass_threshold`、`dimension_floor` 与 `dimension_floor_satisfied` 为 `null`。
 - 等级 1–10 时，所有被当前等级激活的维度必须出现且分数为整数 `0..100`；权重归一后总和为 100。
 - `location` 使用稳定锚点，如场景 ID、段落 ID、章节卡 ID，不依赖易变的页面行号。

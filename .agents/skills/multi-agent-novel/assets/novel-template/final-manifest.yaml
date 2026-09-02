@@ -1,0 +1,13 @@
+schema_version: 2
+manifest_id: "FINAL-{{slug}}-v001"
+project_id: "novel-{{slug}}"
+chapters: []
+outline_hash: null
+story_ledger_hash: null
+continuity_ledger_hash: null
+open_blockers: null
+overdue_hooks: null
+overdue_payoffs: null
+unresolved_mandatory_questions: null
+user_approved_open_endings: []
+last_checkpoint: null
