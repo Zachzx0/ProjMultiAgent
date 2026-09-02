@@ -382,6 +382,13 @@ def main() -> int:
                 errors.append("No outline review report records decision: pass")
             elif not any(report_passes(path) and report_hard_gates_pass(path) for path in outline_reports):
                 errors.append("A passing outline review must explicitly record all four hard gates as pass")
+            elif schema_version == 2 and not any(
+                report_passes(path)
+                and report_hard_gates_pass(path)
+                and report_target_hash(path) == byte_hash(root / "outline/outline.md").lower()
+                for path in outline_reports
+            ):
+                errors.append("No passing outline review is bound to the current outline hash")
             if review_level == 0 and outline_reports and not any(
                 report_passes(path) and report_hard_gates_pass(path) and report_mode(path) == "pass_through"
                 for path in outline_reports
@@ -407,6 +414,13 @@ def main() -> int:
                 errors.append(f"{workflow_mode} mode requires user_approval_status: {expected_approval}")
 
         current_chapter_id = scalar(state_text, "id")
+        packet: Path | None = None
+        packet_actual_hash: str | None = None
+        selected_roles: list[str] = []
+        integrated_draft: Path | None = None
+        integration_manifest: Path | None = None
+        continuity_report: Path | None = None
+        current_review: Path | None = None
         if phase in PACKET_REQUIRED_PHASES:
             if not concrete(current_chapter_id):
                 errors.append("Chapter production phase requires current_chapter.id")
@@ -415,12 +429,44 @@ def main() -> int:
             packet = state_artifact(root, state_text, "packet_path", "packet_hash", errors)
             if packet is not None and concrete(current_chapter_id) and current_chapter_id not in packet.as_posix():
                 errors.append("packet_path does not belong to current_chapter.id")
+            if packet is not None:
+                packet_actual_hash = byte_hash(packet)
+                packet_meta = frontmatter(packet)
+                roles_value = packet_meta.get("assigned_roles", [])
+                if not isinstance(roles_value, list) or any(not isinstance(role, str) for role in roles_value):
+                    errors.append("Packet assigned_roles must be a list of role names")
+                else:
+                    selected_roles = list(dict.fromkeys(roles_value))
+                    if len(selected_roles) != len(roles_value):
+                        errors.append("Packet assigned_roles contains duplicates")
+                prose_owners = packet_meta.get("prose_owners", {})
+                if schema_version == 2 and not isinstance(prose_owners, dict):
+                    errors.append("v2 packet prose_owners must be a mapping")
 
         if phase in WRITER_OUTPUT_REQUIRED_PHASES:
-            for role in ("character", "dialogue", "environment"):
-                artifact = state_artifact(root, state_text, f"{role}_output_path", f"{role}_output_hash", errors)
-                if artifact is not None and concrete(current_chapter_id) and current_chapter_id not in artifact.as_posix():
-                    errors.append(f"{role}_output_path does not belong to current_chapter.id")
+            if schema_version == 2:
+                current = state_data.get("current_chapter", {})
+                outputs = current.get("specialist_outputs", {}) if isinstance(current, dict) else {}
+                if not isinstance(outputs, dict):
+                    errors.append("current_chapter.specialist_outputs must be a mapping")
+                    outputs = {}
+                extra_roles = sorted(set(outputs) - set(selected_roles))
+                if extra_roles:
+                    errors.append("specialist_outputs contains roles not selected by packet: " + ", ".join(extra_roles))
+                for role in selected_roles:
+                    artifact = mapped_artifact(root, outputs.get(role), f"specialist_outputs.{role}", errors)
+                    if artifact is None:
+                        continue
+                    meta = frontmatter(artifact)
+                    if packet_actual_hash and str(meta.get("packet_hash", "")).lower() != packet_actual_hash.lower():
+                        errors.append(f"{role} output packet_hash is stale or missing")
+                    if concrete(current_chapter_id) and current_chapter_id not in artifact.as_posix():
+                        errors.append(f"specialist_outputs.{role} does not belong to current_chapter.id")
+            else:
+                for role in ("character", "dialogue", "environment"):
+                    artifact = state_artifact(root, state_text, f"{role}_output_path", f"{role}_output_hash", errors)
+                    if artifact is not None and concrete(current_chapter_id) and current_chapter_id not in artifact.as_posix():
+                        errors.append(f"{role}_output_path does not belong to current_chapter.id")
 
         if phase in INTEGRATION_REQUIRED_PHASES:
             for path_key, hash_key in (
@@ -428,8 +474,18 @@ def main() -> int:
                 ("integration_manifest_path", "integration_manifest_hash"),
             ):
                 artifact = state_artifact(root, state_text, path_key, hash_key, errors)
+                if path_key == "integrated_draft_path":
+                    integrated_draft = artifact
+                else:
+                    integration_manifest = artifact
                 if artifact is not None and concrete(current_chapter_id) and current_chapter_id not in artifact.as_posix():
                     errors.append(f"{path_key} does not belong to current_chapter.id")
+            if schema_version == 2 and integration_manifest is not None:
+                manifest_meta = frontmatter(integration_manifest)
+                if packet_actual_hash and str(manifest_meta.get("packet_hash", "")).lower() != packet_actual_hash.lower():
+                    errors.append("integration manifest packet_hash does not match packet bytes")
+                if integrated_draft is not None and str(manifest_meta.get("integrated_hash", "")).lower() != byte_hash(integrated_draft).lower():
+                    errors.append("integration manifest integrated_hash does not match draft bytes")
 
         if phase in CONTINUITY_REQUIRED_PHASES:
             continuity_report = state_artifact(
@@ -439,6 +495,13 @@ def main() -> int:
                 errors.append("chapter_review requires continuity_status: pass")
             if continuity_report is not None and not continuity_report_passes(continuity_report):
                 errors.append("The recorded continuity report does not contain status: pass")
+            if schema_version == 2 and continuity_report is not None and integrated_draft is not None:
+                continuity_meta = frontmatter(continuity_report)
+                target_hash = str(continuity_meta.get("target_hash", "")).lower()
+                if target_hash != byte_hash(integrated_draft).lower():
+                    errors.append("continuity report target_hash does not match integrated draft bytes")
+                if packet_actual_hash and str(continuity_meta.get("packet_hash", "")).lower() != packet_actual_hash.lower():
+                    errors.append("continuity report packet_hash does not match packet bytes")
             if continuity_report is not None and concrete(current_chapter_id) and current_chapter_id not in continuity_report.as_posix():
                 errors.append("continuity_report_path does not belong to current_chapter.id")
 
@@ -457,6 +520,8 @@ def main() -> int:
                         errors.append("Level 0 chapter approval requires mode: pass_through")
                 if concrete(current_chapter_id) and current_chapter_id not in current_review.as_posix():
                     errors.append("review_report_path does not belong to current_chapter.id")
+                if schema_version == 2 and integrated_draft is not None and report_target_hash(current_review) != byte_hash(integrated_draft).lower():
+                    errors.append("review report target_hash does not match integrated draft bytes")
 
         if phase == "chapter_approved":
             approved_artifact = state_artifact(
@@ -464,6 +529,9 @@ def main() -> int:
             )
             if approved_artifact is not None and concrete(current_chapter_id) and current_chapter_id not in approved_artifact.as_posix():
                 errors.append("approved_chapter_path does not belong to current_chapter.id")
+            if schema_version == 2 and approved_artifact is not None and current_review is not None:
+                if report_target_hash(current_review) != byte_hash(approved_artifact).lower():
+                    errors.append("passing review target_hash does not match approved chapter bytes")
 
         approved_chapters = non_template_files(root / "chapters", "*.md")
         for chapter in approved_chapters:
@@ -477,6 +545,13 @@ def main() -> int:
                 errors.append(f"Approved chapter has no passing review report: {chapter.name}")
             elif not any(report_passes(path) and report_hard_gates_pass(path) for path in reports):
                 errors.append(f"Approved chapter lacks explicit passing hard-gate evidence: {chapter.name}")
+            elif schema_version == 2 and not any(
+                report_passes(path)
+                and report_hard_gates_pass(path)
+                and report_target_hash(path) == byte_hash(chapter).lower()
+                for path in reports
+            ):
+                errors.append(f"Approved chapter has no passing review bound to its current hash: {chapter.name}")
             elif review_level == 0 and not any(
                 report_passes(path) and report_hard_gates_pass(path) and report_mode(path) == "pass_through"
                 for path in reports
@@ -487,6 +562,38 @@ def main() -> int:
             errors.append(
                 f"{phase} requires exactly {planned_chapters} approved chapters; found {len(approved_chapters)}"
             )
+        if schema_version == 2 and phase == "complete":
+            final_review = state_data.get("final_review", {})
+            if not isinstance(final_review, dict):
+                errors.append("complete requires final_review mapping")
+            else:
+                final_manifest = mapped_artifact(
+                    root,
+                    {"path": final_review.get("manifest_path"), "hash": final_review.get("manifest_hash")},
+                    "final_review.manifest",
+                    errors,
+                )
+                final_report = mapped_artifact(
+                    root,
+                    {"path": final_review.get("report_path"), "hash": final_review.get("report_hash")},
+                    "final_review.report",
+                    errors,
+                )
+                if final_manifest is not None:
+                    manifest_data = load_yaml(final_manifest)
+                    for key in ("open_blockers", "overdue_hooks", "overdue_payoffs", "unresolved_mandatory_questions"):
+                        if manifest_data.get(key) != 0:
+                            errors.append(f"complete requires final manifest {key}: 0")
+                    chapter_entries = manifest_data.get("chapters", [])
+                    if not isinstance(chapter_entries, list) or len(chapter_entries) != len(approved_chapters):
+                        errors.append("final manifest chapter set does not match approved chapters")
+                if final_report is not None:
+                    if not report_passes(final_report) or not report_hard_gates_pass(final_report):
+                        errors.append("complete requires a passing final review with all hard gates")
+                    if final_manifest is not None and report_target_hash(final_report) != byte_hash(final_manifest).lower():
+                        errors.append("final review target_hash does not match final manifest bytes")
+                if not concrete(str(state_data.get("last_committed_checkpoint")) if state_data.get("last_committed_checkpoint") is not None else None):
+                    errors.append("complete requires last_committed_checkpoint")
 
     result = {"ok": not errors, "workspace": str(root), "phase": phase, "errors": errors, "warnings": warnings}
     print(json.dumps(result, ensure_ascii=False, indent=2))
