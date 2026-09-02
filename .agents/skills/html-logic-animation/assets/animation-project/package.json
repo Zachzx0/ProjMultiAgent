@@ -1,0 +1,21 @@
+{
+  "name": "html-logic-animation-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.22.0",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && vite build && node scripts/inline-dist.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.3"
+  }
+}

@@ -1,0 +1,34 @@
+---
+schema_version: 1
+report_id: "CON-{{chapter-id}}-r01"
+chapter_id: "{{chapter-id}}"
+integrated_draft: "work/{{chapter-id}}/integrated.r00.md"
+integrated_hash: "sha256:{{hash}}"
+status: "{{pass | revise | blocked}}"
+reviewed_at: "{{ISO-8601}}"
+---
+
+# {{chapter-id}} 连续性审计报告
+
+## 结论
+
+- 状态：{{pass / revise / blocked}}
+- 一句话理由：{{内容}}
+- 下一责任人：{{integrator / outline / character / dialogue / environment / director}}
+
+## 证据化发现
+
+| Finding ID | 严重度 | 稳定位置 | 事实来源 | 冲突/歧义 | 负责人 | 验收条件 |
+| --- | --- | --- | --- | --- | --- | --- |
+| CON-F01 | {{blocker/major/minor}} | {{场景或段落 ID}} | {{大纲/正史/前章}} | {{内容}} | {{角色}} | {{条件}} |
+
+## 进入与退出状态
+
+- 时间与地点：{{before → after}}
+- 人物知识/伤势/情绪：{{before → after}}
+- 物件、资源与关系：{{before → after}}
+- 因果链：{{内容}}
+
+## 拟议台账变化
+
+{{仅列提案；章节批准前不得写入正史。}}

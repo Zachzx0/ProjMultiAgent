@@ -1,0 +1,6 @@
+interface:
+  display_name: "HTML Logic Animation"
+  short_description: "Build validated 2D and 3D logic animations"
+  default_prompt: "Use $html-logic-animation to turn the requested logic into a validated single-file HTML animation."
+policy:
+  allow_implicit_invocation: true

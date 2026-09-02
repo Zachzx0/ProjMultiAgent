@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Validate the resumable structure and phase gates of a novel workspace."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+
+REQUIRED_FILES = (
+    "project.yaml",
+    "requirements.md",
+    "outline/outline.md",
+    "canon/world.md",
+    "canon/timeline.md",
+    "canon/continuity-ledger.md",
+    "research/sources.yaml",
+    "state/run-state.yaml",
+    "state/events.jsonl",
+    "packets/_template.md",
+    "work/_templates/writer-output.md",
+    "work/_templates/integration-manifest.md",
+    "continuity/_template.md",
+    "reviews/_template.md",
+    "chapters/_template.md",
+)
+REQUIRED_DIRS = ("canon/characters", "guides", "research/notes", "packets", "work", "continuity", "reviews", "chapters", "state/checkpoints")
+GUIDE_ROLES = ("outline", "character", "dialogue", "environment", "review", "director")
+HARD_GATES = ("legal", "platform_safety", "copyright", "hard_user_constraints")
+PHASES = (
+    "intake", "clarifying", "outline_drafting", "outline_review", "outline_revision", "outline_agent_approved",
+    "outline_approved", "packet_ready", "chapter_drafting", "chapter_integration", "continuity_review", "chapter_review",
+    "chapter_revision", "chapter_approved", "final_review", "complete", "paused", "blocked",
+)
+OUTLINE_REVIEWED_PHASES = {
+    "outline_agent_approved", "outline_approved", "packet_ready", "chapter_drafting", "chapter_integration", "continuity_review",
+    "chapter_review", "chapter_revision", "chapter_approved", "final_review", "complete",
+}
+USER_APPROVED_PHASES = OUTLINE_REVIEWED_PHASES - {"outline_agent_approved"}
+PACKET_REQUIRED_PHASES = {
+    "packet_ready", "chapter_drafting", "chapter_integration", "continuity_review", "chapter_review",
+    "chapter_revision", "chapter_approved",
+}
+WRITER_OUTPUT_REQUIRED_PHASES = {"chapter_integration", "continuity_review", "chapter_review", "chapter_revision", "chapter_approved"}
+INTEGRATION_REQUIRED_PHASES = {"continuity_review", "chapter_review", "chapter_revision", "chapter_approved"}
+CONTINUITY_REQUIRED_PHASES = {"chapter_review", "chapter_revision", "chapter_approved"}
+REVIEW_REPORT_REQUIRED_PHASES = {"chapter_revision", "chapter_approved"}
+PLACEHOLDER = re.compile(r"\{\{[^{}\n]+\}\}")
+HASH = re.compile(r"sha256:[0-9a-fA-F]{64}\Z")
+PASS_DECISION = re.compile(r"(?im)^\s*decision\s*:\s*['\"]?pass\b")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("workspace", type=Path)
+    parser.add_argument("--expect-phase", choices=PHASES, help="Require the exact milestone expected by the current request")
+    return parser.parse_args()
+
+
+def scalar(text: str, key: str) -> str | None:
+    match = re.search(rf"(?m)^\s*{re.escape(key)}\s*:\s*['\"]?([^\n'\"#]+)", text)
+    return match.group(1).strip() if match else None
+
+
+def non_template_files(directory: Path, pattern: str) -> list[Path]:
+    return sorted(p for p in directory.glob(pattern) if not p.name.startswith("_"))
+
+
+def review_files(root: Path, target_hint: str) -> list[Path]:
+    hint = target_hint.lower()
+    return sorted(
+        p for p in (root / "reviews").iterdir()
+        if p.is_file() and not p.name.startswith("_") and hint in p.name.lower() and p.suffix.lower() in {".md", ".json", ".yaml", ".yml"}
+    )
+
+
+def report_passes(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        try:
+            return str(json.loads(text).get("decision", "")).lower() == "pass"
+        except (json.JSONDecodeError, AttributeError):
+            return False
+    return bool(PASS_DECISION.search(text))
+
+
+def report_hard_gates_pass(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        try:
+            gates = json.loads(text).get("hard_gates", {})
+            return all(
+                (gates.get(key, {}).get("status") if isinstance(gates.get(key), dict) else gates.get(key)) == "pass"
+                for key in HARD_GATES
+            )
+        except (json.JSONDecodeError, AttributeError):
+            return False
+    return all(
+        re.search(rf"(?im)^\s*(?:-\s*)?{re.escape(key)}\s*:\s*['\"]?pass\b", text)
+        for key in HARD_GATES
+    )
+
+
+def report_mode(path: Path) -> str | None:
+    text = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        try:
+            value = json.loads(text).get("mode")
+            return str(value) if value is not None else None
+        except (json.JSONDecodeError, AttributeError):
+            return None
+    return scalar(text, "mode")
+
+
+def report_decision(path: Path) -> str | None:
+    text = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        try:
+            value = json.loads(text).get("decision")
+            return str(value).lower() if value is not None else None
+        except (json.JSONDecodeError, AttributeError):
+            return None
+    value = scalar(text, "decision")
+    return value.lower() if value else None
+
+
+def continuity_report_passes(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        try:
+            return str(json.loads(text).get("status", "")).lower() == "pass"
+        except (json.JSONDecodeError, AttributeError):
+            return False
+    return scalar(text, "status") == "pass"
+
+
+def concrete(value: str | None) -> bool:
+    return bool(value and value.lower() not in {"null", "none", "~"} and not PLACEHOLDER.search(value))
+
+
+def state_artifact(
+    root: Path, state_text: str, path_key: str, hash_key: str, errors: list[str]
+) -> Path | None:
+    path_value = scalar(state_text, path_key)
+    hash_value = scalar(state_text, hash_key)
+    target: Path | None = None
+    if not concrete(path_value):
+        errors.append(f"State must record a concrete {path_key}")
+    else:
+        relative = Path(path_value)
+        if relative.is_absolute():
+            errors.append(f"State {path_key} must be workspace-relative")
+        else:
+            target = (root / relative).resolve()
+            try:
+                target.relative_to(root)
+            except ValueError:
+                errors.append(f"State {path_key} escapes the novel workspace")
+                target = None
+            if target is not None and not target.is_file():
+                errors.append(f"State artifact is missing for {path_key}: {path_value}")
+                target = None
+    valid_hash = concrete(hash_value) and bool(HASH.fullmatch(hash_value or ""))
+    if not valid_hash:
+        errors.append(f"State {hash_key} must be a concrete sha256 digest")
+    elif target is not None:
+        actual_hash = "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
+        if hash_value.lower() != actual_hash:
+            errors.append(f"State {hash_key} does not match the artifact contents")
+    return target
+
+
+def main() -> int:
+    args = parse_args()
+    root = args.workspace.expanduser().resolve()
+    errors: list[str] = []
+    warnings: list[str] = []
+    phase: str | None = None
+
+    if not root.is_dir():
+        errors.append(f"Workspace does not exist: {root}")
+    else:
+        for relative in REQUIRED_FILES:
+            if not (root / relative).is_file():
+                errors.append(f"Missing file: {relative}")
+        for relative in REQUIRED_DIRS:
+            if not (root / relative).is_dir():
+                errors.append(f"Missing directory: {relative}")
+        for role in GUIDE_ROLES:
+            if not (root / "guides" / role / "guide.md").is_file():
+                errors.append(f"Missing guide: guides/{role}/guide.md")
+
+    if not errors:
+        project_text = (root / "project.yaml").read_text(encoding="utf-8")
+        requirements = (root / "requirements.md").read_text(encoding="utf-8")
+        outline = (root / "outline/outline.md").read_text(encoding="utf-8")
+        state_text = (root / "state/run-state.yaml").read_text(encoding="utf-8")
+
+        review_text = scalar(project_text, "review_level")
+        try:
+            review_level = int(review_text or "")
+            if not 0 <= review_level <= 10:
+                raise ValueError
+        except ValueError:
+            review_level = -1
+            errors.append("project.yaml review_level must be an integer in 0..10")
+
+        planned_chapters = -1
+        for key in ("planned_volumes", "planned_chapters"):
+            value = scalar(project_text, key)
+            try:
+                parsed_count = int(value or "")
+                if parsed_count < 1:
+                    raise ValueError
+                if key == "planned_chapters":
+                    planned_chapters = parsed_count
+            except ValueError:
+                errors.append(f"project.yaml {key} must be a positive integer")
+
+        workflow_mode = scalar(project_text, "mode")
+        if workflow_mode not in {"interactive", "autopilot"}:
+            errors.append("project.yaml workflow mode must be interactive or autopilot")
+
+        phase = scalar(state_text, "phase")
+        if phase not in PHASES:
+            errors.append(f"Unknown state phase: {phase!r}")
+        if args.expect_phase and phase != args.expect_phase:
+            errors.append(f"Expected phase {args.expect_phase!r}, found {phase!r}")
+        for key in ("next_action", "next_gate"):
+            if f"{key}:" not in state_text:
+                errors.append(f"State is missing {key}")
+
+        mermaid_blocks = re.findall(r"(?is)```mermaid\s+.*?```", outline)
+        if len(mermaid_blocks) < 4:
+            errors.append("Outline must contain at least four Mermaid views")
+        for marker, pattern in (
+            ("sequenceDiagram", r"\bsequenceDiagram\b"),
+            ("flowchart", r"\b(?:flowchart|graph)\s+(?:LR|RL|TD|BT)\b"),
+            ("mindmap", r"\bmindmap\b"),
+        ):
+            if not re.search(pattern, outline):
+                errors.append(f"Outline is missing Mermaid view: {marker}")
+        relationship = re.search(
+            r"(?is)##\s*(?:人物关系|Character\s+Relations?).*?```mermaid\s*(?:graph|flowchart)\s+(?:LR|RL|TD|BT)\b",
+            outline,
+        )
+        if not relationship:
+            errors.append("Outline is missing a Mermaid character-relationship view")
+
+        if phase in OUTLINE_REVIEWED_PHASES:
+            for label, text in (
+                ("project.yaml", project_text),
+                ("requirements.md", requirements),
+                ("outline/outline.md", outline),
+                ("state/run-state.yaml", state_text),
+            ):
+                if PLACEHOLDER.search(text):
+                    errors.append(f"{label} still contains unresolved template placeholders")
+            if scalar(requirements, "status") not in {"confirmed", "approved"}:
+                errors.append("requirements.md must be confirmed before the outline review gate can pass")
+            if scalar(outline, "status") not in {"agent_approved", "approved"}:
+                errors.append("Outline status must be agent_approved or approved after editorial review")
+            if scalar(state_text, "agent_review_status") != "pass":
+                errors.append("State must record agent_review_status: pass")
+            outline_reports = review_files(root, "outline")
+            if not outline_reports:
+                errors.append("No outline review report was found")
+            elif not any(report_passes(path) for path in outline_reports):
+                errors.append("No outline review report records decision: pass")
+            elif not any(report_passes(path) and report_hard_gates_pass(path) for path in outline_reports):
+                errors.append("A passing outline review must explicitly record all four hard gates as pass")
+            if review_level == 0 and outline_reports and not any(
+                report_passes(path) and report_hard_gates_pass(path) and report_mode(path) == "pass_through"
+                for path in outline_reports
+            ):
+                errors.append("Level 0 outline review must record mode: pass_through")
+        else:
+            pending = sum(len(PLACEHOLDER.findall(text)) for text in (requirements, outline))
+            if pending:
+                warnings.append(f"Workspace is pre-approval and still has {pending} template placeholders")
+
+        if phase == "outline_agent_approved":
+            if scalar(outline, "status") != "agent_approved":
+                errors.append("outline_agent_approved requires outline status: agent_approved")
+            if workflow_mode != "interactive":
+                errors.append("outline_agent_approved is only valid in interactive mode")
+            if scalar(state_text, "user_approval_status") != "pending":
+                errors.append("Interactive outline gate must remain pending until the user approves it")
+        elif phase in USER_APPROVED_PHASES:
+            if scalar(outline, "status") != "approved":
+                errors.append("Outline must be approved before chapter production")
+            expected_approval = "approved" if workflow_mode == "interactive" else "not_required"
+            if scalar(state_text, "user_approval_status") != expected_approval:
+                errors.append(f"{workflow_mode} mode requires user_approval_status: {expected_approval}")
+
+        current_chapter_id = scalar(state_text, "id")
+        if phase in PACKET_REQUIRED_PHASES:
+            if not concrete(current_chapter_id):
+                errors.append("Chapter production phase requires current_chapter.id")
+            if not concrete(scalar(state_text, "packet_id")):
+                errors.append("Chapter production phase requires current_chapter.packet_id")
+            packet = state_artifact(root, state_text, "packet_path", "packet_hash", errors)
+            if packet is not None and concrete(current_chapter_id) and current_chapter_id not in packet.as_posix():
+                errors.append("packet_path does not belong to current_chapter.id")
+
+        if phase in WRITER_OUTPUT_REQUIRED_PHASES:
+            for role in ("character", "dialogue", "environment"):
+                artifact = state_artifact(root, state_text, f"{role}_output_path", f"{role}_output_hash", errors)
+                if artifact is not None and concrete(current_chapter_id) and current_chapter_id not in artifact.as_posix():
+                    errors.append(f"{role}_output_path does not belong to current_chapter.id")
+
+        if phase in INTEGRATION_REQUIRED_PHASES:
+            for path_key, hash_key in (
+                ("integrated_draft_path", "integrated_draft_hash"),
+                ("integration_manifest_path", "integration_manifest_hash"),
+            ):
+                artifact = state_artifact(root, state_text, path_key, hash_key, errors)
+                if artifact is not None and concrete(current_chapter_id) and current_chapter_id not in artifact.as_posix():
+                    errors.append(f"{path_key} does not belong to current_chapter.id")
+
+        if phase in CONTINUITY_REQUIRED_PHASES:
+            continuity_report = state_artifact(
+                root, state_text, "continuity_report_path", "continuity_report_hash", errors
+            )
+            if scalar(state_text, "continuity_status") != "pass":
+                errors.append("chapter_review requires continuity_status: pass")
+            if continuity_report is not None and not continuity_report_passes(continuity_report):
+                errors.append("The recorded continuity report does not contain status: pass")
+            if continuity_report is not None and concrete(current_chapter_id) and current_chapter_id not in continuity_report.as_posix():
+                errors.append("continuity_report_path does not belong to current_chapter.id")
+
+        if phase in REVIEW_REPORT_REQUIRED_PHASES:
+            current_review = state_artifact(root, state_text, "review_report_path", "review_report_hash", errors)
+            if current_review is not None:
+                decision = report_decision(current_review)
+                if phase == "chapter_revision" and decision not in {"revise", "reject"}:
+                    errors.append("chapter_revision requires a review decision of revise or reject")
+                if phase == "chapter_approved":
+                    if decision != "pass":
+                        errors.append("chapter_approved requires a review decision of pass")
+                    if not report_hard_gates_pass(current_review):
+                        errors.append("chapter_approved requires all four hard gates to pass")
+                    if review_level == 0 and report_mode(current_review) != "pass_through":
+                        errors.append("Level 0 chapter approval requires mode: pass_through")
+                if concrete(current_chapter_id) and current_chapter_id not in current_review.as_posix():
+                    errors.append("review_report_path does not belong to current_chapter.id")
+
+        if phase == "chapter_approved":
+            approved_artifact = state_artifact(
+                root, state_text, "approved_chapter_path", "approved_chapter_hash", errors
+            )
+            if approved_artifact is not None and concrete(current_chapter_id) and current_chapter_id not in approved_artifact.as_posix():
+                errors.append("approved_chapter_path does not belong to current_chapter.id")
+
+        approved_chapters = non_template_files(root / "chapters", "*.md")
+        for chapter in approved_chapters:
+            chapter_text = chapter.read_text(encoding="utf-8")
+            if PLACEHOLDER.search(chapter_text):
+                errors.append(f"Approved chapter contains template placeholders: {chapter.name}")
+            reports = review_files(root, chapter.stem)
+            if not reports:
+                errors.append(f"Approved chapter has no matching review report: {chapter.name}")
+            elif not any(report_passes(path) for path in reports):
+                errors.append(f"Approved chapter has no passing review report: {chapter.name}")
+            elif not any(report_passes(path) and report_hard_gates_pass(path) for path in reports):
+                errors.append(f"Approved chapter lacks explicit passing hard-gate evidence: {chapter.name}")
+            elif review_level == 0 and not any(
+                report_passes(path) and report_hard_gates_pass(path) and report_mode(path) == "pass_through"
+                for path in reports
+            ):
+                errors.append(f"Level 0 chapter review must record mode: pass_through: {chapter.name}")
+
+        if phase in {"final_review", "complete"} and planned_chapters > 0 and len(approved_chapters) != planned_chapters:
+            errors.append(
+                f"{phase} requires exactly {planned_chapters} approved chapters; found {len(approved_chapters)}"
+            )
+
+    result = {"ok": not errors, "workspace": str(root), "phase": phase, "errors": errors, "warnings": warnings}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if not errors else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

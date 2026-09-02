@@ -1,0 +1,7 @@
+interface:
+  display_name: "Multi-Agent Novel Studio"
+  short_description: "Plan, draft, and review long-form novels with specialist agents"
+  default_prompt: "Use $multi-agent-novel to plan and draft a long-form novel with specialist agents."
+
+policy:
+  allow_implicit_invocation: true

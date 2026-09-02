@@ -1,0 +1,56 @@
+schema_version: 1
+run_id: "RUN-{{id}}"
+project_id: "novel-{{slug}}"
+phase: intake
+status: active
+
+requirements:
+  version: 1
+  status: clarifying
+  hash: "sha256:{{hash}}"
+
+outline:
+  version: 0
+  status: not_started
+  agent_review_status: not_started
+  user_approval_status: {{user-approval-status}}
+  path: outline/outline.md
+  hash: null
+
+current_chapter:
+  id: null
+  packet_id: null
+  packet_version: null
+  packet_path: null
+  packet_hash: null
+  character_output_path: null
+  character_output_hash: null
+  dialogue_output_path: null
+  dialogue_output_hash: null
+  environment_output_path: null
+  environment_output_hash: null
+  integrated_draft_path: null
+  integrated_draft_hash: null
+  integration_manifest_path: null
+  integration_manifest_hash: null
+  continuity_report_path: null
+  continuity_report_hash: null
+  continuity_status: null
+  review_report_path: null
+  review_report_hash: null
+  approved_chapter_path: null
+  approved_chapter_hash: null
+  revision_round: 0
+
+tasks: {}
+
+reviews:
+  outline_review_id: null
+  current_chapter_review_id: null
+
+last_committed_checkpoint: null
+next_action: clarify_requirements
+next_gate: requirements_consensus
+paused_reason: null
+required_input: null
+updated_at: "{{ISO-8601}}"

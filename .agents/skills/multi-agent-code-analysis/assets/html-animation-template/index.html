@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>逻辑链 2D 动画模板</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07111f;
+      --panel: #0d1b2d;
+      --panel-soft: #13243a;
+      --text: #edf6ff;
+      --muted: #9db0c5;
+      --line: #45617f;
+      --accent: #52d6c8;
+      --accent-2: #8ca9ff;
+      --warning: #ffc86b;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      padding: clamp(16px, 4vw, 48px);
+      background:
+        radial-gradient(circle at 20% 0%, #12345a 0, transparent 36%),
+        linear-gradient(150deg, var(--bg), #050a12 70%);
+      color: var(--text);
+    }
+
+    main {
+      width: min(1100px, 100%);
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 3vw, 2.15rem);
+      letter-spacing: -0.025em;
+    }
+
+    .eyebrow {
+      margin: 0 0 6px;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 750;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .status {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .card {
+      overflow: hidden;
+      border: 1px solid rgba(157, 176, 197, 0.22);
+      border-radius: 20px;
+      background: rgba(13, 27, 45, 0.92);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
+    }
+
+    .stage {
+      position: relative;
+      min-height: 390px;
+      padding: 24px;
+      background:
+        linear-gradient(rgba(140, 169, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(140, 169, 255, 0.045) 1px, transparent 1px),
+        var(--panel);
+      background-size: 28px 28px;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      min-height: 340px;
+    }
+
+    .node rect {
+      fill: var(--panel-soft);
+      stroke: var(--line);
+      stroke-width: 2;
+      transition: fill 220ms ease, stroke 220ms ease, filter 220ms ease;
+    }
+
+    .node text {
+      fill: var(--muted);
+      font-size: 18px;
+      font-weight: 650;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      transition: fill 220ms ease;
+    }
+
+    .node.is-active rect {
+      fill: #143b45;
+      stroke: var(--accent);
+      filter: drop-shadow(0 0 12px rgba(82, 214, 200, 0.42));
+    }
+
+    .node.is-active text {
+      fill: var(--text);
+    }
+
+    .edge {
+      fill: none;
+      stroke: var(--line);
+      stroke-width: 3;
+      stroke-linecap: round;
+      marker-end: url(#arrow);
+      transition: stroke 220ms ease, stroke-width 220ms ease;
+    }
+
+    .edge.is-active {
+      stroke: var(--accent-2);
+      stroke-width: 5;
+      stroke-dasharray: 10 9;
+      animation: flow 850ms linear infinite;
+    }
+
+    @keyframes flow {
+      to {
+        stroke-dashoffset: -38;
+      }
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.8fr);
+      border-top: 1px solid rgba(157, 176, 197, 0.18);
+    }
+
+    .caption,
+    .evidence {
+      min-height: 132px;
+      padding: 20px 24px;
+    }
+
+    .evidence {
+      border-left: 1px solid rgba(157, 176, 197, 0.18);
+      background: rgba(6, 17, 31, 0.42);
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.62;
+    }
+
+    code {
+      color: var(--warning);
+      overflow-wrap: anywhere;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 9px;
+      padding: 14px 18px;
+      border-top: 1px solid rgba(157, 176, 197, 0.18);
+      background: #091523;
+    }
+
+    button,
+    select {
+      min-height: 40px;
+      border: 1px solid rgba(157, 176, 197, 0.3);
+      border-radius: 10px;
+      background: var(--panel-soft);
+      color: var(--text);
+      font: inherit;
+    }
+
+    button {
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+
+    button:hover,
+    button:focus-visible,
+    select:focus-visible {
+      border-color: var(--accent);
+      outline: 3px solid rgba(82, 214, 200, 0.18);
+      outline-offset: 1px;
+    }
+
+    button.primary {
+      border-color: transparent;
+      background: var(--accent);
+      color: #05211f;
+      font-weight: 750;
+    }
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      color: var(--muted);
+    }
+
+    select {
+      padding: 7px 30px 7px 10px;
+    }
+
+    .progress {
+      height: 4px;
+      background: rgba(157, 176, 197, 0.14);
+    }
+
+    .progress > span {
+      display: block;
+      width: 0;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 220ms ease;
+    }
+
+    .help {
+      margin: 12px 4px 0;
+      color: #7f94aa;
+      font-size: 0.82rem;
+    }
+
+    @media (max-width: 720px) {
+      header {
+        align-items: start;
+        flex-direction: column;
+      }
+
+      .stage {
+        min-height: 300px;
+        padding: 10px;
+      }
+
+      svg {
+        min-height: 280px;
+      }
+
+      .detail-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .evidence {
+        border-top: 1px solid rgba(157, 176, 197, 0.18);
+        border-left: 0;
+      }
+
+      label {
+        width: 100%;
+        margin-left: 0;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 1ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">2D Logic Trace · Generic Starter</p>
+        <h1>逻辑推理链动画（待渲染）</h1>
+      </div>
+      <div id="step-status" class="status" aria-live="polite">步骤 1 / 3</div>
+    </header>
+
+    <section class="card" aria-label="逻辑链动画播放器">
+      <div
+        id="stage"
+        class="stage"
+        role="img"
+        aria-label="当前步骤：输入进入服务"
+      >
+        <svg viewBox="0 0 960 340" aria-hidden="true">
+          <defs>
+            <marker
+              id="arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#45617f"></path>
+            </marker>
+          </defs>
+
+          <path id="edge-request" class="edge" d="M 280 170 C 340 170 365 170 420 170"></path>
+          <path id="edge-result" class="edge" d="M 590 170 C 650 170 680 170 735 170"></path>
+
+          <g class="node" data-node="input" transform="translate(80 120)">
+            <rect width="200" height="100" rx="18"></rect>
+            <text x="100" y="50">输入 / 事件</text>
+          </g>
+          <g class="node" data-node="service" transform="translate(420 120)">
+            <rect width="170" height="100" rx="18"></rect>
+            <text x="85" y="50">核心逻辑</text>
+          </g>
+          <g class="node" data-node="output" transform="translate(735 120)">
+            <rect width="145" height="100" rx="18"></rect>
+            <text x="72.5" y="50">结果 / 状态</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+
+      <div class="detail-grid">
+        <section class="caption" aria-labelledby="caption-title">
+          <h2 id="caption-title">输入进入系统</h2>
+          <p id="caption-text" aria-live="polite">
+            这是通用占位步骤。HTML 动画绘制 Agent 应替换节点、步骤、说明与状态变化。
+          </p>
+        </section>
+        <aside class="evidence" aria-labelledby="evidence-title">
+          <h2 id="evidence-title">源码证据</h2>
+          <p><code id="evidence-text">ANALYSIS_PLACEHOLDER:EVIDENCE source/path:line</code></p>
+        </aside>
+      </div>
+
+      <nav class="controls" aria-label="动画控制">
+        <button id="reset" type="button">重置</button>
+        <button id="previous" type="button">上一步</button>
+        <button id="play" class="primary" type="button">播放</button>
+        <button id="pause" type="button">暂停</button>
+        <button id="next" type="button">下一步</button>
+        <label for="speed">
+          速度
+          <select id="speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+      </nav>
+    </section>
+
+    <p class="help">
+      键盘：空格播放/暂停，←/→ 切换步骤，Home 重置。本页离线可用，并遵循系统“减少动态效果”设置。
+    </p>
+  </main>
+
+  <script>
+    "use strict";
+
+    /*
+     * RENDERER CONTRACT
+     * The fallback animation worker should replace this generic data and, where
+     * useful, the inline SVG. Keep captions and source evidence traceable for
+     * every step. Prefer html_animation_director when that system is available.
+     */
+    const steps = [
+      {
+        title: "输入进入系统",
+        caption: "这是通用占位步骤。请替换为真实入口、触发条件与关键参数。",
+        evidence: "ANALYSIS_PLACEHOLDER:EVIDENCE source/path:line",
+        nodes: ["input"],
+        edge: null
+      },
+      {
+        title: "核心逻辑执行",
+        caption: "请说明状态读取、分支判断、跨模块调用及失败路径。",
+        evidence: "ANALYSIS_PLACEHOLDER:EVIDENCE source/path:line",
+        nodes: ["input", "service"],
+        edge: "edge-request"
+      },
+      {
+        title: "结果写回或返回",
+        caption: "请说明输出、持久化、副作用，以及后续事件或回调。",
+        evidence: "ANALYSIS_PLACEHOLDER:EVIDENCE source/path:line",
+        nodes: ["service", "output"],
+        edge: "edge-result"
+      }
+    ];
+
+    const elements = {
+      stage: document.getElementById("stage"),
+      status: document.getElementById("step-status"),
+      title: document.getElementById("caption-title"),
+      caption: document.getElementById("caption-text"),
+      evidence: document.getElementById("evidence-text"),
+      progress: document.getElementById("progress-bar"),
+      play: document.getElementById("play"),
+      pause: document.getElementById("pause"),
+      previous: document.getElementById("previous"),
+      next: document.getElementById("next"),
+      reset: document.getElementById("reset"),
+      speed: document.getElementById("speed")
+    };
+
+    let index = 0;
+    let timer = null;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function render() {
+      const step = steps[index];
+      document.querySelectorAll("[data-node]").forEach(function (node) {
+        node.classList.toggle("is-active", step.nodes.includes(node.dataset.node));
+      });
+      document.querySelectorAll(".edge").forEach(function (edge) {
+        edge.classList.toggle("is-active", edge.id === step.edge);
+      });
+      elements.status.textContent = "步骤 " + (index + 1) + " / " + steps.length;
+      elements.title.textContent = step.title;
+      elements.caption.textContent = step.caption;
+      elements.evidence.textContent = step.evidence;
+      elements.progress.style.width = (((index + 1) / steps.length) * 100) + "%";
+      elements.stage.setAttribute("aria-label", "当前步骤：" + step.title);
+    }
+
+    function stop() {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function intervalMilliseconds() {
+      return 1500 / Number(elements.speed.value);
+    }
+
+    function advance() {
+      if (index >= steps.length - 1) {
+        stop();
+        return;
+      }
+      index += 1;
+      render();
+    }
+
+    function play() {
+      stop();
+      if (index >= steps.length - 1) {
+        index = 0;
+        render();
+      }
+      timer = window.setInterval(advance, intervalMilliseconds());
+    }
+
+    function togglePlayback() {
+      if (timer === null) {
+        play();
+      } else {
+        stop();
+      }
+    }
+
+    elements.play.addEventListener("click", play);
+    elements.pause.addEventListener("click", stop);
+    elements.previous.addEventListener("click", function () {
+      stop();
+      index = Math.max(0, index - 1);
+      render();
+    });
+    elements.next.addEventListener("click", function () {
+      stop();
+      index = Math.min(steps.length - 1, index + 1);
+      render();
+    });
+    elements.reset.addEventListener("click", function () {
+      stop();
+      index = 0;
+      render();
+    });
+    elements.speed.addEventListener("change", function () {
+      if (timer !== null) {
+        play();
+      }
+    });
+
+    document.addEventListener("keydown", function (event) {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") {
+        return;
+      }
+      if (event.code === "Space") {
+        event.preventDefault();
+        togglePlayback();
+      } else if (event.key === "ArrowLeft") {
+        elements.previous.click();
+      } else if (event.key === "ArrowRight") {
+        elements.next.click();
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        elements.reset.click();
+      }
+    });
+
+    if (reduceMotion) {
+      stop();
+    }
+    render();
+  </script>
+</body>
+</html>

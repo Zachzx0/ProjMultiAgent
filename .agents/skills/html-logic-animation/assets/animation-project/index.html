@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07111f" />
+    <title>HTML Logic Animation</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="kicker">LOGIC ANIMATION</p>
+          <h1 id="project-title">HTML Logic Animation</h1>
+        </div>
+        <div class="dimension-filters" aria-label="维度筛选">
+          <button type="button" class="filter-button is-active" data-filter="all">全部</button>
+          <button type="button" class="filter-button" data-filter="canvas2d">2D</button>
+          <button type="button" class="filter-button" data-filter="three">3D</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="lesson-sidebar" aria-label="动画章节">
+          <div class="sidebar-heading">
+            <span>动画章节</span>
+            <strong id="lesson-count">0</strong>
+          </div>
+          <nav id="lesson-list" class="lesson-list"></nav>
+        </aside>
+
+        <section class="lesson-workspace">
+          <header class="lesson-header">
+            <div>
+              <p id="lesson-eyebrow" class="lesson-eyebrow">等待课程</p>
+              <h2 id="lesson-title">尚未添加动画</h2>
+              <p id="lesson-summary">在 src/lessons.ts 中加入经过验证的 Lesson。</p>
+            </div>
+            <span id="renderer-badge" class="renderer-badge">READY</span>
+          </header>
+
+          <div class="stage-card">
+            <div id="stage" class="stage" aria-label="动画画布">
+              <p id="empty-stage" class="empty-stage">课程就绪后，动画会显示在这里。</p>
+            </div>
+            <div class="player-controls">
+              <button id="reset" type="button" class="round-button" aria-label="重置" title="重置到开头 (Home)">⟲</button>
+              <button id="back" type="button" class="round-button" aria-label="上一步" title="上一步">↶</button>
+              <button id="play" type="button" class="play-button" aria-label="播放" title="播放或暂停">▶</button>
+              <button id="next" type="button" class="round-button" aria-label="下一步" title="下一步">↷</button>
+              <div class="scrubber-block">
+                <input id="scrubber" type="range" min="0" max="0" step="1" value="0" aria-label="动画步骤" />
+                <div class="scrubber-meta">
+                  <span id="step-counter">00 / 00</span>
+                  <span id="step-name">准备开始</span>
+                </div>
+              </div>
+              <label class="speed-control">
+                <span>速度</span>
+                <select id="speed" aria-label="播放速度">
+                  <option value="0.25">0.25×</option>
+                  <option value="0.5">0.5×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2×</option>
+                  <option value="3">3×</option>
+                  <option value="4">4×</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <aside class="teaching-panel">
+          <section class="panel-card explanation-card">
+            <p class="panel-kicker">STEP EXPLAINER</p>
+            <h2 id="step-title">准备开始</h2>
+            <p id="narration">选择课程后播放，或使用左右方向键逐步观察。</p>
+            <div id="variables" class="variables" aria-label="当前变量"></div>
+          </section>
+          <section class="panel-card code-card">
+            <div class="code-heading">
+              <span>伪代码同步</span>
+              <small>ACTIVE LINE</small>
+            </div>
+            <pre id="code" aria-label="课程代码"></pre>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <noscript>此动画需要启用 JavaScript。</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

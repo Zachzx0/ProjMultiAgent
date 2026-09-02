@@ -1,0 +1,8 @@
+{
+  "slug": "animation-project",
+  "title": "HTML Logic Animation",
+  "dimension": "both",
+  "outDir": "dist",
+  "libraryRoot": "E:/LocalProgram/VibeLearn/sth/tutorialAnimGen",
+  "tutorialAnimEntry": "E:/LocalProgram/VibeLearn/sth/tutorialAnimGen/src/index.ts"
+}

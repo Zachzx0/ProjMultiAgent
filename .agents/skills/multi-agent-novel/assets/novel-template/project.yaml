@@ -1,0 +1,33 @@
+schema_version: 1
+project_id: "novel-{{slug}}"
+title: "{{书名}}"
+language: zh-CN
+premise: "{{一句话故事}}"
+genres: ["{{类型}}"]
+audience: "{{目标读者}}"
+
+review_level: {{review-level}}
+max_revision_rounds: {{max-revision-rounds}}
+
+structure:
+  planned_volumes: {{planned-volumes}}
+  planned_stages_per_volume: 3
+  planned_chapters: {{planned-chapters}}
+
+writing:
+  pov: third_limited
+  tense: past
+  tone: "{{整体语气}}"
+  target_words_per_chapter: [3000, 5000]
+
+constraints:
+  required: []
+  forbidden: []
+  style_preferences: []
+
+workflow:
+  mode: {{workflow-mode}}
+  outline_gate_required: true
+  chapter_by_chapter: true
+  allow_parallel_writers: true
+  preserve_user_edits: true

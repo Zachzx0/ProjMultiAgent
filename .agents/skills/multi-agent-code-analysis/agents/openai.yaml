@@ -1,0 +1,7 @@
+interface:
+  display_name: "Multi-Agent Code Analysis"
+  short_description: "Analyze codebases with specialist agents and linked diagrams"
+  default_prompt: "Use $multi-agent-code-analysis to analyze this codebase and produce annotated source docs, logic chains, diagrams, and a final summary."
+
+policy:
+  allow_implicit_invocation: true
