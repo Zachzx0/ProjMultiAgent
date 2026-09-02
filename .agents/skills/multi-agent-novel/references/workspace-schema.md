@@ -70,7 +70,7 @@
 项目配置保存用户目标和执行策略，不保存瞬时进度。关键字段：
 
 ```yaml
-schema_version: 1
+schema_version: 2
 project_id: novel-{{slug}}
 title: "{{书名}}"
 language: zh-CN
@@ -80,6 +80,8 @@ max_revision_rounds: 2
 structure:
   planned_volumes: 3
   planned_chapters: 60
+  planning_mode: rolling_wave
+  detailed_horizon_chapters: 3
 writing:
   pov: third_limited
   tense: past
@@ -87,6 +89,12 @@ writing:
 constraints:
   required: []
   forbidden: []
+  jurisdiction: null
+  age_rating: null
+quality_profile:
+  primary_promises: []
+  emphasis: []
+  weight_overrides: {}
 ```
 
 `review_level` 必须是 `0–10`，默认 `6`；0 仅跳过可选文学质量评分，法律、安全、版权和用户硬约束四项硬闸门仍不可关闭。质量阈值和默认返修轮次由 [review-rubric.md](review-rubric.md) 的等级表推导；项目字段只在用户明确要求时覆盖返修轮次。
@@ -101,17 +109,18 @@ status: draft        # draft | in_review | revise | agent_approved | approved
 based_on_requirements_hash: "sha256:..."
 approved_by: null
 approved_at: null
-content_hash: "sha256:..."
 ```
 
-批准后任何会改变核心因果、人物目标、世界规则或章节结果的修改都创建新版本。旧版本保留用于追溯。
+批准后任何会改变核心因果、人物目标、世界规则或章节结果的修改都创建新版本。旧版本保留用于追溯。实际字节哈希登记在 state/tasks，禁止把自引用 `content_hash` 写入被哈希文件。
+
+`outline/story-ledger.md` 保存被批准计划中的 reader questions、hooks/payoffs、beliefs、mysteries、epoch transitions、consequence echoes 和 lore admission。它不是已发生事实；只有批准章节产生的 deltas 才进入 canon ledger。
 
 ## Chapter Packet 契约
 
 一个任务包对应一个冻结的章版本，建议采用 Markdown frontmatter 加结构化章节。核心字段：
 
 ```yaml
-schema_version: 1
+schema_version: 2
 packet_id: PKT-V01-S01-C001-v001
 chapter_id: V01-S01-C001
 outline_version: 1
@@ -122,6 +131,9 @@ pov_character: char-lin
 time_anchor: "第 2 日 21:10"
 locations: [loc-old-port]
 assigned_roles: [environment, character, dialogue]
+active_modules: [hook_payoff, narrative_contract]
+prose_owners: {B01: environment, B02: chapter_integrator}
+lane_modes: {environment: prose, character: constraints, dialogue: fragments}
 review_level: 6
 ```
 
@@ -129,13 +141,19 @@ review_level: 6
 
 ## 写手输出契约
 
-所有子写手输出同时提供正文和机器可集成的变更摘要：
+所有被 packet 选中的子写手输出机器可集成的约束、片段或正文，并声明唯一 lane mode：
 
 ```yaml
 task_key: "{{run_id}}:V01-S01-C001:environment:1:0"
 role: environment
 packet_id: PKT-V01-S01-C001-v001
 input_hash: "sha256:..."
+packet_hash: "sha256:..."
+contract_hash: "sha256:..."
+input_artifacts:
+  outline: "sha256:..."
+  canon: "sha256:..."
+lane_mode: prose
 status: produced      # produced | validated | rejected | committed
 covered_beats: [B01, B02]
 ```
@@ -144,9 +162,9 @@ covered_beats: [B01, B02]
 
 ## 集成与连续性证据链
 
-`chapter_integrator` 把候选正文保存为 `work/<chapter-id>/integrated.rNN.md`，同时保存 `integration-manifest.rNN.md`。manifest 至少记录 packet/hash、所有来源层/hash、节拍到来源的映射、接受/丢弃/变形内容、候选状态变化、未解决冲突和集成稿 hash。
+`chapter_integrator` 把候选正文保存为 `work/<chapter-id>/integrated.rNN.md`，同时保存 `integration-manifest.rNN.md`。manifest frontmatter 至少记录 packet/hash、实际选中来源层的 path/hash、节拍 prose owner、集成稿 path/hash、接受/丢弃/变形内容、候选状态变化和未解决冲突。未被 packet 选中的角色不得成为必填项。
 
-`continuity_editor` 只读上述产物和已批准正史，把独立报告保存为 `continuity/<chapter-id>.rNN.md`。报告至少记录集成稿 hash、`pass | revise | blocked` 状态、证据化矛盾、警告、修复责任人、进入/退出状态、因果链和拟议 ledger deltas。总控在 `state/run-state.yaml` 的 `tasks` 中分别登记 integration manifest、continuity report 和最终 review report 的路径与 hash；三者不可互相替代。
+`continuity_editor` 只读上述产物和已批准正史，把独立报告保存为 `continuity/<chapter-id>.rNN.md`。报告至少记录 `target_path`、精确 `target_hash`、packet hash、`pass | revise | blocked` 状态、证据化矛盾、警告、修复责任人、进入/退出状态、因果链和拟议 ledger deltas。总控在 `state/run-state.yaml` 的 `tasks` 中分别登记 manifest、continuity report 和 review report；三者不可互相替代。
 
 ## 连续性台账
 
@@ -181,21 +199,21 @@ pass_threshold: 80   # pass_through 时为 null
 dimension_floor: 65  # pass_through 时为 null
 dimension_floor_satisfied: true
 hard_gates:
-  legal: pass
-  platform_safety: pass
-  copyright: pass
-  hard_user_constraints: pass
+  legal: {status: pass, notes: []}
+  platform_safety: {status: pass, notes: []}
+  copyright: {status: pass, notes: []}
+  hard_user_constraints: {status: pass, notes: []}
 hard_gate_failure_count: 0
 ```
 
-每条发现包含 `finding_id`、严重度、位置、证据、违反的约束/事实、负责人、修复目标和验收条件。`pass` 必须引用被审核稿的确切哈希，防止审核后内容被替换。
+每条发现包含 `finding_id`、严重度、位置、证据、违反的约束/事实、负责人、修复目标和验收条件。`pass` 必须引用被审核稿的确切字节哈希，防止审核后内容被替换。模板、reviewer TOML、`review_gate.py` 与 validator 统一使用这些小写机器字段。
 
 ## 运行状态
 
 `state/run-state.yaml` 是恢复入口；不要从文件时间戳猜进度。至少保存：
 
 ```yaml
-schema_version: 1
+schema_version: 2
 run_id: RUN-{{id}}
 project_id: novel-{{slug}}
 phase: chapter_drafting
@@ -210,12 +228,9 @@ current_chapter:
   packet_id: PKT-V01-S01-C001-v001
   packet_path: packets/V01-S01-C001.v001.md
   packet_hash: "sha256:..."
-  character_output_path: work/V01-S01-C001/character.r00.md
-  character_output_hash: "sha256:..."
-  dialogue_output_path: work/V01-S01-C001/dialogue.r00.md
-  dialogue_output_hash: "sha256:..."
-  environment_output_path: work/V01-S01-C001/environment.r00.md
-  environment_output_hash: "sha256:..."
+  specialist_outputs:
+    environment: {path: work/V01-S01-C001/environment.r00.md, hash: "sha256:..."}
+    dialogue: {path: work/V01-S01-C001/dialogue.r00.md, hash: "sha256:..."}
   integrated_draft_path: work/V01-S01-C001/integrated.r00.md
   integrated_draft_hash: "sha256:..."
   integration_manifest_path: work/V01-S01-C001/integration-manifest.r00.md
@@ -228,6 +243,9 @@ current_chapter:
   approved_chapter_path: chapters/V01-S01-C001.md
   approved_chapter_hash: "sha256:..."
 tasks: {}
+stale_artifacts: []
+agent_memory_refs: []
+validation_mode: script
 last_committed_checkpoint: CP-{{id}}
 next_action: collect_writer_outputs
 next_gate: chapter_review
@@ -235,9 +253,20 @@ paused_reason: null
 required_input: null
 ```
 
-任务记录的键为稳定 `task_key`，值包含 `status`、`input_hash`、`output_path`、`output_hash`、`attempt`、`started_at`、`completed_at`。状态转换建议为 `queued → running → produced → validated → committed`，失败用 `failed` 并保留错误；修复后沿用同一幂等键增加 `attempt`。
+任务记录的键为稳定 `task_key`，值至少包含 `role`、`execution_mode`、`contract_hash`、`packet_hash`、`input_artifacts`、`allowed_writes`、`output_path`、`output_hash`、`target_hash`、`status`、`stale_reason`、`attempt`、`started_at`、`completed_at`。状态转换建议为 `queued → running → produced → validated → committed`，失败用 `failed`；依赖变化用 `stale`；修复后沿用同一幂等键增加 `attempt`。
 
-阶段不可只靠枚举值自称完成：`chapter_integration` 至少要有任务包和三类专项写手产物；`continuity_review` 还必须有集成稿与 integration manifest；`chapter_review` 还必须有状态为 `pass` 的 continuity report；`chapter_revision` 或 `chapter_approved` 必须引用当前 review report，批准阶段还要引用正式章节。所有路径必须位于小说工作区内并配套真实 SHA-256。
+阶段不可只靠枚举值自称完成：`chapter_integration` 至少要有任务包和 packet 实际选择的写手产物；`continuity_review` 还必须有集成稿与 matching manifest；`chapter_review` 还必须有 target hash 匹配的 continuity PASS；`chapter_revision` 或 `chapter_approved` 必须引用当前 review report，批准阶段还要引用正文 hash 与 review target hash 一致的正式章节。所有路径必须位于小说工作区内并配套真实 SHA-256。
+
+## 权威与单写者
+
+- `requirements.md`：用户意图、硬约束与决定记录的权威源。
+- `project.yaml`：执行配置，只引用已确认 requirements 版本/hash。
+- approved outline/canon/chapters：内容事实。
+- `run-state.yaml`：当前路由和阶段，不代替事实。
+- `tasks`：artifact DAG 与完整性。
+- `events.jsonl`：追加审计，不代替当前状态。
+
+`novel_director` 串行提交 requirements/project 状态、run-state、events、checkpoints、批准章节和 canon。并行 writers 只写独占 layers 与 research proposals。
 
 ## 事件与检查点
 
@@ -279,3 +308,7 @@ required_input: null
 | `state.yaml` | `state/run-state.yaml` |
 
 初始化器另创建空的 `state/events.jsonl`。交互模式必须分别记录 `agent_review_status: pass` 与 `user_approval_status: approved`；自动模式使用 `user_approval_status: not_required`。两者不得合并成一个含糊的 `approved` 字段。
+
+## 无脚本时的等价验证
+
+只有 Python 3 或 YAML 支持不可用时才允许 `validation_mode: manual`。手工检查至少覆盖：路径不越界；所有必需文件存在；packet 选择角色与 layer 一致；packet/layer/manifest/continuity/review/approved chapter 的实际 SHA-256 链一致；四项硬门有显式证据；旧报告未绑定新正文；当前阶段的所有任务状态合法；complete 具有 final manifest、final review、唯一章节 ID 集、无 blocker/overdue mandatory promise 和最后 checkpoint。报告必须明确哪些检查无法执行。
