@@ -1,0 +1,14 @@
+schema_version: 2
+checkpoint_id: CP-OUTLINE-R02-SUBMIT
+run_id: RUN-20260903-bcf665c9
+phase: outline_review
+outline:
+  path: outline/outline.md
+  version: 1
+  revision_round: 2
+  hash: "sha256:dd9feb231bed5379a55af46c5522acb8176bc86ce0c560fe4775c0b267e20a63"
+story_ledger:
+  path: outline/story-ledger.md
+  hash: "sha256:e886e3b619ca2e7cfe7d3f8f92b028853803bca226e0e695236eaabcd570a5df"
+next_action: review_outline_r02
+created_at: "2026-09-04T01:05:00+08:00"

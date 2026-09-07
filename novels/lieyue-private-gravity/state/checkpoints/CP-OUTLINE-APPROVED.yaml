@@ -1,0 +1,25 @@
+schema_version: 2
+checkpoint_id: CP-OUTLINE-APPROVED
+run_id: RUN-20260903-bcf665c9
+phase: outline_approved
+outline:
+  path: outline/outline.md
+  version: 1
+  revision_round: 2
+  hash: "sha256:578ea8a1f6e343d0ba24d3d48771ee67aa1933a59aca32cae5dcd3a5f01ac388"
+story_ledger:
+  path: outline/story-ledger.md
+  hash: "sha256:e886e3b619ca2e7cfe7d3f8f92b028853803bca226e0e695236eaabcd570a5df"
+review:
+  path: reviews/outline.r03.md
+  hash: "sha256:b379e5fb4419cff45401a3d2bf1aff21c3b448081b04185ba018041a4ceeacb6"
+  decision: pass
+  quality_score: 88.57
+  hard_gates: pass
+research_snapshot:
+  sources_path: research/sources.yaml
+  sources_hash: "sha256:7e1b9d81a294186f8c07690328a6776c9d025894eb8517832f5b7540baf6a622"
+  outline_guide_hash: "sha256:da8a8a0a11a345468c214829f001eabe14fc7984332594d217430711fd0d31e4"
+  environment_guide_hash: "sha256:8fea3b4f3b4baab7b6b44cc4522504de5e98c823f56bc1c4a358561baa527963"
+next_action: prepare_project_bible_and_packet_C001
+created_at: "2026-09-04T01:35:00+08:00"

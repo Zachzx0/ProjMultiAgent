@@ -9,6 +9,7 @@
     │   ├── project-tree.md
     │   └── files.json
     ├── syntax/
+    │   ├── index/<shard-id>.jsonl
     │   ├── manifests/
     │   ├── cpp/
     │   ├── python/
@@ -26,15 +27,13 @@
     │       ├── chain.md
     │       ├── flowchart.md
     │       ├── sequence.md
-    │       └── animation/
-    │           ├── dist/index.html
-    │           └── index.html（仅降级模式）
+    │       └── animation-ref.json
     ├── state/run-state.json
     └── SUMMARY.md
 
 语法报告在语言目录下保留源码相对目录并追加 .analysis.md。所有规范化路径必须留在分析工作区内，拒绝绝对路径、父目录穿越和两个源文件映射到同一输出的情况。
 
-analysis.json 是运行清单，至少记录：源码绝对路径、源码 Git revision 或 unavailable、工作区状态、范围、排除规则、原始基础模型、已确认模型阶梯、角色模型映射、annotation_mode、动画策略、用户重点、源码只读标记、创建时间和 schema_version。
+analysis.json 的 schema_version 为 2，必须有稳定 run_id。运行清单至少记录：源码绝对路径、源码 Git revision 或 unavailable、工作区状态、范围、排除规则、原始基础模型、已确认模型阶梯、角色模型映射、annotation_mode、动画策略、用户重点、源码只读标记、创建时间和 schema_version。
 
 inventory/files.json 必须是可校验清单，顶层含 schema_version、source_root、generated_at 和 files。每个 files 项至少含 source_path、normalized_path、language、classification、sha256、line_count、shard_id、output_path 和 exclusion_reason；classification 只能是 included、excluded、unsupported、binary、generated 或 sensitive_skipped。未适用字段写 null，不删除字段。不得把疑似令牌、私钥、口令或连接串的值复制进清单或 Markdown；只记录敏感类别、路径和 sensitive_skipped 状态。
 
@@ -42,7 +41,7 @@ state/run-state.json 的 phase 只能在 initialized、await_model_scope_confirm
 
 ## Agent 任务包
 
-每次派发使用自包含数据，不依赖 Agent 猜测父会话。至少包含：
+派发与返回遵循 [exchange.md](exchange.md)。字段可以在任务引用中寻址，不重复内联完整运行清单。至少包含：
 
 - analysis_workspace、task_id、phase、source_root；
 - scope、source_snapshot、original_base_model、model_ladder；
@@ -61,7 +60,7 @@ state/run-state.json 的 phase 只能在 initialized、await_model_scope_confirm
 2. 一句话文件作用；
 3. 导入、依赖、导出和外部接口；
 4. 类型、函数、方法、继承、实现和组合关系；
-5. 带注释代码：full 模式覆盖完整源码，structural 模式说明省略范围；
+5. indexed 模式只保存必要证据定位；full 模式覆盖完整源码，structural 模式说明省略范围；
 6. 状态变化、I/O、副作用、资源生命周期、并发和错误处理；
 7. 入站与出站调用；
 8. 源码相对路径、行号和符号证据；
@@ -89,8 +88,8 @@ logic/reasoning-chains.md 中每条候选链具有稳定 ID，并至少包含：
 - 一句话理解；
 - 用户重点匹配与总控推荐理由；
 - 入口、结束结果、参与模块；
-- 有序的调用、数据、状态、分支、错误、重试和并发步骤；
-- 每一步的源码证据与置信度；
+- 候选仅列代表性调用和证据；选中深化后才展开完整调用、状态、分支、错误、重试和并发步骤；
+- 候选的代表证据与置信度；深化后的每一步都须绑定证据；
 - complexity、importance、evidence_strength；
 - 推荐的流程图、时序图和动画类型。
 
@@ -107,9 +106,18 @@ logic/reasoning-chains.md 中每条候选链具有稳定 ID，并至少包含：
 
 ## HTML 动画
 
-优先把冻结 chain.md 交给 html_animation_director，并把该链的 animation/ 作为它的输出工作区；正式产物是唯一的 animation/dist/index.html。动画系统未加载时，才用 assets/html-animation-template/ 生成唯一的 animation/index.html，并在状态中标记 fallback。两种模式的最终 HTML 都必须自包含、离线可用、无 CDN、无远程字体和追踪，并至少提供播放、暂停、上一步、下一步、重置、速度控制、步骤标题、文字说明、源码证据入口、键盘可用性和 prefers-reduced-motion 支持。
+把冻结链通过 exchange.md 的目标原生 intake 交给独立动画工作区。animation-ref.json 使用本地外部结果格式，包含 call_id、call_path、signature、外部 receipt 引用；final 校验复核 receipt、输出哈希和 HTML 单文件结构。回退模式也保持独立 animations 工作区。保留播放、暂停、步骤、重置、速度、文字和静态回退、键盘可用及 reduced-motion 要求。
 
-2D 可用 HTML/CSS/SVG/Canvas；3D 可用原生 Canvas/WebGL，但第三维必须表达真实空间含义。动画失败时仍保留对应 Mermaid 静态图。不得把源码、密钥或绝对本机路径嵌入可分享的 HTML。
+## 语法索引 v2
+
+每个 syntax/index/<shard-id>.jsonl 记录使用 schema: code-analysis-symbol/v2。
+必需字段：id、source_path、source_hash、kind、lines（包含端点的 [start,end]）、symbol、
+relations、calls、state、side_effects、evidence、confidence。
+kind 支持 file/class/interface/type/function/method/variable/module/macro。
+每个纳入文件恰有一个 file 记录，空文件用 [0,0]；其余符号保留真实行号。
+关系和调用的每条边记录目标 ID、证据及 confidence；无法静态确定的动态关系记录 unknown，不假造静态边。
+ID 在同一快照中唯一，源码哈希必须等于 inventory。coverage 保留文件数、已分析范围与证据缺口；
+索引结构完整不等于所有动态行为已证实。full 模式继续执行完整逐行覆盖校验。
 
 ## SUMMARY.md
 

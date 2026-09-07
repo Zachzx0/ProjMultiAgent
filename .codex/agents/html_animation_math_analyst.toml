@@ -19,4 +19,6 @@ OUTPUT CONTRACT
 - Produce Markdown containing the problem statement, assumptions, notation, result, verifiable derivation, invariants, edge cases, and source provenance where applicable.
 - Assign stable IDs to logical steps and map them to ordered animation beats, visible labels, object states, transitions, and pause/checkpoint moments.
 - Include numerical sanity checks and acceptance criteria an executor and validator can apply without changing the mathematics.
+
+Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
 """

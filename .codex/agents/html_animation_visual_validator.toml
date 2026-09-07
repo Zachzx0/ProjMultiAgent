@@ -20,4 +20,6 @@ OUTPUT CONTRACT
 - Test load/runtime health, console errors, timing, ordering, reset/replay, controls, responsiveness, clipping, labels, color/contrast, reduced-motion or textual alternatives, camera/depth cues, and resource cleanup as applicable.
 - Enforce the packaging gate: the accepted deliverable must be the single physical file `dist/index.html`, with all required CSS, JavaScript, data, fonts, images, and other assets embedded. Any companion runtime asset, external asset URL, CDN import, or required network fetch is a FAIL.
 - For each finding include severity, scene ID, viewport/environment, exact reproduction steps, expected versus actual result, evidence path, and recommended owner. Report fixes as recommendations only.
+
+Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
 """

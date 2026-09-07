@@ -11,7 +11,7 @@
 5. 每章只从一个已冻结版本的 `chapter packet` 开工。环境、人物/动作、对白等写手可并行，但不能各自补写互相冲突的事实。
 6. 并行稿先由 `chapter_integrator` 融合，再由 `continuity_editor` 独立审计，最后进入 `review_editor` 章节审核。三步各自持久化产物；任一步未通过都不得发布为批准章节，也不得默认推进下一章。
 7. 所有派发任务都有稳定幂等键；恢复运行时优先复用已验证产物，不重复写作或覆盖用户修改。
-8. 所有审核结论都绑定目标 artifact 的精确字节哈希。packet、任何 layer 或集成稿变化后，所有下游报告失效。
+8. 所有审核结论绑定目标 artifact 的精确字节哈希。packet 按组件判断受影响 layer；任一 layer 或集成稿变化后，其下游报告失效。
 9. `novel_director` 是 requirements/project 状态盖章、run-state、events、checkpoints、批准章节和 canon 提交的唯一写者；其他 Agent 只写独占候选或报告。
 10. 每个节拍只有一个 prose owner。其他专职 Agent 根据 packet 的 `lane_mode` 提供约束、检查或片段，`chapter_integrator` 对候选章节拥有唯一完整写权。
 
@@ -93,14 +93,14 @@ Mermaid 图必须与文字大纲表达同一版事实。图过大时可按卷拆
 
 - `pass`：冻结 `outline_version` 并记录摘要哈希。交互模式先进入 `outline_agent_approved`，待用户批准后才进入 `outline_approved`；自动模式将 `user_approval_status` 记为 `not_required` 后直接进入 `outline_approved`；
 - `revise`：列出带负责人、证据和验收条件的返修项，回到大纲写手；
-- `reject`：硬门禁或明确 blocker 失败，不得放行；可安全修复时进入 `outline_revision`，否则总控记录原因并进入 `blocked`；
+- `reject`：只有放弃被禁止的核心才可能接受，总控记录原因并进入 `blocked`；任何安全且有限的修复必须由审核员输出 `revise`；
 - `escalate`：缺少关键证据、授权或用户决定；总控保持现场、进入 `blocked` 并提出唯一必要问题。
 
 当 `review_level: 0` 时，跳过可选文学质量评分，但审核 Agent 仍全量执行法律、安全、版权和用户硬约束四项硬闸门并输出 `pass_through` 记录；硬闸门通过后大纲自动放行。当等级大于 `0` 时，按项目阈值与审核指南执行。未经 `pass` 不派发正式章节写作。
 
 ## 3. 章节规划与 Chapter Packet
 
-总控和大纲写手从已批准大纲生成一章一个任务包。任务包版本冻结后，所有本章写手读取同一个 `packet_version`。至少包含：
+总控和大纲写手从已批准大纲生成一章一个任务包。任务包版本冻结后，所有本章写手读取同一冻结 manifest 所选的组件视图。至少包含：
 
 - **章节契约**：卷/阶段/章 ID、标题、字数范围、POV、时态、语气、开场状态、结尾状态、必须达成与禁止偏离项。
 - **前情**：上一章刚发生什么；进入本章时每个相关角色知道什么、不知道什么；未解决冲突与在途事件。
@@ -126,7 +126,7 @@ Mermaid 图必须与文字大纲表达同一版事实。图过大时可按卷拆
 | 对白写手 | 对话、潜台词、语气、打断与沉默 | 新披露信息，承诺/谎言，关系变化，口癖使用 |
 | 专项写手 | 战斗、推理、历史、科技等按需片段 | 依赖事实、风险、需核验处、对正史的影响 |
 
-并行写手只写分配的节拍，不独立决定核心结局。每份输出使用 `writer-output.md`，声明 `lane_mode: constraints | fragments | prose` 和相同 `packet_hash`。同一节拍只能有一个 `prose` owner；其他输出不得与其争夺完整正文。并行写手只写 task-local research proposal，不写共享 source ledger。
+并行写手只写分配的节拍，不独立决定核心结局。每份输出使用 `writer-output.md`，声明 `lane_mode: constraints | fragments | prose` 和实际消费的 `component_hashes`。同一节拍只能有一个 `prose` owner；其他输出不得与其争夺完整正文。并行写手只写 task-local research proposal，不写共享 source ledger。
 
 章节整合由 `chapter_integrator` 完成，并写入 `work/<chapter-id>/integrated.rNN.md` 与同目录的 `integration-manifest.rNN.md`：
 
@@ -135,7 +135,7 @@ Mermaid 图必须与文字大纲表达同一版事实。图过大时可按卷拆
 3. 检查时间、位置、物件、伤病、知识边界、称谓、口癖、关系和伏笔状态。
 4. 对未授权的新事实选择删除、标注为提案，或送回大纲写手；不要直接写入正史。
 5. 生成集成稿和候选台账变更，尚未审核前不提交为正史。
-6. 验证所有实际选中 layers 引用当前 packet hash；未选角色不要求产物。
+6. 验证所有实际选中 layers 引用当前相关 component hashes；未选角色不要求产物。
 
 随后由 `continuity_editor` 独立读取集成稿、manifest、批准大纲和正史，写入 `continuity/<chapter-id>.rNN.md`。它核对时间、空间、人物知识、物件、因果、世界规则与伏笔，提出 ledger deltas，但不得改正文或自行批准。状态依次记录为 `chapter_integration`、`continuity_review`；只有连续性状态为 `pass` 才可进入 `chapter_review`。
 
@@ -150,7 +150,7 @@ frozen packet
   -> atomic chapter/canon/state/event commit
 ```
 
-任何节点的字节或依赖 hash 变化，所有后代进入 `stale`。返修从最早变化节点重跑；不得修改正文后复用旧 continuity/review PASS。哈希统一是文件实际字节的 SHA-256，登记在 state/tasks；不要在文件内部保存自引用 `content_hash`。
+packet 使用规范化组件 hash；其他节点使用字节 hash。任何被消费依赖变化，其后代进入 `stale`。返修从最早变化节点重跑；不得修改正文后复用旧 continuity/review PASS。哈希统一是文件实际字节的 SHA-256，登记在 state/tasks；不要在文件内部保存自引用 `content_hash`。
 
 ## 5. 每章审核与返修
 
@@ -158,7 +158,7 @@ frozen packet
 
 - `pass`：提交章节，应用候选连续性变更，保存章末状态快照，然后进入下一章。
 - `revise`：将问题拆成最小责任域，返给对应写手；跨域冲突返给集成 Agent；大纲本身有错则回退至大纲变更流程。
-- `reject`：硬门禁或 blocker 失败；可安全修复则进入 `chapter_revision`，否则总控转为 `blocked`；
+- `reject`：只有放弃被禁止的核心才可能接受，总控转为 `blocked`；任何安全且有限的修复必须由审核员输出 `revise`；
 - `escalate`：需要用户决定、资料缺失、授权不足或约束互斥；总控转为 `blocked` 并记录 `required_input`。
 
 返修单必须含：问题位置、违反的约束/事实、目标结果、负责人、不可破坏内容和验收方式。默认最多 `max_revision_rounds` 轮；到限仍失败时暂停并给用户选择，不以无限自动重写掩盖结构问题。`review_level: 0` 跳过可选文学质量评分和审美返修，但仍全量执行四项硬闸门并输出 `pass_through` 记录；硬闸门通过后立即接受集成稿。
@@ -186,7 +186,7 @@ frozen packet
 
 同一 `task_key + input_hash` 已有 `validated` 或 `committed` 输出时直接复用。哈希不同则创建新版本，绝不覆盖旧稿；任务显示 `running` 但没有完整产物时可重试同一幂等键。
 
-每个 task 还必须记录 `contract_hash`、`packet_hash`、`input_artifacts`、`allowed_writes`、`execution_mode`、`target_hash` 和 `stale_reason`。只有这些依赖全部匹配才能复用。
+每个 task 还必须记录 `contract_hash`、`component_hashes`（专项写手）及 `packet_hash`（集成/审查）、`input_artifacts`、`allowed_writes`、`execution_mode`、`target_hash` 和 `stale_reason`。只有这些依赖全部匹配才能复用。
 
 ### 提交顺序
 
@@ -204,3 +204,8 @@ frozen packet
 ## 完成条件
 
 全书完成需满足：所有计划章节 ID 唯一且为 `chapter_approved`；每章最新 PASS 绑定批准正文 hash；连续性台账无未解决致命冲突；必回收 hook/payoff/谜团已兑现或获用户同意保留开放；final manifest 列出所有章节与 ledger hash；最终审核 PASS 绑定该 manifest；最后 checkpoint 与 event 完整；项目状态写为 `complete`，并列出未决提案和可追溯版本。
+
+## v3 执行入口
+
+组件规范和命令见 workspace-schema.md 最后“v3 组件依赖与轻量交接”节，消息和跨 Skill 调用见 exchange.md。
+writer-output.md 的正文只给整合者读取；总控默认读 receipt。canonical delta 只保留在集成 manifest 中，其他报告引用 ID。

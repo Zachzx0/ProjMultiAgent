@@ -1,0 +1,12 @@
+schema: novel-core/v3
+chapter_id: null
+goal: null
+opening_state: {}
+ending_state: {}
+pov: null
+hard_constraints: []
+forbidden_reveals: []
+canon_refs: []
+guide_refs: []
+active_modules: []
+acceptance_criteria: []

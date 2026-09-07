@@ -1,0 +1,7 @@
+schema_version: 2
+checkpoint_id: "CP-20260903-34439d67"
+phase: "{{phase}}"
+final_manifest_path: null
+final_manifest_hash: null
+committed_artifacts: []
+created_at: "2026-09-03T15:39:30+00:00"

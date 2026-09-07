@@ -1,6 +1,6 @@
 # 小说项目工作区与数据契约
 
-本结构是 schema v2 的持久化契约；v1 项目保持只读兼容并通过显式迁移升级。现有项目只有在 validator 能读取映射时才可使用等价目录。模板位于 `assets/novel-template/`。
+本结构是 schema v3 的持久化契约；v1/v2 项目明确拒绝，不迁移、不修改。现有项目只有在 validator 能读取映射时才可使用等价目录。模板位于 `assets/novel-template/`。
 
 ## 目录结构
 
@@ -31,7 +31,7 @@
 ├─ learning/
 │  └─ {{corpus-name}}/{{run-id}}/
 ├─ packets/
-│  └─ V01-S01-C001.v001.md
+│  └─ V01-S01-C001/v001/{core.yaml,beats.yaml,views/,packet-manifest.yaml}
 ├─ work/
 │  └─ V01-S01-C001/
 │     ├─ environment.r00.md
@@ -70,7 +70,7 @@
 项目配置保存用户目标和执行策略，不保存瞬时进度。关键字段：
 
 ```yaml
-schema_version: 2
+schema_version: 3
 project_id: novel-{{slug}}
 title: "{{书名}}"
 language: zh-CN
@@ -120,7 +120,7 @@ approved_at: null
 一个任务包对应一个冻结的章版本，建议采用 Markdown frontmatter 加结构化章节。核心字段：
 
 ```yaml
-schema_version: 2
+schema_version: 3
 packet_id: PKT-V01-S01-C001-v001
 chapter_id: V01-S01-C001
 outline_version: 1
@@ -213,7 +213,7 @@ hard_gate_failure_count: 0
 `state/run-state.yaml` 是恢复入口；不要从文件时间戳猜进度。至少保存：
 
 ```yaml
-schema_version: 2
+schema_version: 3
 run_id: RUN-{{id}}
 project_id: novel-{{slug}}
 phase: chapter_drafting
@@ -244,7 +244,16 @@ current_chapter:
   approved_chapter_hash: "sha256:..."
 tasks: {}
 stale_artifacts: []
-agent_memory_refs: []
+agent_memory_refs:
+  - manifest_path: learning/corpus-a/RUN-001/memory-manifest.yaml
+    manifest_hash: "sha256:..."
+    review_path: reviews/memory-corpus-a-RUN-001.r01.md
+    review_hash: "sha256:..."
+    approved: true
+    user_confirmation_event: E-MEM-001
+
+# memory manifest: approved: true；artifacts: [{path, hash}]
+# 确认事件必须 type: memory.approved、actor: user，并绑定 manifest hash。
 validation_mode: script
 last_committed_checkpoint: CP-{{id}}
 next_action: collect_writer_outputs
@@ -253,9 +262,11 @@ paused_reason: null
 required_input: null
 ```
 
-任务记录的键为稳定 `task_key`，值至少包含 `role`、`execution_mode`、`contract_hash`、`packet_hash`、`input_artifacts`、`allowed_writes`、`output_path`、`output_hash`、`target_hash`、`status`、`stale_reason`、`attempt`、`started_at`、`completed_at`。状态转换建议为 `queued → running → produced → validated → committed`，失败用 `failed`；依赖变化用 `stale`；修复后沿用同一幂等键增加 `attempt`。
+任务记录的键为稳定 `task_key`，值至少包含 `role`、`execution_mode`、`contract_hash`、`component_hashes`、`packet_hash`（集成/审查）、`input_artifacts`、`allowed_writes`、`output_path`、`output_hash`、`target_hash`、`status`、`stale_reason`、`attempt`、`started_at`、`completed_at`。状态转换建议为 `queued → running → produced → validated → committed`，失败用 `failed`；依赖变化用 `stale`；修复后沿用同一幂等键增加 `attempt`。进入 `chapter_integration` 前，被 packet 选择的每个输出都必须有且只有一个 matching task，状态为 `validated | committed`，并且 role、所消费的 component/contract hash、output hash 与 allowed writes 全部一致。
 
-阶段不可只靠枚举值自称完成：`chapter_integration` 至少要有任务包和 packet 实际选择的写手产物；`continuity_review` 还必须有集成稿与 matching manifest；`chapter_review` 还必须有 target hash 匹配的 continuity PASS；`chapter_revision` 或 `chapter_approved` 必须引用当前 review report，批准阶段还要引用正文 hash 与 review target hash 一致的正式章节。所有路径必须位于小说工作区内并配套真实 SHA-256。
+阶段不可只靠枚举值自称完成：`chapter_integration` 至少要有任务包和 packet 实际选择的已验证写手产物；`continuity_review` 还必须有集成稿与逐项绑定 selected layers 的 matching manifest；`chapter_review` 还必须有 target hash 匹配的 continuity PASS；`chapter_revision` 或 `chapter_approved` 必须引用当前 review report，批准阶段还要引用正文 hash 与 review target hash 一致的正式章节。所有路径必须位于小说工作区内并配套真实 SHA-256；任何当前依赖在 `stale_artifacts` 或 task status 为 `stale` 时立即阻塞。
+
+v2 的机器章节 ID 采用 `C001` 或 `V01-S01-C001` 形式，文件名必须与 frontmatter `chapter_id` 完全一致。`complete` 的 final manifest 对每章登记 `{chapter_id, path, hash, review_path, review_hash}`，并绑定当前 outline/story-ledger/continuity-ledger；stale 集合必须为空、全部 task 已 committed、checkpoint 文件与 completion event 都绑定最终 manifest hash。
 
 ## 权威与单写者
 
@@ -309,6 +320,35 @@ required_input: null
 
 初始化器另创建空的 `state/events.jsonl`。交互模式必须分别记录 `agent_review_status: pass` 与 `user_approval_status: approved`；自动模式使用 `user_approval_status: not_required`。两者不得合并成一个含糊的 `approved` 字段。
 
+旧 schema v1 可由 validator 只读检查，但不得直接进入要求 packet/contract/lane/task v2 字段的生产阶段。使用 `migrate_novel_v1_to_v2.py --inspect` 查看缺口；`--apply --output` 只在新目录生成 v2 metadata，逐字节核对批准章节，并把无法证明完整 hash chain 的旧生产态暂停到人工/总控 rehydration。
+
 ## 无脚本时的等价验证
 
 只有 Python 3 或 YAML 支持不可用时才允许 `validation_mode: manual`。手工检查至少覆盖：路径不越界；所有必需文件存在；packet 选择角色与 layer 一致；packet/layer/manifest/continuity/review/approved chapter 的实际 SHA-256 链一致；四项硬门有显式证据；旧报告未绑定新正文；当前阶段的所有任务状态合法；complete 具有 final manifest、final review、唯一章节 ID 集、无 blocker/overdue mandatory promise 和最后 checkpoint。报告必须明确哪些检查无法执行。
+
+## v3 组件依赖与轻量交接
+
+[exchange.md](exchange.md) 定义独立 novel-handoff/v3。project.yaml 和 state/run-state.yaml 为 v3；
+review-report 的独立评分 schema 2.0 保持不变，不与工作区版本混同。
+current_chapter.packet_path 指向 packet-manifest.yaml；packet_hash 仍绑定 manifest 字节，用于集成/审核。
+specialist layer 和 task 使用 component_hashes 判断是否可复用，不再要求全局 packet_hash 相同。
+既有正文、审核和 state artifact 的哈希继续使用 sha256: 前缀；新 exchange 引用与组件哈希使用无前缀小写摘要。
+
+outline_writer 写 specification，一次调用 novel_exchange.py packet <workspace> --request <request.json>：
+request 含 output_directory（如 packets/V01-S01-C001/v001）和 specification；
+specification 含 chapter_id、contract_hash、core、beats、assigned_roles、lane_modes、prose_owners、role_beats。
+beats 是 Beat ID 到 public 事件字段及 roles 对象的映射。工具分离公共 Beat 与角色专属细节，
+确定性生成 core.yaml、beats.yaml、views/<role>.yaml 和 packet-manifest.yaml，拒绝覆盖已有版本。
+core 包含原 packet 的公共目标、开头/结尾状态、POV、硬约束、禁泄露、相关 canon/guide 引用和验收标准。
+场景空间、动物植物物件、人物当下行动/目的/知识、对白目标等细节进入对应 Beat roles，不遗漏原 packet 的必需信息。
+
+manifest.schema 为 novel-packet/v3；components 映射 key → path、selector（可选）、sha256；
+role_dependencies 显式列出每个角色使用的 core、view:<role> 和 beat:<ID>。
+component 哈希针对规范化 JSON 语义值计算，保留数组顺序；无关 YAML 空白变化不会使 layer 失效。
+layer frontmatter 与 task 登记实际 component_hashes；canon/guide 来源还须用 input_artifacts 单独绑定。
+role view 由工具提取，禁止 Agent另写一份相同摘要。审查不得只读 delta 代替必要正文。
+
+tasks 可记录 depends_on_tasks；novel_exchange.py stale 返回变化组件的直接消费者及所有后代，
+director 据此更新状态。集成、continuity、review 仍绑定当前完整字节哈希，修改正文必须重新审核。
+core._packet_contract 由工具生成，绑定 contract_hash、assigned_roles、lane_modes、prose_owners、role_beats。
+所有权与公共契约变化会使 core 消费者失效；manifest 单独篡改所有权或依赖集不能通过校验。

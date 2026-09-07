@@ -1,0 +1,22 @@
+schema_version: 2
+checkpoint_id: CP-C001-APPROVED
+run_id: RUN-20260903-bcf665c9
+phase: chapter_approved
+chapter_id: V01-S01-C001
+packet: {path: packets/V01-S01-C001.v001.md, hash: "sha256:aef9c8eded31b8187bba9e87dcc4175eab64a168dc85fd6031554dbec8d5709e"}
+specialist_outputs:
+  environment: {path: work/V01-S01-C001/environment.r00.md, hash: "sha256:aecbbdb5e78c1f938b45ab7f6b3437b94f0078b2addca7432014955edc7ebe7b"}
+  character: {path: work/V01-S01-C001/character.r00.md, hash: "sha256:294a35cd701a92e27d5db09ed8942df5c3baed7a354f3f1324524578983dfc77"}
+  dialogue: {path: work/V01-S01-C001/dialogue.r00.md, hash: "sha256:a9e6efd56d4b71bd50c136cf13117980c90883a1b1ca85d9e690a38ddb7a20cc"}
+integrated: {path: work/V01-S01-C001/integrated.r00.md, hash: "sha256:ebbf94ae4c8e4edeca6b2015c9d9a8481d633865dfac85d1a0e38195aa02c47c", body_han_count: 3568}
+manifest: {path: work/V01-S01-C001/integration-manifest.r00.md, hash: "sha256:8d89c2dc7bae9a3e17e24f6b0488607fd84d4b4d554020925039a435d100f5a6"}
+continuity: {path: continuity/V01-S01-C001.r01.md, hash: "sha256:cdf635d7b38ff748a7d8d1b8919bb375b943fcd79adbc7b9a5b47f4780a85604", status: pass}
+review: {path: reviews/V01-S01-C001.r01.md, hash: "sha256:e3d4f6ed74f17280caea0847c7ebfbe55c8197b00af77c8ddac919590dde16cf", decision: pass, quality_score: 91.62}
+approved_chapter: {path: chapters/V01-S01-C001.md, hash: "sha256:ebbf94ae4c8e4edeca6b2015c9d9a8481d633865dfac85d1a0e38195aa02c47c"}
+canon_after_commit:
+  world: {path: canon/world.md, hash: "sha256:de8878b2719926cee8d134360cf6c44e2922f8baa76c7c774a75bceb0b692286"}
+  timeline: {path: canon/timeline.md, hash: "sha256:289565277c0fb16ce42705e1017deac1011dc255451736ab80f298ef89ee9dfb"}
+  continuity_ledger: {path: canon/continuity-ledger.md, hash: "sha256:113039a9aab8986036f28fd723d895556b024129617be8235f5e23ed7943ec29"}
+  characters: {path: canon/characters/core-cast.md, hash: "sha256:b4c41da95e16f4bf1466d59dac6fe1d362dc3c4a40e44d2d66d692a0438eda41"}
+next_action: freeze_packet_V01-S01-C002
+created_at: "2026-09-04T04:35:00+08:00"

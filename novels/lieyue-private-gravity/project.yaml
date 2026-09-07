@@ -1,0 +1,65 @@
+schema_version: 2
+project_id: "novel-lieyue-private-gravity"
+title: "裂月：私有引力"
+language: zh-CN
+premise: "一家虚构跨国航天资本集团将月球资源、国家债务与天基威慑打包成可交易产品，迫使一群被系统利用的人争夺地月秩序的最终控制权。"
+genres: ["near_future_science_fiction", "political_thriller", "conspiracy_mystery"]
+audience: "adult_general"
+
+review_level: 6
+max_revision_rounds: 2
+
+structure:
+  planned_volumes: 1
+  planned_stages_per_volume: 3
+  planned_chapters: 10
+  planning_mode: full_book
+  detailed_horizon_chapters: 10
+
+writing:
+  pov: third_limited_multi
+  tense: past
+  tone: "冷峻克制、制度压迫、技术细节具物质感、悬疑递进"
+  target_words_per_chapter: [3000, 4000]
+  counting_unit: zh_characters_body_only
+  prologue_policy: preserve_user_text
+
+constraints:
+  required:
+    - "十章核心事件与 2035–2065 年时间跨度"
+    - "月亮之血、达摩克利斯、技术员Y、持续加密信号"
+    - "关键技术与条约背景联网核验"
+  forbidden:
+    - "复制网络小说或模仿在世作者的独特文风"
+    - "把虚构犯罪影射到可识别现实自然人"
+    - "提供可操作的武器制造、核指挥破坏或恶意软件步骤"
+  style_preferences:
+    - "强开场钩子、信息差、物件回响、对白潜台词、短长句调速"
+    - "避免百科式设定倾倒与口号化反派"
+  jurisdiction: null
+  age_rating: "adult"
+  privacy_boundaries:
+    - "不使用真实私人信息"
+    - "索罗斯集团为纯虚构 2031 年航天综合体，与现实同名主体无关"
+
+quality_profile:
+  primary_promises:
+    - "地月战略博弈具有可追踪因果"
+    - "资源垄断与武力商品化形成同一权力机制"
+    - "自然教派既是反制者也是伦理风险，不作扁平救世主"
+    - "结局揭密充分但保留制度余烬"
+  emphasis:
+    - continuity
+    - facts_world
+    - logic
+    - pacing
+  weight_overrides: {}
+
+workflow:
+  mode: autopilot
+  outline_gate_required: true
+  chapter_by_chapter: true
+  allow_parallel_writers: true
+  single_prose_owner_per_beat: true
+  specialist_delivery: mixed
+  preserve_user_edits: true

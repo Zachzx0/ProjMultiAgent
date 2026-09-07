@@ -129,7 +129,7 @@
 
 - 只改 Lesson 局部时重跑 G2、G3、G4 和相应跨模式检查；
 - 修改共享宿主或时间轴时重跑所有受影响 Lesson 的 G4/G5/G6；
-- 修改冻结逻辑链时递增 version，并使所有下游 storyboard、Lesson 和验证报告失效；
+- 修改冻结逻辑链时递增 version，并使实际依赖该链的 storyboard、Lesson 和验证报告失效；
 - 修改最终 HTML 后至少完整重跑 G6。
 
 每轮记录输入哈希、输出哈希、修复摘要和 failure_signature。没有产物差异却声称已经修复，视为无进展。
@@ -175,3 +175,9 @@ DONE 的必要条件：
 5. 不把失败产物标成完成，不静默省略 3D 或必需逻辑链。
 
 只有用户明确接受缩减范围后才可更新 selection 并作为新范围重新验证；“部分生成成功”本身不等于 DONE。
+
+## 精简输出
+
+报告采用 artifact-contracts.md 的 html-animation-validation/v2 JSON。PASS 只写检查范围、目标/标准哈希和证据引用；
+WARN/FAIL 附实际 findings，不重复叙述所有通过项。工具检查结构，LLM 检查语义和视觉；两者都必须保存证据。
+初审独立，返修可读取未关闭 finding。最终验证使用业务源码、运行轨迹、截图和已验证映射，避免把内联依赖全文送入模型。

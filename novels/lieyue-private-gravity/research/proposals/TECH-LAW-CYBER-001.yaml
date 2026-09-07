@@ -1,0 +1,499 @@
+schema_version: 2
+proposal_id: "RP-TECH-LAW-CYBER-001"
+task_id: "TECH-LAW-CYBER-001"
+role: "outline_writer"
+target_writer: "outline_writer"
+target_guide: "guides/outline/guide.md"
+status: accepted_merged
+gap: "十章政治惊悚提纲缺少可迁移的太空法、地月威慑、核指挥与长期供应链后门边界；现有 outline/dialogue guides 均为空。"
+proposal_paths_reviewed: []
+proposal_review_result: "无任务本地旧提案；不存在重复或冲突条目。"
+candidate_guide_entries:
+  - id: "out-space-law-control-stack-001"
+    kind: fact
+    scope: "近未来月球资源垄断与企业事实控制"
+    rule: "不要把资源合同写成获得月面主权；用登记物体管辖、国内资源权、动态临时安全区、保密仲裁、融资介入权、包销和数据标准叠加出事实控制。"
+    usage: "规划资源交易、监管俘获和治外法权争议时，明确公法、私法与事实能力的层次。"
+    original_example: "合同没有割让环形山，只把舱门、算法、保险和未来二十年的产出分别押给了同一家公司。"
+    original_example_flag: true
+    source_ids: [SRC-TLC-001, SRC-TLC-002, SRC-TLC-003, SRC-TLC-004, SRC-TLC-005, SRC-TLC-006]
+    confidence: high
+    genre_limits: "近未来硬科幻、政治惊悚"
+    cultural_limits: "资源法立场尚无全球统一；不能把美卢立场当国际共识。"
+    do_not_apply_when: "作品明确建立与现实国际法不同的超国家法域。"
+  - id: "out-space-private-state-duty-002"
+    kind: fact
+    scope: "私营航天实体与国家责任"
+    rule: "私营公司换注册地可制造执法与归因困难，但《外空条约》第六条仍要求适当国家授权和持续监督；阴谋应依靠监管碎片化，而非责任真空。"
+    usage: "安排多国特殊目的实体、旋转门官员和许可冲突。"
+    original_example: "每个监管者都只签了半张许可，于是没有人承认自己批准过整座基地。"
+    original_example_flag: true
+    source_ids: [SRC-TLC-001, SRC-TLC-003, SRC-TLC-004]
+    confidence: high
+    genre_limits: "以现实条约延续为前提的近未来题材"
+    cultural_limits: "具体国家许可制度不同。"
+    do_not_apply_when: "故事法体系已经废除国家授权义务。"
+  - id: "out-dual-use-escalation-003"
+    kind: fact
+    scope: "月面双用途设施与武器化升级"
+    rule: "先赋予设施可信民用功能，再通过功率、质量流和目标授权接口显示其跨越到武器部署；月面军事基地或武器试验比普通轨道军事支持更直接触碰《外空条约》第四条。"
+    usage: "规划达摩克利斯从物流/质量驱动和轨道重定向服务转为订阅式威慑商品的因果节点。"
+    original_example: "仓库没有弹头清单，只有一项无法用货运解释的目标授权服务费。"
+    original_example_flag: true
+    source_ids: [SRC-TLC-001, SRC-TLC-002]
+    confidence: high
+    genre_limits: "硬科幻政治惊悚"
+    cultural_limits: "对和平用途和常规武器的法律解释可能有争议。"
+    do_not_apply_when: "作品不采用现实外空法框架。"
+  - id: "out-cislunar-deterrence-004"
+    kind: fact
+    scope: "月地动能威慑的规模、时延与可侦测性"
+    rule: "月地打击应有小时至数日航程、巨大质量与基础设施痕迹；现有地月监视有空窗但非绝对盲区，因此更适合写可验证胁迫与拦截负担，而非无预警神罚。"
+    usage: "约束武器能力、危机节奏和调查证据；达摩克利斯出售库存、窗口、轨道证明和授权接口，不出售瞬时奇迹。"
+    original_example: "真正令内阁沉默的不是三天后的撞击，而是对方提前公布了只有己方雷达能核验的半条轨迹。"
+    original_example_flag: true
+    source_ids: [SRC-TLC-007, SRC-TLC-008, SRC-TLC-009, SRC-TLC-010, SRC-TLC-013, SRC-TLC-014]
+    confidence: high
+    genre_limits: "2048—2057 技术外推；只到战略与物理约束层"
+    cultural_limits: "未来传感器覆盖与拦截能力不可由当前资料确定。"
+    do_not_apply_when: "作品采用超光速或显著改变轨道力学的规则。"
+  - id: "out-kinetic-scale-check-005"
+    kind: fact
+    scope: "高速撞击的数量级校验"
+    rule: "用 E=1/2mv²做数量级检查，并单独列出大气烧蚀、解体、入射角和撞地效率；高速不能弥补过小质量。"
+    usage: "审核动能事件是否跨越城市级、区域级或设施级效果。"
+    original_example: "同样的轨迹证明可以吓住市场，却未必能让穿过大气的碎片保持一体。"
+    original_example_flag: true
+    source_ids: [SRC-TLC-008, SRC-TLC-011, SRC-TLC-012]
+    confidence: high
+    genre_limits: "只用于数量级，不作为毁伤计算工具"
+    cultural_limits: null
+    do_not_apply_when: "正文需要精确灾害模拟；此时须由专业模型另行核验。"
+  - id: "out-nc3-trust-conflict-006"
+    kind: fact
+    scope: "多国核危机中的网络故障"
+    rule: "不要让一个恶意程序统一遥控多国核武；让共同外围数据或供应链分别造成预警、导航和认证不一致，各国冗余系统据本国程序安全拒绝、转人工或延迟，最终由人员决定暂停。"
+    usage: "设计危机高潮并保留制度差异与人类责任；反制还必须波及民用授时、救援或月面医疗，形成自然教派的伦理代价。"
+    original_example: "三国屏幕显示的错误各不相同，唯一相同的是没有人能证明哪一块屏幕还值得服从。"
+    original_example_flag: true
+    source_ids: [SRC-TLC-015, SRC-TLC-016, SRC-TLC-017, SRC-TLC-018]
+    confidence: medium
+    genre_limits: "公开资料层；不涉及保密架构或操作步骤"
+    cultural_limits: "公开证据主要来自美国，其他核国家只能保持制度模糊。"
+    do_not_apply_when: "作品明确设定全球共用的中央核授权系统。"
+  - id: "out-pqc-migration-backdoor-007"
+    kind: fact
+    scope: "后量子迁移与长期软件供应链阴谋"
+    rule: "把‘量子病毒’当俗称；真正风险来自后量子迁移期的兼容层、双信任根、实现与治理缺陷。二十年潜伏应是被更新不断继承、由内部人员跨版本维护的组件谱系，而非同一二进制原封不动存活。"
+    usage: "规划早期埋点、2057触发与Y持续维护之间的责任链。"
+    original_example: "后门没有躲过二十次升级；它被每次升级重新认证为祖传兼容性。"
+    original_example_flag: true
+    source_ids: [SRC-TLC-019, SRC-TLC-020, SRC-TLC-021, SRC-TLC-022]
+    confidence: high
+    genre_limits: "2048—2057 合理外推；不提供实现或入侵教程"
+    cultural_limits: "迁移时间表会变，NIST IR 8547 为草案。"
+    do_not_apply_when: "故事技术体系不使用公钥密码或软件供应链。"
+  - id: "out-serialized-evidence-delay-008"
+    kind: craft
+    scope: "多时间线连载悬疑"
+    rule: "让证据先以可感异常出现，解释后置；跨年跳切至少保留一个硬连接物，如编号、误码、合同短语或物件。"
+    usage: "连接 2035—2065 的非连续时间段，避免年表式讲解。"
+    original_example: "2038 年合同页脚多出的零，在 2048 年月背中继日志里变成了同一位校验错码。"
+    original_example_flag: true
+    source_ids: []
+    confidence: medium_high
+    genre_limits: "悬疑、政治惊悚、长线连载"
+    cultural_limits: null
+    do_not_apply_when: "该跳切刻意要求读者完全断联或采用纯年表体。"
+    curator_inference: true
+  - id: "out-chapter-end-state-change-009"
+    kind: craft
+    scope: "章节钩子"
+    rule: "章尾钩子必须改变事实、关系、风险或行动状态，不只提出抽象问句；每次揭密同时扩大下一步代价。"
+    usage: "冻结章节任务包时为结尾指定可验证状态变化。"
+    original_example: "她证明了发射没有发生，也同时证明月面医院的授时证书被一起冻结。"
+    original_example_flag: true
+    source_ids: []
+    confidence: high
+    genre_limits: "连载悬疑、惊悚"
+    cultural_limits: null
+    do_not_apply_when: "章节承担刻意静止的抒情间奏且总控已批准。"
+    curator_inference: true
+  - id: "out-object-resemanticization-010"
+    kind: craft
+    scope: "长线伏笔与物件回响"
+    rule: "同一物件可按背景、证据、身份反转三阶段重现；每次增加新功能或归属信息，而非重复提醒。"
+    usage: "绑定哈珀、Y 与跨年证据链。"
+    original_example: "腕表先是女儿的礼物，后来校准断链时刻，最后暴露它曾由另一个人拆开。"
+    original_example_flag: true
+    source_ids: []
+    confidence: high
+    genre_limits: "长线悬疑"
+    cultural_limits: null
+    do_not_apply_when: "物件没有因果作用，只会造成虚假承诺。"
+    curator_inference: true
+  - id: "out-institutional-subtext-011"
+    kind: craft
+    scope: "政治惊悚中的制度对白与反派限制"
+    rule: "让角色表面争论程序定义，真实权力藏在谁能命名‘延期、事故、商业数据’；同时展示反派必须争取窗口、删记录和买通节点，限制会让能力更可信。"
+    usage: "规划会议、审计和旋转门场景，不写口号化反派。"
+    original_example: "‘这是延期，不是中止。’ ‘区别是谁还能领预算？’"
+    original_example_flag: true
+    source_ids: []
+    confidence: high
+    genre_limits: "政治惊悚、机构叙事"
+    cultural_limits: "对白具体礼貌层级需按角色文化另行设计。"
+    do_not_apply_when: "场景目标是紧急物理行动而非制度博弈。"
+    curator_inference: true
+candidate_sources:
+  - source_id: SRC-TLC-001
+    canonical_url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/outerspacetreaty.html"
+    title: "Outer Space Treaty"
+    author_or_publisher: "UNOOSA"
+    source_type: primary
+    published_or_updated: "1967"
+    accessed_at: "2026-09-04"
+    license: "unknown; treaty text used for factual paraphrase"
+    use_type: conflict_resolution
+    claims_supported: ["non-appropriation", "state responsibility for private entities", "WMD and celestial-body military restrictions", "registry jurisdiction"]
+    credibility: {rating: high, rationale: "UN treaty text"}
+    limitations: "Does not resolve all modern resource-extraction disputes."
+    fingerprint: "Outer Space Treaty + Articles II IV VI VII VIII IX XII"
+    related_guide_ids: [out-space-law-control-stack-001, out-space-private-state-duty-002, out-dual-use-escalation-003]
+    status: active
+  - source_id: SRC-TLC-002
+    canonical_url: "https://www3.nasa.gov/specials/artemis-accords/img/Artemis-Accords-signed-13Oct2020.pdf"
+    title: "The Artemis Accords"
+    author_or_publisher: "NASA / original signatories"
+    source_type: primary
+    published_or_updated: "2020-10-13"
+    accessed_at: "2026-09-04"
+    license: "unknown; factual paraphrase only"
+    use_type: conflict_resolution
+    claims_supported: ["resource extraction position", "temporary safety zones", "scientific data and proprietary information"]
+    credibility: {rating: high, rationale: "signed source text"}
+    limitations: "Political commitment, not universal treaty law."
+    fingerprint: "Artemis Accords + resources safety zones data"
+    related_guide_ids: [out-space-law-control-stack-001, out-dual-use-escalation-003]
+    status: active
+  - source_id: SRC-TLC-003
+    canonical_url: "https://www.govinfo.gov/content/pkg/USCODE-2018-title51/pdf/USCODE-2018-title51.pdf"
+    title: "51 U.S.C. 51302-51303"
+    author_or_publisher: "U.S. Government Publishing Office"
+    source_type: primary
+    published_or_updated: "2018 edition; provisions enacted 2015"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["rights in recovered space resources", "federal authorization and continuing supervision"]
+    credibility: {rating: high, rationale: "official US Code publication"}
+    limitations: "Domestic law, not international consensus."
+    fingerprint: "US Code 51 chapter 513 + recovered resources"
+    related_guide_ids: [out-space-law-control-stack-001, out-space-private-state-duty-002]
+    status: active
+  - source_id: SRC-TLC-004
+    canonical_url: "https://gouvernement.lu/fr/actualites/toutes_actualites/communiques/2017/07-juillet/13-schneider-space.html"
+    title: "Luxembourg legal framework for exploration and use of space resources"
+    author_or_publisher: "Government of Luxembourg, Ministry of the Economy"
+    source_type: primary
+    published_or_updated: "2017-07-14"
+    accessed_at: "2026-09-04"
+    license: "unknown; factual paraphrase only"
+    use_type: fact
+    claims_supported: ["private rights in extracted resources", "authorization and supervision"]
+    credibility: {rating: high, rationale: "official government statement"}
+    limitations: "Summary, not full statutory analysis."
+    fingerprint: "Luxembourg 2017 resource law + ownership supervision"
+    related_guide_ids: [out-space-law-control-stack-001, out-space-private-state-duty-002]
+    status: active
+  - source_id: SRC-TLC-005
+    canonical_url: "https://www.unoosa.org/res/oosadoc/data/documents/2023/aac_105c_22023crp/aac_105c_22023crp_23_0_html/AC105_C2_2023_CRP23E.pdf"
+    title: "A/AC.105/C.2/2023/CRP.23: Space resource activities contribution"
+    author_or_publisher: "Moon Village Association submission to UNOOSA/COPUOS"
+    source_type: expert
+    published_or_updated: "2023-03-20"
+    accessed_at: "2026-09-04"
+    license: "unknown; factual paraphrase only"
+    use_type: conflict_resolution
+    claims_supported: ["tension among extraction, temporary exclusivity, free access, and non-appropriation"]
+    credibility: {rating: medium, rationale: "stakeholder submission in the COPUOS document system, not binding law"}
+    limitations: "Institutional position paper; not a UN ruling or state consensus."
+    fingerprint: "COPUOS CRP23 + resource rights free access tension"
+    related_guide_ids: [out-space-law-control-stack-001]
+    status: active
+  - source_id: SRC-TLC-006
+    canonical_url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/liability-convention.html"
+    title: "Liability Convention"
+    author_or_publisher: "UNOOSA"
+    source_type: primary
+    published_or_updated: "1972"
+    accessed_at: "2026-09-04"
+    license: "unknown; treaty text used for factual paraphrase"
+    use_type: fact
+    claims_supported: ["launching-state definition", "absolute surface liability", "joint and several liability"]
+    credibility: {rating: high, rationale: "UN convention text"}
+    limitations: "Application and attribution remain fact-dependent."
+    fingerprint: "Liability Convention + launching state surface damage"
+    related_guide_ids: [out-space-law-control-stack-001]
+    status: active
+  - source_id: SRC-TLC-007
+    canonical_url: "https://techport.nasa.gov/projects/10516"
+    title: "Autonomous Mission Operations"
+    author_or_publisher: "NASA TechPort"
+    source_type: primary
+    published_or_updated: "2025-12-02"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["1.3-second one-way lunar light time"]
+    credibility: {rating: high, rationale: "NASA project record"}
+    limitations: "Not a complete communications performance standard."
+    fingerprint: "NASA autonomous operations + lunar light delay"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: SRC-TLC-008
+    canonical_url: "https://ntrs.nasa.gov/api/citations/19940014011/downloads/19940014011.pdf"
+    title: "Lunar Parameters"
+    author_or_publisher: "NASA Technical Reports Server"
+    source_type: primary
+    published_or_updated: "1994"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["lunar distance", "Moon escape velocity", "Earth escape velocity"]
+    credibility: {rating: high, rationale: "stable NASA physical constants"}
+    limitations: "Used for order-of-magnitude, not precision ephemerides."
+    fingerprint: "NASA lunar parameters + escape velocities"
+    related_guide_ids: [out-cislunar-deterrence-004, out-kinetic-scale-check-005]
+    status: active
+  - source_id: SRC-TLC-009
+    canonical_url: "https://doi.org/10.1016/j.actaastro.2017.02.007"
+    title: "Lunar based massdriver applications"
+    author_or_publisher: "Acta Astronautica"
+    source_type: secondary
+    published_or_updated: "2017-05"
+    accessed_at: "2026-09-04"
+    license: "unknown; abstract and facts only"
+    use_type: fact
+    claims_supported: ["mass-driver concept", "lunar-orbit velocity scale"]
+    credibility: {rating: high, rationale: "peer-reviewed mission analysis"}
+    limitations: "Concept study, not deployed system or weapon validation."
+    fingerprint: "Acta Astronautica lunar massdriver 2017"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: SRC-TLC-010
+    canonical_url: "https://www.nasa.gov/history/apollo-16-launches-to-the-moon/"
+    title: "Apollo 16 Launches to the Moon"
+    author_or_publisher: "NASA History"
+    source_type: primary
+    published_or_updated: "2022 approx.; historical event 1972"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["three-day translunar coast", "midcourse corrections"]
+    credibility: {rating: high, rationale: "NASA mission history"}
+    limitations: "Benchmark trajectory, not a universal transfer time."
+    fingerprint: "Apollo 16 + three day coast"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: SRC-TLC-011
+    canonical_url: "https://ssd-api.jpl.nasa.gov/doc/sentry.html"
+    title: "Sentry API"
+    author_or_publisher: "NASA/JPL CNEOS"
+    source_type: primary
+    published_or_updated: "unknown"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["impact kinetic-energy formula", "mass and diameter uncertainty"]
+    credibility: {rating: high, rationale: "JPL technical documentation"}
+    limitations: "Asteroid-risk interface, not a weapons-effects model."
+    fingerprint: "JPL Sentry + impact energy formula"
+    related_guide_ids: [out-kinetic-scale-check-005]
+    status: active
+  - source_id: SRC-TLC-012
+    canonical_url: "https://www.jpl.nasa.gov/edu/resources/teachable-moment/the-science-behind-nasas-first-attempt-at-redirecting-an-asteroid/"
+    title: "The Science Behind NASA's First Attempt at Redirecting an Asteroid"
+    author_or_publisher: "NASA/JPL"
+    source_type: primary
+    published_or_updated: "2024 approx."
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["DART mass velocity energy scale"]
+    credibility: {rating: high, rationale: "official mission education page"}
+    limitations: "Asteroid deflection differs from atmospheric impact."
+    fingerprint: "DART 550kg 6.1km/s 10 billion joules"
+    related_guide_ids: [out-kinetic-scale-check-005]
+    status: active
+  - source_id: SRC-TLC-013
+    canonical_url: "https://doi.org/10.1016/j.paerosci.2024.101019"
+    title: "A comprehensive review on Cislunar expansion and space domain awareness"
+    author_or_publisher: "Progress in Aerospace Sciences"
+    source_type: secondary
+    published_or_updated: "2024-05"
+    accessed_at: "2026-09-04"
+    license: "unknown; abstract/factual synthesis only"
+    use_type: fact
+    claims_supported: ["coverage and observation limitations in cislunar space"]
+    credibility: {rating: high, rationale: "peer-reviewed review"}
+    limitations: "Current capability cannot directly predict 2048 architecture."
+    fingerprint: "2024 cislunar SDA review + coverage gaps"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: SRC-TLC-014
+    canonical_url: "https://link.springer.com/article/10.1007/s40295-021-00283-y"
+    title: "Observation and Maneuver Detection for Cislunar Vehicles"
+    author_or_publisher: "Journal of the Astronautical Sciences"
+    source_type: secondary
+    published_or_updated: "2021-10-26"
+    accessed_at: "2026-09-04"
+    license: "open access; factual synthesis only"
+    use_type: fact
+    claims_supported: ["observation geometry limits", "maneuvers may cause track loss", "maneuver detection is feasible"]
+    credibility: {rating: high, rationale: "peer-reviewed open-access research"}
+    limitations: "Simulation/configuration specific."
+    fingerprint: "cislunar optical observation + maneuver detection"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: SRC-TLC-015
+    canonical_url: "https://www.gao.gov/products/gao-14-414r"
+    title: "Nuclear Command, Control, and Communications: Review of DOD's Current Modernization Efforts"
+    author_or_publisher: "U.S. GAO"
+    source_type: primary
+    published_or_updated: "2014-03-18"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["NC3 system-of-systems", "terrestrial airborne and space components", "survivable secure enduring communications"]
+    credibility: {rating: high, rationale: "legislative oversight report"}
+    limitations: "Details classified; US-specific."
+    fingerprint: "GAO-14-414R + NC3 architecture"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: SRC-TLC-016
+    canonical_url: "https://www.defense.gov/News/Speeches/Speech/Article/3858311/nuclear-threats-and-the-role-of-allies-remarks-by-acting-assistant-secretary-of/"
+    title: "Nuclear Threats and the Role of Allies"
+    author_or_publisher: "U.S. Department of Defense"
+    source_type: primary
+    published_or_updated: "2024-08-01"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["NC3 survivability resilience redundancy", "multiple component types"]
+    credibility: {rating: high, rationale: "official policy speech"}
+    limitations: "Policy statement, not independent technical audit."
+    fingerprint: "DoD 2024 NC3 resiliency redundancy"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: SRC-TLC-017
+    canonical_url: "https://static.e-publishing.af.mil/production/1/usafe-afafrica/publication/dafi91-101_usafe-afafricasup/dafi91-101_usafe-afafricasup.pdf"
+    title: "DAFI 91-101 Nuclear Weapons Surety Program"
+    author_or_publisher: "U.S. Department of the Air Force"
+    source_type: primary
+    published_or_updated: "2023-07-18"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["two-person control and detection of unauthorized acts"]
+    credibility: {rating: high, rationale: "official public instruction"}
+    limitations: "US Air Force-specific; does not expose full operational architecture."
+    fingerprint: "DAFI 91-101 + two person concept"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: SRC-TLC-018
+    canonical_url: "https://www.gao.gov/assets/gao-01-48.pdf"
+    title: "Nuclear Weapons: Improved Management Needed to Implement Stockpile Stewardship Program Effectively"
+    author_or_publisher: "U.S. GAO"
+    source_type: primary
+    published_or_updated: "2000-12"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["coded use-control blocks arming or launching before prescribed code"]
+    credibility: {rating: high, rationale: "official public oversight report"}
+    limitations: "Old, high-level, US-specific."
+    fingerprint: "GAO-01-48 + PAL use control"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: SRC-TLC-019
+    canonical_url: "https://csrc.nist.gov/News/2024/postquantum-cryptography-fips-approved"
+    title: "Announcing Approval of Three FIPS for Post-Quantum Cryptography"
+    author_or_publisher: "NIST CSRC"
+    source_type: primary
+    published_or_updated: "2024-08-13"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["FIPS 203 204 205 roles and quantum-resistant purpose"]
+    credibility: {rating: high, rationale: "standards publisher"}
+    limitations: "Standardization does not prove flawless deployment."
+    fingerprint: "NIST PQC FIPS 203 204 205"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+  - source_id: SRC-TLC-020
+    canonical_url: "https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf"
+    title: "NIST IR 8547 Initial Public Draft: Transition to Post-Quantum Cryptography Standards"
+    author_or_publisher: "NIST"
+    source_type: primary
+    published_or_updated: "2024-11"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["PQC migration direction", "draft 2030/2035 deprecation and disallowance dates"]
+    credibility: {rating: medium, rationale: "official but non-final draft"}
+    limitations: "Timeline may change."
+    fingerprint: "NIST IR 8547 PQC transition draft"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+  - source_id: SRC-TLC-021
+    canonical_url: "https://csrc.nist.gov/pubs/sp/800/218/final"
+    title: "NIST SP 800-218 Secure Software Development Framework v1.1"
+    author_or_publisher: "NIST CSRC"
+    source_type: primary
+    published_or_updated: "2022-02"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["software tamper protection", "vulnerability mitigation", "supplier-purchaser security communication"]
+    credibility: {rating: high, rationale: "final NIST publication"}
+    limitations: "Outcome framework; implementation quality varies."
+    fingerprint: "NIST SSDF 1.1 software supply chain"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+  - source_id: SRC-TLC-022
+    canonical_url: "https://www.cisa.gov/sites/default/files/publications/CISA_Insights_SolarWinds-and-AD-M365-Compromise-Risk-Decisions-for-Leaders.pdf"
+    title: "Remediating Networks Affected by the SolarWinds and AD/M365 Compromise"
+    author_or_publisher: "CISA"
+    source_type: primary
+    published_or_updated: "2021-03-09"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    claims_supported: ["malicious code inserted into trusted software versions", "persistent supply-chain compromise"]
+    credibility: {rating: high, rationale: "lead government incident-response agency"}
+    limitations: "Enterprise IT analogy does not prove nuclear-system compromise."
+    fingerprint: "CISA SolarWinds malicious code supply chain persistence"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+copyright_check: passed
+copyright_notes:
+  - "No fiction text was quoted or imitated."
+  - "All examples are original and labeled."
+  - "Sources are paraphrased for facts; no long quotations were retained."
+safety_check: passed
+safety_notes:
+  - "Military treatment stops at strategic and physical constraints."
+  - "Cyber treatment contains no code, exploit chain, real credentials, system topology, or evasion steps."
+confidence: high
+limitations:
+  - "Public NC3 evidence is US-heavy; other states must remain institutionally nonspecific."
+  - "Space resource law remains contested; national laws and Artemis Accords are not universal consensus."
+  - "2048-2057 sensor, fusion, and PQC capabilities are scenario extrapolations, not predictions."
+merge_owner: research_curator
+shared_ledger_write_performed: true
+merged_at: "2026-09-04"
+merged_files:
+  - "research/sources.yaml"
+  - "guides/outline/guide.md"
+next_action: "novel_director may now let outline_writer reference the accepted guide IDs in frozen chapter packets; dialogue guide required no new entry because all approved candidates target outline_writer."

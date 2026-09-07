@@ -4,6 +4,7 @@ task_key: "{{run-id}}:{{chapter-id}}:{{role}}:{{packet-version}}:{{revision-roun
 role: "{{environment|character|dialogue|specialist}}"
 packet_id: "PKT-{{chapter-id}}-v001"
 packet_hash: "sha256:{{hash}}"
+component_hashes: {}
 contract_hash: "sha256:{{hash}}"
 input_hash: "sha256:{{hash}}"
 input_artifacts: {}

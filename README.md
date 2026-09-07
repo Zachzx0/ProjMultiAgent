@@ -1,6 +1,6 @@
-# 多 Agent 长篇小说写作项目
+# 三套独立多 Agent Skill
 
-这是一个可直接放进 Codex 项目中使用的长篇小说协作系统。主线程担任总控，根据用户提示词、当前状态和章节依赖，按需调度大纲、人物、对白、环境、研究、整合、连续性与审核 Agent；所有正式章节都按“大纲先行、逐章生产、逐章审核”的顺序推进。
+本项目包含代码分析 v2、小说 v3 与 HTML 动画 v2，分别写入 code-analyses/、novels/、animations/，具有独立协议、状态和校验器。主线程担任总控，根据用户提示词、当前状态和章节依赖，按需调度大纲、人物、对白、环境、研究、整合、连续性与审核 Agent；所有正式章节都按“大纲先行、逐章生产、逐章审核”的顺序推进。
 
 ## 核心流程
 
@@ -80,7 +80,7 @@ flowchart LR
 
 ## 自动成长
 
-大纲、人物、对白和环境写手在每次任务前读取自己项目内的 `guides/<role>/guide.md`。只有发现会影响当前任务的明确知识缺口时才联网学习；学习结果以可迁移规则、常用语法/话术模式、描写词库和原创例句沉淀，同时在 `research/sources.yaml` 记录来源、访问日期、适用范围、可信度与事实/灵感类型。
+大纲、人物、对白和环境写手按任务读取自己 guide 的相关条目。只有发现会影响当前任务的明确知识缺口时才联网学习；学习结果以可迁移规则、常用语法/话术模式、描写词库和原创例句沉淀，同时在 `research/sources.yaml` 记录来源、访问日期、适用范围、可信度与事实/灵感类型。
 
 系统不会建立受版权保护作品的长篇“美词美句摘抄库”，也不会通过密集摘抄复刻在世作者风格。网络不可用时会记录降级状态并继续写作，关键事实标为待核验。
 
@@ -152,3 +152,38 @@ $novelPython3 = "C:\path\to\python3.exe" # 与上文相同
 - 逻辑、Lesson 和集成阶段都有有限重试；无进展时保留检查点并停止。
 
 完整架构、模型表、目录结构和验证说明见 [HTML 逻辑动画文档](docs/html-logic-animation.md)。
+
+## 独立交接与省 Token
+
+- 代码分析：code-analysis-handoff/v2；默认 indexed，逐符号 JSONL 查询和短报告；full 仍可显式启用。
+- 小说：novel-handoff/v3；工具从权威 packet 提取角色 view，组件哈希避免无关 layer 重跑，正文审核仍绑定精确字节。
+- 动画：html-animation-handoff/v2；单一 traceability 映射、证据化短 PASS 回执和独立最终 G6。
+- 新任务默认不继承父会话全文；返回通知软上限 200 token，正文和详细报告仅保存一次。
+- 只读查询先在本地按 ID/字段筛选，支持批量和分页。compose 命令直接组装已存在且哈希正确的工件，不回显全文。
+- 六向互调使用目标自己的 intake，无公共 Envelope/运行时解析器。来源引用须匹配已登记 intake；
+  调用结果由目标原生校验器检查，绑定 call_id/input_signature；接收方有自己的工作区。
+- 跨 Skill 深度按调用边计算，最多 3；重复祖先请求拒绝。完成门禁不能忽略未完成 required 调用。
+- 旧版本工作区不兼容，保持原文件；重新初始化新运行。历史 v1→v2 迁移脚本不是 v3 入口。
+
+完整领域契约与命令：
+[代码交接](.agents/skills/multi-agent-code-analysis/references/exchange.md)、
+[小说交接](.agents/skills/multi-agent-novel/references/exchange.md)、
+[动画交接](.agents/skills/html-logic-animation/references/exchange.md)。
+
+模型生成写文件的内容、工具参数和回显仍会消耗 token；把 Markdown 换成 JSON 并不保证节省。
+本地筛选和组装降低回显量；真实总 token 还包括创作、推理与审核，需用同模型同任务的 usage 对比。
+30% 是协作开销试验目标，目前没有声称达成真实端到端 token 降幅。
+
+## 验证开发改动
+
+使用 Python 3.12 或兼容 Python 3，安装 requirements-dev.txt（建议隔离虚拟环境）：
+
+```text
+python -m pip install -r requirements-dev.txt
+python -m unittest discover -s tests -v
+python -m unittest discover -s .agents/skills/multi-agent-novel/tests -v
+```
+
+tests/test_exchange.py 使用临时工作区验证真实初始化器、六向 intake/result、只读授权、哈希、
+版本拒绝、分页、局部失效、代码覆盖与动画门禁。动画测试是契约测试，不冒充真实浏览器视觉验收。
+现有小说回归继续检查原始硬闸门、批准事件、正文哈希和完成伪造。

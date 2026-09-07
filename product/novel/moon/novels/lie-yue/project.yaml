@@ -1,0 +1,55 @@
+schema_version: 2
+project_id: "novel-lie-yue"
+title: "裂月：私有引力"
+language: zh-CN
+premise: "2048-2065年间，索罗斯集团以‘寄生国家’模式将月球资源与天基威慑私有化、商品化，各国政要沦为融资工具；自然教派以二十年潜伏与量子病毒反制，碎月之夜揭露黑幕，资本在太空疆域的双重支配崩塌于余烬之中。"
+genres: ["科幻", "太空政治惊悚", "商战"]
+audience: "成人科幻与网络文学读者"
+
+review_level: 6
+max_revision_rounds: 2
+
+structure:
+  planned_volumes: 1
+  planned_stages_per_volume: 3
+  planned_chapters: 11
+  planning_mode: full_book
+  detailed_horizon_chapters: 3
+
+writing:
+  pov: third_limited
+  tense: past
+  tone: "冷峻、悬疑、快节奏；克制而具象的网文式钩子"
+  target_words_per_chapter: [3000, 4000]
+
+constraints:
+  required:
+    - "序章使用用户原文（sha256:b32730d90275fd3d17a89a40363b19e0b92aac76de93ea73375802bfe7d90edb 中序章部分）逐字保留"
+    - "除序章外每章 3000-4000 字"
+    - "覆盖用户大纲全部事件节点与三大势力"
+    - "时间线 2048-2065，章节顺序与年份与用户大纲一致"
+    - "联网补充技术细节（月球地质/氦-3/天基武器/太空法/量子技术/网文技法）"
+  forbidden:
+    - "真实在世政要或人物作为反派/受害者"
+    - "可用于实施现实伤害的武器制作细节"
+    - "模仿在世作者文风或大段摘抄受版权保护文本"
+    - "改变用户大纲章节顺序、年份或核心事件"
+  style_preferences: ["网文式钩子与节奏", "冷峻氛围", "信息差博弈"]
+  jurisdiction: null
+  age_rating: adult
+  privacy_boundaries: ["虚构国家政要与企业高管", "不使用真实姓名", "现实机构仅作背景"]
+
+quality_profile:
+  primary_promises: ["资本垄断与太空军备博弈", "碎月反转与黑幕揭露", "开放式余烬结局"]
+  emphasis: ["悬念钩子", "信息差博弈", "多线叙事", "冷峻氛围"]
+  weight_overrides: {}
+
+workflow:
+  mode: autopilot
+  outline_gate_required: true
+  chapter_by_chapter: true
+  allow_parallel_writers: true
+  single_prose_owner_per_beat: true
+  specialist_delivery: mixed
+  preserve_user_edits: true
+  execution_mode: fallback

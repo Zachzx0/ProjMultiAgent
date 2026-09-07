@@ -1,0 +1,13 @@
+schema_version: 2
+checkpoint_id: CP-REQ-001
+run_id: RUN-20260903-bcf665c9
+phase: outline_drafting
+requirements:
+  path: requirements.md
+  version: 1
+  hash: "sha256:552298aab91b04dafb661335f0976f706da728a4c1b187497b5db4018589e70a"
+source_prompt:
+  path: research/notes/intake-source.md
+  hash: "sha256:78d437847f981668b688d609e178385c8eef477d13d5c99ba994e66c444d5288"
+next_action: draft_outline_and_research
+created_at: "2026-09-04T00:00:00+08:00"

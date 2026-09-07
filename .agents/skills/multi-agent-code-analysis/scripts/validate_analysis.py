@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from analysis_exchange import workspace as check_workspace, validate_exchange, validate_index, external_result, read as read_exchange, external
+
 import argparse
 import hashlib
 import json
@@ -726,6 +728,13 @@ def validate_analysis(
             "workspace": str(workspace),
         }
     workspace = workspace.resolve(strict=True)
+    try:
+        check_workspace(workspace)
+        validate_exchange(workspace, final=final)
+        validate_index(workspace, final=final)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        _record(errors, "exchange_invalid", str(exc), "analysis.json")
+        return {"valid": False, "errors": errors, "warnings": warnings, "details": details, "final": final, "workspace": str(workspace)}
 
     for relative in REQUIRED_DIRECTORIES:
         path = workspace / relative
@@ -833,11 +842,11 @@ def validate_analysis(
                 details["resolved_models"] = expected_models
 
         annotation_mode = analysis.get("annotation_mode")
-        if annotation_mode not in {"full", "structural"}:
+        if annotation_mode not in {"indexed", "full", "structural"}:
             _record(
                 errors,
                 "invalid_annotation_mode",
-                "annotation_mode must be full or structural",
+                "annotation_mode must be indexed, full or structural",
                 "analysis.json",
             )
         if analysis.get("animation_policy") not in {"auto", "always", "never"}:
@@ -1360,72 +1369,22 @@ def validate_analysis(
     required_animation_artifacts: list[str] = []
     if final:
         for chain_id, requirement in animation_requirements.items():
-            explicit = requirement.get("path")
-            fallback = requirement.get("fallback") is True
-            dist_relative = f"logic/chains/{chain_id}/animation/dist/index.html"
-            fallback_relative = f"logic/chains/{chain_id}/animation/index.html"
-            if isinstance(explicit, str):
-                relative = explicit
-                if relative == fallback_relative and not fallback:
-                    _record(
-                        errors,
-                        "animation_fallback_unmarked",
-                        f"{chain_id} uses fallback animation without a fallback marker",
-                        "state/run-state.json",
-                    )
-            elif (workspace / dist_relative).is_file():
-                relative = dist_relative
-            elif fallback:
-                relative = fallback_relative
-            else:
-                relative = dist_relative
-            required_animation_artifacts.append(relative)
-            index_path = _inside_workspace(workspace, relative)
-            if index_path is None:
-                _record(
-                    errors,
-                    "animation_path_escape",
-                    f"{chain_id} animation path leaves the workspace",
-                    "state/run-state.json",
-                )
-            elif not index_path.is_file():
-                _record(
-                    errors,
-                    "required_animation_missing",
-                    f"{chain_id} requires an animation index",
-                    relative,
-                )
-            else:
-                _validate_animation_html(index_path, relative, errors)
-
-        animation = state.get("animation") if state is not None else None
-        global_required = isinstance(animation, dict) and (
-            animation.get("required") is True or animation.get("policy") == "always"
-        )
-        if global_required and not selected:
-            global_fallback = (
-                animation.get("fallback") is True
-                or str(animation.get("execution_mode", "")).lower() == "fallback"
-                or str(animation.get("mode", "")).lower() == "fallback"
-            )
-            global_paths = list(
-                (workspace / "logic" / "chains").glob("LC-*/animation/dist/index.html")
-            )
-            if not global_paths and global_fallback:
-                global_paths = list(
-                    (workspace / "logic" / "chains").glob("LC-*/animation/index.html")
-                )
-            if not global_paths:
-                _record(
-                    errors,
-                    "required_animation_missing",
-                    "animation is globally required but no animation index exists",
-                    "logic/chains",
-                )
-            for global_path in global_paths:
-                relative = global_path.relative_to(workspace).as_posix()
-                required_animation_artifacts.append(relative)
-                _validate_animation_html(global_path, relative, errors)
+            try:
+                ref_path = workspace / "logic/chains" / chain_id / "animation-ref.json"
+                binding = read_exchange(ref_path)
+                result = external_result(workspace, workspace.parent.parent, binding)
+                if result["status"] != "accepted":
+                    raise ValueError("required animation is not complete")
+                native = read_exchange(external(workspace.parent.parent, binding["receipt"]))
+                html = next(r for r in native["outputs"] if r["path"] == "dist/index.html")
+                target = {**binding["receipt"], **html}
+                index_path = external(workspace.parent.parent, target)
+                _validate_animation_html(index_path, f"external:{chain_id}", errors)
+                required_animation_artifacts.append(binding["receipt"]["workspace"] + "/dist/index.html")
+            except (ValueError, KeyError, TypeError, OSError, StopIteration) as exc:
+                _record(errors, "external_animation_invalid", str(exc), f"logic/chains/{chain_id}/animation-ref.json")
+        if state and state.get("animation", {}).get("required") and not selected:
+            _record(errors, "required_animation_missing", "animation requires a selected chain", "logic/selection.json")
     details["required_animation_artifacts"] = sorted(
         dict.fromkeys(required_animation_artifacts)
     )

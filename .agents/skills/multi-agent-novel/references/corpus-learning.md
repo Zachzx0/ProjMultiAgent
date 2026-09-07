@@ -68,7 +68,11 @@ confidence: high
 
 Style DNA 只保留统计和高层参数，例如句长区间、叙述距离、感官密度和节奏变化。不要从受保护语料建立 `lexicon_allow`、口吻签名、惯用短语库或可识别仿写模板。证据锚点保存 source hash 与定位符，不保存“证据段”原文。
 
-激活记忆包前由 `review_editor` 检查证据覆盖、冲突、版权、适用范围和对用户既有约束的影响。用户确认后，`novel_director` 只追加 `agent_memory_refs`；旧版本和批准文本保持不变。跨书冲突高时默认 `stability-first`，但不得用权重公式替代用户明确选择。
+激活记忆包前由 `review_editor` 检查证据覆盖、冲突、版权、适用范围和对用户既有约束的影响。用户确认后，`novel_director` 只追加结构化 `agent_memory_refs`；旧版本和批准文本保持不变。每条 active ref 必须包含 `manifest_path/manifest_hash/review_path/review_hash/approved: true/user_confirmation_event`，且 `actor: user` 的确认事件绑定 manifest hash。manifest 自身也必须 `approved: true`；其 `artifacts` 仅允许列出同一 pack 目录下、逐项 hash 绑定的 YAML/JSON 高层控制文件。跨书冲突高时默认 `stability-first`，但不得用权重公式替代用户明确选择。
+
+当前本机 `novel-dna-learner` 若输出 `lexicon_allow`、`speech_signature`、原文证据段、signature phrases 或仿写 prompt，视为 `incompatible_source`，不得直接激活。先使用本技能的安全适配验证，只保留高层统计、状态结构、失败模式、来源 hash 和定位符；验证器会拒绝含上述字段、未批准、未独立审核或未记录用户确认事件的 memory ref。
+
+兼容性预检可运行 `python scripts/validate_memory_pack.py <manifest> [--for-activation]`。它只读、fail closed，不会自动删除字段或替用户批准；不兼容包应回到学习层重新导出安全 manifest。
 
 ## 失败降级
 

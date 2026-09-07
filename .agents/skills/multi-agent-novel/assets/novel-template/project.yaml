@@ -1,4 +1,5 @@
-schema_version: 2
+schema_version: 3
+run_id: "{{run-id}}"
 project_id: "novel-{{slug}}"
 title: "{{书名}}"
 language: zh-CN

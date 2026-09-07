@@ -1,0 +1,1034 @@
+schema_version: 2
+sources:
+  - source_id: "SRC-TL-001"
+    url: "https://science.nasa.gov/photojournal/hummocks-and-blocks-and-craters/"
+    canonical_url: "https://science.nasa.gov/photojournal/hummocks-and-blocks-and-craters/"
+    title: "Hummocks and Blocks and Craters"
+    author_or_publisher: "NASA/GSFC/Arizona State University"
+    source_type: primary
+    published_or_updated: "2009-08-04; updated 2025-09-23"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "齐奥尔科夫斯基环形山地貌与坑底玄武岩背景"
+    claims_supported: ["齐奥尔科夫斯基位于月背，约185 km，具有中央峰且坑底由月海玄武岩不完全填充。"]
+    credibility: {rating: high, rationale: "LRO任务官方图像说明。"}
+    limitations: "科普图像页，不给地下结构证据。"
+    fingerprint: "NASA Tsiolkovskiy 185 km incompletely mare-filled central peak"
+    related_guide_ids: [outline-lunar-evidence-tier-001]
+    status: active
+  - source_id: "SRC-TL-002"
+    url: "https://www.mdpi.com/2072-4292/13/18/3619"
+    canonical_url: "https://doi.org/10.3390/rs13183619"
+    title: "Geologic Mapping and Age Determinations of Tsiolkovskiy Crater"
+    author_or_publisher: "Remote Sensing (MDPI)"
+    source_type: primary
+    published_or_updated: "2021-09-10"
+    accessed_at: "2026-09-04"
+    license: "CC BY 4.0"
+    use_type: fact
+    applicable_scope: "齐奥尔科夫斯基遥感地质、火山单元与场址限定"
+    claims_supported: ["齐奥尔科夫斯基约200 km，是月背少数具有月海沉积的撞击坑。"]
+    credibility: {rating: high, rationale: "同行评审遥感地质制图研究。"}
+    limitations: "基于遥感与模型年龄，无返回样品。"
+    fingerprint: "Tsiolkovskiy geologic mapping mare deposits farside"
+    related_guide_ids: [outline-lunar-evidence-tier-001]
+    status: active
+  - source_id: "SRC-TL-003"
+    url: "https://digitalcommons.usf.edu/kip_articles/5195/"
+    canonical_url: "https://doi.org/10.1016/j.icarus.2016.10.008"
+    title: "The structural stability of lunar lava tubes"
+    author_or_publisher: "Blair, Chappaz, Sood et al.; Icarus"
+    source_type: primary
+    published_or_updated: "2017-01-01"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts and abstract only"
+    use_type: fact
+    applicable_scope: "月球熔岩管跨度、顶板厚度与结构稳定性"
+    claims_supported: ["稳定性取决于跨度、顶板厚度和岩体状态；有利模型中500 m埋深可支持最高约5 km宽结构。"]
+    credibility: {rating: high, rationale: "同行评审有限元研究，假设透明。"}
+    limitations: "理论模型上限，不是现场确认；高度依赖岩体与应力假设。"
+    fingerprint: "Blair 2017 lunar lava tube structural stability 500m roof 5km"
+    related_guide_ids: [outline-lunar-evidence-tier-001, outline-lunar-depth-002, outline-local-collapse-011]
+    status: active
+  - source_id: "SRC-TL-004"
+    url: "https://agupubs.onlinelibrary.wiley.com/doi/abs/10.1002/2016GL071588"
+    canonical_url: "https://doi.org/10.1002/2016GL071588"
+    title: "Evidence of large empty lava tubes on the Moon using GRAIL gravity"
+    author_or_publisher: "Chappaz et al.; Geophysical Research Letters"
+    source_type: primary
+    published_or_updated: "2017-01"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts and abstract only"
+    use_type: fact
+    applicable_scope: "GRAIL月球地下质量亏损候选与证据分级"
+    claims_supported: ["GRAIL数据给出长条质量亏损候选；方法对宽数km、高数百m、长数十km的近地表结构更敏感。"]
+    credibility: {rating: high, rationale: "基于NASA GRAIL数据的同行评审反演。"}
+    limitations: "重力反演非直接成像，存在其他地质解释和方向敏感性。"
+    fingerprint: "GRAIL mass deficits candidate lunar tubes kilometers"
+    related_guide_ids: [outline-lunar-evidence-tier-001, outline-lunar-depth-002]
+    status: active
+  - source_id: "SRC-TL-005"
+    url: "https://science.nasa.gov/solar-system/new-evidence-adds-to-findings-hinting-at-network-of-caves-on-moon/"
+    canonical_url: "https://science.nasa.gov/solar-system/new-evidence-adds-to-findings-hinting-at-network-of-caves-on-moon/"
+    title: "New Evidence Adds to Findings Hinting at Network of Caves on Moon"
+    author_or_publisher: "NASA Goddard / LRO"
+    source_type: primary
+    published_or_updated: "2024-07-18"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "静海坑洞直接雷达证据及其外推限制"
+    claims_supported: ["LRO Mini-RF数据支持静海坑底向外延伸超过200英尺的洞穴通道；完整范围未知。"]
+    credibility: {rating: high, rationale: "NASA任务官方解读并链接Nature Astronomy论文。"}
+    limitations: "只针对静海坑，不能直接外推齐奥尔科夫斯基。"
+    fingerprint: "LRO Mini-RF cave over 200 feet Mare Tranquillitatis 2024"
+    related_guide_ids: [outline-lunar-evidence-tier-001, environment-cave-temperature-008]
+    status: active
+  - source_id: "SRC-TL-006"
+    url: "https://www.sciencedirect.com/science/article/pii/S0012821X24003510"
+    canonical_url: "https://doi.org/10.1016/j.epsl.2024.118918"
+    title: "Effects of layered roof for stability and exploration of lunar lava tubes"
+    author_or_publisher: "Chwała et al.; Earth and Planetary Science Letters"
+    source_type: primary
+    published_or_updated: "2024-10-01"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts and abstract only"
+    use_type: fact
+    applicable_scope: "分层顶板、弱面与局部串联坍塌"
+    claims_supported:
+      - "层状顶板的弱夹层会改变失效形态并促成多个局部岩片坍塌。"
+      - "多个局部坍塌可解释月面塌陷坑形貌，且塌后构型可能暂时更稳定。"
+    credibility: {rating: high, rationale: "同行评审结构研究。"}
+    limitations: "数值/理论研究，不是齐奥尔科夫斯基现场数据。"
+    fingerprint: "layered roof lunar lava tube multiple local collapses 2024"
+    related_guide_ids: [outline-lunar-depth-002, outline-local-collapse-011, environment-collapse-cascade-013, environment-collapse-pacing-015]
+    status: active
+  - source_id: "SRC-TL-007"
+    url: "https://www.cnsa.gov.cn/n6758823/n6758838/c6809578/content.html"
+    canonical_url: "https://www.cnsa.gov.cn/n6758823/n6758838/c6809578/content.html"
+    title: "2年前的今天：嫦娥四号任务‘鹊桥’中继星发射成功"
+    author_or_publisher: "国家航天局探月与航天工程中心"
+    source_type: primary
+    published_or_updated: "2020-05-21"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts only"
+    use_type: fact
+    applicable_scope: "月背中继链路和Halo轨道维护"
+    claims_supported: ["鹊桥在地月L2 Halo轨道建立对月前向、反向及对地数传链路，并需轨道维持。"]
+    credibility: {rating: high, rationale: "任务主管机构官方材料。"}
+    limitations: "面向公众，未给完整链路预算和故障模式。"
+    fingerprint: "CNSA Queqiao L2 halo three communication links maintenance"
+    related_guide_ids: [outline-farside-link-003]
+    status: active
+  - source_id: "SRC-TL-008"
+    url: "https://www.cnsa.gov.cn/n6758823/n6758844/n6760026/n6760027/c6804711/content.html"
+    canonical_url: "https://www.cnsa.gov.cn/n6758823/n6758844/n6760026/n6760027/c6804711/content.html"
+    title: "嫦娥四号自述：我走过最长的桥，是你的‘鹊桥’"
+    author_or_publisher: "国家航天局"
+    source_type: primary
+    published_or_updated: "2019"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts only"
+    use_type: fact
+    applicable_scope: "月背遮挡和L2中继几何"
+    claims_supported: ["月球本体遮挡月背信号；L2 Halo中继需同时看见地球与月背。"]
+    credibility: {rating: high, rationale: "国家航天局官方任务解释。"}
+    limitations: "科普叙述，不量化网络时延与吞吐。"
+    fingerprint: "CNSA Moon blocks farside signal Queqiao sees Earth farside"
+    related_guide_ids: [outline-farside-link-003, environment-lighttime-004]
+    status: active
+  - source_id: "SRC-TL-009"
+    url: "https://science.nasa.gov/mission/webb/science-overview/science-explainers/how-does-webb-see-back-in-time/"
+    canonical_url: "https://science.nasa.gov/mission/webb/science-overview/science-explainers/how-does-webb-see-back-in-time/"
+    title: "How Does Webb See Back in Time?"
+    author_or_publisher: "NASA Science"
+    source_type: primary
+    published_or_updated: "2025"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "月地传播时延"
+    claims_supported: ["月球光或无线电传播至地球约需1.3秒单程。"]
+    credibility: {rating: high, rationale: "NASA官方基础物理说明。"}
+    limitations: "未包含中继处理、排队和协议时延。"
+    fingerprint: "NASA Moon light travel 1.3 seconds"
+    related_guide_ids: [outline-farside-link-003, environment-lighttime-004]
+    status: active
+  - source_id: "SRC-TL-010"
+    url: "https://pubs.usgs.gov/circ/1507/cir1507.pdf"
+    canonical_url: "https://doi.org/10.3133/cir1507"
+    title: "Assessment of Lunar Resource Exploration in 2022"
+    author_or_publisher: "U.S. Geological Survey"
+    source_type: primary
+    published_or_updated: "2023-05-09"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "月球氦-3丰度、处理量和资源评估不确定性"
+    claims_supported: ["阿波罗11样品³He为2.4–26 ppb；1 kg可能需处理约10万至100万吨月壤；聚变工业前景不确定。"]
+    credibility: {rating: high, rationale: "政府地质机构技术评估。"}
+    limitations: "样品与全球外推存在空间差异；资源不等于可采储量。"
+    fingerprint: "USGS lunar helium3 2.4 26 ppb 100000 1000000 tonnes"
+    related_guide_ids: [outline-he3-audit-005, outline-he3-option-006]
+    status: active
+  - source_id: "SRC-TL-011"
+    url: "https://journals.sagepub.com/doi/10.1177/0309133314567585"
+    canonical_url: "https://doi.org/10.1177/0309133314567585"
+    title: "Lunar resources: A review"
+    author_or_publisher: "Ian A. Crawford; Progress in Physical Geography"
+    source_type: secondary
+    published_or_updated: "2015-02-08"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts and abstract only"
+    use_type: conflict_resolution
+    applicable_scope: "月球资源与氦-3商业可行性"
+    claims_supported: ["单一月球资源难独立驱动开采产业；对³He价值的常见主张被夸大。"]
+    credibility: {rating: high, rationale: "广泛引用的同行评审资源综述。"}
+    limitations: "发表于2015年，需与更新工程研究并读。"
+    fingerprint: "Crawford 2015 lunar resources helium3 claims exaggerated"
+    related_guide_ids: [outline-he3-audit-005, outline-he3-option-006]
+    status: active
+  - source_id: "SRC-TL-012"
+    url: "https://www.sciencedirect.com/science/article/pii/S0360544226023650"
+    canonical_url: "https://doi.org/10.1016/j.energy.2026.142258"
+    title: "Research Advances in Lunar Helium-3 Resource Extraction: A Comprehensive Review"
+    author_or_publisher: "Energy"
+    source_type: secondary
+    published_or_updated: "2026-08-24"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts and abstract only"
+    use_type: fact
+    applicable_scope: "月壤氦-3热脱附、净化和同位素分离流程"
+    claims_supported: ["热脱附常需约700–1000°C；需多级净化和同位素分离；连续工业流程尚未展示。"]
+    credibility: {rating: medium, rationale: "最新同行评审综述/期刊预出版，系统覆盖全流程。"}
+    limitations: "非常新且为Journal Pre-proof；资源量和工程参数仍高度不确定。"
+    fingerprint: "2026 helium3 extraction review 700 1000 continuous process not demonstrated"
+    related_guide_ids: [outline-he3-audit-005, outline-he3-option-006]
+    status: active
+  - source_id: "SRC-TL-013"
+    url: "https://openurl.ebsco.com/contentitem/doi:10.1029%2F2022GL099710?id=ebsco:doi:10.1029/2022GL099710&sid=ebsco:plink:crawler"
+    canonical_url: "https://doi.org/10.1029/2022GL099710"
+    title: "Thermal and Illumination Environments of Lunar Pits and Caves"
+    author_or_publisher: "Horvath, Hayne, Paige; Geophysical Research Letters"
+    source_type: primary
+    published_or_updated: "2022"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts and abstract only"
+    use_type: fact
+    applicable_scope: "近赤道月球坑洞和潜在洞穴热环境"
+    claims_supported: ["静海近赤道坑洞模型中，永久阴影洞穴约290K且整个月昼夜变化小于约1°C。"]
+    credibility: {rating: high, rationale: "Diviner观测约束的同行评审热模型。"}
+    limitations: "模型而非齐奥尔科夫斯基实测；依赖纬度和几何。"
+    fingerprint: "Horvath 2022 lunar pit cave 290K stable Diviner"
+    related_guide_ids: [environment-cave-habitat-007, environment-cave-temperature-008]
+    status: active
+  - source_id: "SRC-TL-014"
+    url: "https://www.nasa.gov/reference/moonbase-environment/"
+    canonical_url: "https://www.nasa.gov/reference/moonbase-environment/"
+    title: "Challenging Conditions at the Lunar South Pole"
+    author_or_publisher: "NASA"
+    source_type: primary
+    published_or_updated: "2026-09-01"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "月尘对设备、密封、散热与人员的影响"
+    claims_supported: ["月尘不规则、磨蚀、带电黏附，可损伤密封、运动件、光学件、太阳能板和散热器。"]
+    credibility: {rating: high, rationale: "NASA基于阿波罗经验与当前技术项目的环境说明。"}
+    limitations: "标题聚焦南极；温度和照明不可直接套至齐奥尔科夫斯基。"
+    fingerprint: "NASA lunar dust abrasive charged seals radiators arrays"
+    related_guide_ids: [environment-cave-habitat-007, environment-lunar-dust-009, environment-vacuum-sound-012, env-damaged-media-015]
+    status: active
+  - source_id: "SRC-TL-015"
+    url: "https://agupubs.onlinelibrary.wiley.com/doi/10.1029/2021JE006930"
+    canonical_url: "https://doi.org/10.1029/2021JE006930"
+    title: "Radiation Environment at the Surface and Subsurface of the Moon: Model Development and Validation"
+    author_or_publisher: "Dobynde et al.; Journal of Geophysical Research: Planets"
+    source_type: primary
+    published_or_updated: "2021"
+    accessed_at: "2026-09-04"
+    license: "open access"
+    use_type: fact
+    applicable_scope: "月壤辐射屏蔽与次级粒子限制"
+    claims_supported: ["月壤屏蔽效果随深度和粒子类型变化；表层可产生次级粒子，需专门评估。"]
+    credibility: {rating: high, rationale: "经嫦娥四号等数据验证的同行评审辐射模型。"}
+    limitations: "不能替代具体洞顶成分、厚度和入口几何的剂量评估。"
+    fingerprint: "Dobynde 2021 lunar radiation subsurface depth secondary particles"
+    related_guide_ids: [environment-cave-habitat-007, environment-lunar-dust-009]
+    status: active
+  - source_id: "SRC-TL-016"
+    url: "https://www.sciencedirect.com/science/article/pii/S2095268624000752"
+    canonical_url: "https://doi.org/10.1016/j.ijmst.2024.06.003"
+    title: "A comprehensive review of lunar lava tube base construction and field research on a potential Earth test site"
+    author_or_publisher: "Feng et al.; International Journal of Mining Science and Technology"
+    source_type: secondary
+    published_or_updated: "2024-09"
+    accessed_at: "2026-09-04"
+    license: "Creative Commons; exact variant on article page"
+    use_type: fact
+    applicable_scope: "熔岩管基地探测、加固、机器人施工与独立居住结构"
+    claims_supported: ["熔岩管基地仍需探测、原位测试、结构评估、入口强化、机器人施工和独立居住结构。"]
+    credibility: {rating: high, rationale: "开放获取的跨学科同行评审综述。"}
+    limitations: "许多方案仍停留在概念和地球类比验证。"
+    fingerprint: "Feng 2024 lunar lava tube base construction review reinforcement robotics"
+    related_guide_ids: [environment-cave-habitat-007, outline-lunar-power-010]
+    status: active
+  - source_id: "SRC-TL-017"
+    url: "https://ntrs.nasa.gov/citations/20220004670"
+    canonical_url: "https://ntrs.nasa.gov/citations/20220004670"
+    title: "A Deployable 40 kWe Lunar Fission Surface Power Concept"
+    author_or_publisher: "NASA Glenn Research Center et al."
+    source_type: primary
+    published_or_updated: "2022-03-22"
+    accessed_at: "2026-09-04"
+    license: "public use permitted"
+    use_type: fact
+    applicable_scope: "连续月面裂变电源、部署距离与物流基线"
+    claims_supported: ["连续月面基础设施与ISRU需要kW级稳定电力；40 kWe概念需多次部署并与用户隔开约1 km。"]
+    credibility: {rating: high, rationale: "NASA工程概念研究并经技术评审。"}
+    limitations: "概念设计，不代表已部署系统；不能直接线性外推到MW级。"
+    fingerprint: "NASA deployable 40 kWe lunar fission one kilometer multiple trips"
+    related_guide_ids: [outline-lunar-power-010]
+    status: active
+  - source_id: "SRC-TL-018"
+    url: "https://agupubs.onlinelibrary.wiley.com/doi/10.1029/2024JE008553"
+    canonical_url: "https://doi.org/10.1029/2024JE008553"
+    title: "Crack Development Inside and Around Lunar Lava Tubes"
+    author_or_publisher: "E. A. Williams and L. G. J. Montési; Journal of Geophysical Research: Planets"
+    source_type: primary
+    published_or_updated: "2025-03-08"
+    accessed_at: "2026-09-04"
+    license: "unknown; facts and abstract only"
+    use_type: fact
+    applicable_scope: "大尺度月球熔岩管顶板、地表裂纹和低空遥感前兆"
+    claims_supported:
+      - "空腔顶板中央下弯可在内表面形成沿管轴方向的张裂与局部失稳区。"
+      - "管上方可能出现平行于管轴的裂纹、微弱凹陷或隆起；近地表或低空观测更敏感。"
+      - "模型预测局部失效与掉落碎屑，不等于所有洞体整体坍塌。"
+    credibility: {rating: high, rationale: "近期同行评审裂纹与结构研究。"}
+    limitations: "平面应变和理想材料数值模型；不提供齐奥尔科夫斯基现场参数、失效时间或可操作破坏参数。"
+    fingerprint: "Williams 2025 crack development lunar lava tube roof bending"
+    related_guide_ids: [outline-local-collapse-011, environment-vacuum-sound-012, environment-collapse-cascade-013, environment-collapse-signs-014, environment-collapse-pacing-015, environment-orbiter-confirmation-019]
+    status: active
+  - source_id: "SRC-TLC-001"
+    url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/outerspacetreaty.html"
+    canonical_url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/outerspacetreaty.html"
+    title: "Outer Space Treaty"
+    author_or_publisher: "UNOOSA"
+    source_type: primary
+    published_or_updated: "1967"
+    accessed_at: "2026-09-04"
+    license: "unknown; treaty text used for factual paraphrase"
+    use_type: conflict_resolution
+    applicable_scope: "外空非据有、私营活动国家责任、天体和平用途、登记国管辖"
+    claims_supported: ["《外空条约》第二、四、六、七、八、九、十二条的相关义务。"]
+    credibility: {rating: high, rationale: "联合国条约全文。"}
+    limitations: "不单独解决现代资源开采的全部争议。"
+    fingerprint: "Outer Space Treaty + Articles II IV VI VII VIII IX XII"
+    related_guide_ids: [out-space-law-control-stack-001, out-space-private-state-duty-002, out-dual-use-escalation-003]
+    status: active
+  - source_id: "SRC-TLC-002"
+    url: "https://www3.nasa.gov/specials/artemis-accords/img/Artemis-Accords-signed-13Oct2020.pdf"
+    canonical_url: "https://www3.nasa.gov/specials/artemis-accords/img/Artemis-Accords-signed-13Oct2020.pdf"
+    title: "The Artemis Accords"
+    author_or_publisher: "NASA / original signatories"
+    source_type: primary
+    published_or_updated: "2020-10-13"
+    accessed_at: "2026-09-04"
+    license: "unknown; factual paraphrase only"
+    use_type: conflict_resolution
+    applicable_scope: "资源开采立场、安全区、科研数据与专有信息"
+    claims_supported: ["资源开采不当然构成国家据有；安全区应合理、临时并尊重自由进入。"]
+    credibility: {rating: high, rationale: "签署文本。"}
+    limitations: "政治承诺，不是普遍性条约。"
+    fingerprint: "Artemis Accords + resources safety zones data"
+    related_guide_ids: [out-space-law-control-stack-001, out-dual-use-escalation-003]
+    status: active
+  - source_id: "SRC-TLC-003"
+    url: "https://www.govinfo.gov/content/pkg/USCODE-2018-title51/pdf/USCODE-2018-title51.pdf"
+    canonical_url: "https://www.govinfo.gov/content/pkg/USCODE-2018-title51/pdf/USCODE-2018-title51.pdf"
+    title: "51 U.S.C. 51302-51303"
+    author_or_publisher: "U.S. Government Publishing Office"
+    source_type: primary
+    published_or_updated: "2018 edition; provisions enacted 2015"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "美国商业空间资源权与联邦监督"
+    claims_supported: ["美国法承认已取得空间资源的占有、运输、使用与出售，并保留国际义务和持续监督。"]
+    credibility: {rating: high, rationale: "美国法典官方出版。"}
+    limitations: "国内法，不是国际共识。"
+    fingerprint: "US Code 51 chapter 513 + recovered resources"
+    related_guide_ids: [out-space-law-control-stack-001, out-space-private-state-duty-002]
+    status: active
+  - source_id: "SRC-TLC-004"
+    url: "https://gouvernement.lu/fr/actualites/toutes_actualites/communiques/2017/07-juillet/13-schneider-space.html"
+    canonical_url: "https://gouvernement.lu/fr/actualites/toutes_actualites/communiques/2017/07-juillet/13-schneider-space.html"
+    title: "Luxembourg legal framework for exploration and use of space resources"
+    author_or_publisher: "Government of Luxembourg, Ministry of the Economy"
+    source_type: primary
+    published_or_updated: "2017-07-14"
+    accessed_at: "2026-09-04"
+    license: "unknown; factual paraphrase only"
+    use_type: fact
+    applicable_scope: "卢森堡空间资源权与许可监督"
+    claims_supported: ["卢森堡承认经营者对所采资源的权利并设置任务许可和监督。"]
+    credibility: {rating: high, rationale: "政府官方说明。"}
+    limitations: "新闻稿概述，不替代完整法条。"
+    fingerprint: "Luxembourg 2017 resource law + ownership supervision"
+    related_guide_ids: [out-space-law-control-stack-001, out-space-private-state-duty-002]
+    status: active
+  - source_id: "SRC-TLC-005"
+    url: "https://www.unoosa.org/res/oosadoc/data/documents/2023/aac_105c_22023crp/aac_105c_22023crp_23_0_html/AC105_C2_2023_CRP23E.pdf"
+    canonical_url: "https://www.unoosa.org/res/oosadoc/data/documents/2023/aac_105c_22023crp/aac_105c_22023crp_23_0_html/AC105_C2_2023_CRP23E.pdf"
+    title: "A/AC.105/C.2/2023/CRP.23: Space resource activities contribution"
+    author_or_publisher: "Moon Village Association submission to UNOOSA/COPUOS"
+    source_type: expert
+    published_or_updated: "2023-03-20"
+    accessed_at: "2026-09-04"
+    license: "unknown; factual paraphrase only"
+    use_type: conflict_resolution
+    applicable_scope: "资源开采、临时排他、自由进入与非据有的冲突"
+    claims_supported: ["采掘中的排他性与自由进入、非据有原则之间仍待协调。"]
+    credibility: {rating: medium, rationale: "COPUOS文档体系中的利益相关方意见，不是约束性法律。"}
+    limitations: "机构立场文件，不是联合国裁决或国家共识。"
+    fingerprint: "COPUOS CRP23 + resource rights free access tension"
+    related_guide_ids: [out-space-law-control-stack-001]
+    status: active
+  - source_id: "SRC-TLC-006"
+    url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/liability-convention.html"
+    canonical_url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/liability-convention.html"
+    title: "Liability Convention"
+    author_or_publisher: "UNOOSA"
+    source_type: primary
+    published_or_updated: "1972"
+    accessed_at: "2026-09-04"
+    license: "unknown; treaty text used for factual paraphrase"
+    use_type: fact
+    applicable_scope: "空间物体损害与多发射国责任"
+    claims_supported: ["发射国定义、地表损害绝对责任及共同发射方连带责任。"]
+    credibility: {rating: high, rationale: "联合国公约全文。"}
+    limitations: "具体损害、归因与索赔仍依事实判断。"
+    fingerprint: "Liability Convention + launching state surface damage"
+    related_guide_ids: [out-space-law-control-stack-001]
+    status: active
+  - source_id: "SRC-TLC-007"
+    url: "https://techport.nasa.gov/projects/10516"
+    canonical_url: "https://techport.nasa.gov/projects/10516"
+    title: "Autonomous Mission Operations"
+    author_or_publisher: "NASA TechPort"
+    source_type: primary
+    published_or_updated: "2025-12-02"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "月地通信传播时延与本地自治"
+    claims_supported: ["月球单程光时约1.3秒，某些操作难以由地面实时完成。"]
+    credibility: {rating: high, rationale: "NASA项目资料。"}
+    limitations: "不是完整通信系统性能规范。"
+    fingerprint: "NASA autonomous operations + lunar light delay"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: "SRC-TLC-008"
+    url: "https://ntrs.nasa.gov/api/citations/19940014011/downloads/19940014011.pdf"
+    canonical_url: "https://ntrs.nasa.gov/api/citations/19940014011/downloads/19940014011.pdf"
+    title: "Lunar Parameters"
+    author_or_publisher: "NASA Technical Reports Server"
+    source_type: primary
+    published_or_updated: "1994"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "月球重力、半径、引力参数、逃逸速度与轨道数量级"
+    claims_supported:
+      - "月面重力约1.62 m/s²，逃逸速度约2.38 km/s；地球逃逸速度约11.2 km/s。"
+      - "月球引力参数约4.902×10³ km³/s²，可用于保守的低月轨速度数量级推导。"
+    credibility: {rating: high, rationale: "NASA稳定物理参数。"}
+    limitations: "用于数量级，不用于精密星历；自由落体和100 km轨道数字为策展人基于这些常数的推导。"
+    fingerprint: "NASA lunar parameters + escape velocities"
+    related_guide_ids: [out-cislunar-deterrence-004, out-kinetic-scale-check-005, environment-collapse-pacing-015, environment-ejecta-boundary-016, environment-farside-visibility-020]
+    status: active
+  - source_id: "SRC-TLC-009"
+    url: "https://doi.org/10.1016/j.actaastro.2017.02.007"
+    canonical_url: "https://doi.org/10.1016/j.actaastro.2017.02.007"
+    title: "Lunar based massdriver applications"
+    author_or_publisher: "Acta Astronautica"
+    source_type: secondary
+    published_or_updated: "2017-05"
+    accessed_at: "2026-09-04"
+    license: "unknown; abstract and facts only"
+    use_type: fact
+    applicable_scope: "月面质量驱动器的运输概念与入轨速度量级"
+    claims_supported: ["模块化月面质量驱动器可作为运输概念，月面入轨速度量级约1683 m/s。"]
+    credibility: {rating: high, rationale: "同行评审任务分析。"}
+    limitations: "概念研究，不验证实战武器、成本或可靠性。"
+    fingerprint: "Acta Astronautica lunar massdriver 2017"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: "SRC-TLC-010"
+    url: "https://www.nasa.gov/history/apollo-16-launches-to-the-moon/"
+    canonical_url: "https://www.nasa.gov/history/apollo-16-launches-to-the-moon/"
+    title: "Apollo 16 Launches to the Moon"
+    author_or_publisher: "NASA History"
+    source_type: primary
+    published_or_updated: "2022 approx.; historical event 1972"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "典型地月转移时间与中途修正"
+    claims_supported: ["阿波罗16号地月航程约三天并含中途修正。"]
+    credibility: {rating: high, rationale: "NASA任务史。"}
+    limitations: "只是基准轨迹，不是所有转移的固定时间。"
+    fingerprint: "Apollo 16 + three day coast"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: "SRC-TLC-011"
+    url: "https://ssd-api.jpl.nasa.gov/doc/sentry.html"
+    canonical_url: "https://ssd-api.jpl.nasa.gov/doc/sentry.html"
+    title: "Sentry API"
+    author_or_publisher: "NASA/JPL CNEOS"
+    source_type: primary
+    published_or_updated: "unknown"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "撞击动能数量级校验"
+    claims_supported: ["撞击动能按0.5乘质量乘撞击速度平方计算，质量与尺寸估计带有不确定性。"]
+    credibility: {rating: high, rationale: "JPL技术接口文档。"}
+    limitations: "近地天体风险接口，不是武器效应模型。"
+    fingerprint: "JPL Sentry + impact energy formula"
+    related_guide_ids: [out-kinetic-scale-check-005]
+    status: active
+  - source_id: "SRC-TLC-012"
+    url: "https://www.jpl.nasa.gov/edu/resources/teachable-moment/the-science-behind-nasas-first-attempt-at-redirecting-an-asteroid/"
+    canonical_url: "https://www.jpl.nasa.gov/edu/resources/teachable-moment/the-science-behind-nasas-first-attempt-at-redirecting-an-asteroid/"
+    title: "The Science Behind NASA's First Attempt at Redirecting an Asteroid"
+    author_or_publisher: "NASA/JPL"
+    source_type: primary
+    published_or_updated: "2024 approx."
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "高速小质量撞击的规模参照"
+    claims_supported: ["DART约550 kg、约6.1 km/s，撞击动能约100亿焦耳。"]
+    credibility: {rating: high, rationale: "NASA/JPL任务资料。"}
+    limitations: "小天体偏转与地球大气撞击不同。"
+    fingerprint: "DART 550kg 6.1km/s 10 billion joules"
+    related_guide_ids: [out-kinetic-scale-check-005]
+    status: active
+  - source_id: "SRC-TLC-013"
+    url: "https://doi.org/10.1016/j.paerosci.2024.101019"
+    canonical_url: "https://doi.org/10.1016/j.paerosci.2024.101019"
+    title: "A comprehensive review on Cislunar expansion and space domain awareness"
+    author_or_publisher: "Progress in Aerospace Sciences"
+    source_type: secondary
+    published_or_updated: "2024-05"
+    accessed_at: "2026-09-04"
+    license: "unknown; abstract and factual synthesis only"
+    use_type: fact
+    applicable_scope: "地月空间感知覆盖与观测限制"
+    claims_supported: ["距离、观测条件、容量和三体动力学使现有体系难以充分覆盖地月空间。"]
+    credibility: {rating: high, rationale: "同行评审综述。"}
+    limitations: "当前能力不能直接预测2048年架构。"
+    fingerprint: "2024 cislunar SDA review + coverage gaps"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: "SRC-TLC-014"
+    url: "https://link.springer.com/article/10.1007/s40295-021-00283-y"
+    canonical_url: "https://link.springer.com/article/10.1007/s40295-021-00283-y"
+    title: "Observation and Maneuver Detection for Cislunar Vehicles"
+    author_or_publisher: "Journal of the Astronautical Sciences"
+    source_type: secondary
+    published_or_updated: "2021-10-26"
+    accessed_at: "2026-09-04"
+    license: "open access; factual synthesis only"
+    use_type: fact
+    applicable_scope: "地月非合作目标的观测几何与机动检测"
+    claims_supported: ["观测几何有限且未建模机动可能导致失锁；适当光学观测可检测机动。"]
+    credibility: {rating: high, rationale: "开放获取同行评审研究。"}
+    limitations: "结果依赖仿真与传感器配置。"
+    fingerprint: "cislunar optical observation + maneuver detection"
+    related_guide_ids: [out-cislunar-deterrence-004]
+    status: active
+  - source_id: "SRC-TLC-015"
+    url: "https://www.gao.gov/products/gao-14-414r"
+    canonical_url: "https://www.gao.gov/products/gao-14-414r"
+    title: "Nuclear Command, Control, and Communications: Review of DOD's Current Modernization Efforts"
+    author_or_publisher: "U.S. GAO"
+    source_type: primary
+    published_or_updated: "2014-03-18"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "NC3冗余、韧性与系统之系统结构"
+    claims_supported: ["NC3包含地面、空中和空间组件，目标是可生存、安全、持久通信。"]
+    credibility: {rating: high, rationale: "国会审计机构公开报告。"}
+    limitations: "细节保密且仅直接支持美国架构。"
+    fingerprint: "GAO-14-414R + NC3 architecture"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: "SRC-TLC-016"
+    url: "https://www.defense.gov/News/Speeches/Speech/Article/3858311/nuclear-threats-and-the-role-of-allies-remarks-by-acting-assistant-secretary-of/"
+    canonical_url: "https://www.defense.gov/News/Speeches/Speech/Article/3858311/nuclear-threats-and-the-role-of-allies-remarks-by-acting-assistant-secretary-of/"
+    title: "Nuclear Threats and the Role of Allies"
+    author_or_publisher: "U.S. Department of Defense"
+    source_type: primary
+    published_or_updated: "2024-08-01"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "NC3现代化的生存性、韧性与冗余"
+    claims_supported: ["公开政策强调NC3的生存性、韧性、冗余及多种组件。"]
+    credibility: {rating: high, rationale: "官方政策演讲。"}
+    limitations: "不是独立技术审计，只说明美国公开立场。"
+    fingerprint: "DoD 2024 NC3 resiliency redundancy"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: "SRC-TLC-017"
+    url: "https://static.e-publishing.af.mil/production/1/usafe-afafrica/publication/dafi91-101_usafe-afafricasup/dafi91-101_usafe-afafricasup.pdf"
+    canonical_url: "https://static.e-publishing.af.mil/production/1/usafe-afafrica/publication/dafi91-101_usafe-afafricasup/dafi91-101_usafe-afafricasup.pdf"
+    title: "DAFI 91-101 Nuclear Weapons Surety Program"
+    author_or_publisher: "U.S. Department of the Air Force"
+    source_type: primary
+    published_or_updated: "2023-07-18"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "核武器两人规则与未授权行为防控"
+    claims_supported: ["两人规则旨在减少并发现单人错误或未授权行为。"]
+    credibility: {rating: high, rationale: "官方公开指令。"}
+    limitations: "美国空军特定制度，不能代表其他核国家。"
+    fingerprint: "DAFI 91-101 + two person concept"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: "SRC-TLC-018"
+    url: "https://www.gao.gov/assets/gao-01-48.pdf"
+    canonical_url: "https://www.gao.gov/assets/gao-01-48.pdf"
+    title: "Nuclear Weapons: Improved Management Needed to Implement Stockpile Stewardship Program Effectively"
+    author_or_publisher: "U.S. GAO"
+    source_type: primary
+    published_or_updated: "2000-12"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "核武器编码使用控制的公开高层边界"
+    claims_supported: ["编码使用控制可在规定代码输入前阻止武器进入武装或发射状态。"]
+    credibility: {rating: high, rationale: "GAO公开报告。"}
+    limitations: "较旧、高层且仅适用于美国公开材料。"
+    fingerprint: "GAO-01-48 + PAL use control"
+    related_guide_ids: [out-nc3-trust-conflict-006]
+    status: active
+  - source_id: "SRC-TLC-019"
+    url: "https://csrc.nist.gov/News/2024/postquantum-cryptography-fips-approved"
+    canonical_url: "https://csrc.nist.gov/News/2024/postquantum-cryptography-fips-approved"
+    title: "Announcing Approval of Three FIPS for Post-Quantum Cryptography"
+    author_or_publisher: "NIST CSRC"
+    source_type: primary
+    published_or_updated: "2024-08-13"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "后量子密钥建立与数字签名标准"
+    claims_supported: ["FIPS 203、204、205分别规范后量子密钥建立和数字签名方案。"]
+    credibility: {rating: high, rationale: "标准发布机构。"}
+    limitations: "标准发布不等于部署无漏洞。"
+    fingerprint: "NIST PQC FIPS 203 204 205"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+  - source_id: "SRC-TLC-020"
+    url: "https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf"
+    canonical_url: "https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8547.ipd.pdf"
+    title: "NIST IR 8547 Initial Public Draft: Transition to Post-Quantum Cryptography Standards"
+    author_or_publisher: "NIST"
+    source_type: primary
+    published_or_updated: "2024-11"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "后量子迁移期、遗留算法与兼容层"
+    claims_supported: ["草案提出经典公钥算法向后量子标准迁移的方向和2030/2035时间节点。"]
+    credibility: {rating: medium, rationale: "NIST官方但非最终草案。"}
+    limitations: "时间表可能修改。"
+    fingerprint: "NIST IR 8547 PQC transition draft"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+  - source_id: "SRC-TLC-021"
+    url: "https://csrc.nist.gov/pubs/sp/800/218/final"
+    canonical_url: "https://csrc.nist.gov/pubs/sp/800/218/final"
+    title: "NIST SP 800-218 Secure Software Development Framework v1.1"
+    author_or_publisher: "NIST CSRC"
+    source_type: primary
+    published_or_updated: "2022-02"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "安全软件生命周期与供应链防篡改"
+    claims_supported: ["安全实践需覆盖软件防篡改、漏洞影响降低和供应商—采购方沟通。"]
+    credibility: {rating: high, rationale: "NIST最终出版物。"}
+    limitations: "结果导向框架，实施质量各异。"
+    fingerprint: "NIST SSDF 1.1 software supply chain"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+  - source_id: "SRC-TLC-022"
+    url: "https://www.cisa.gov/sites/default/files/publications/CISA_Insights_SolarWinds-and-AD-M365-Compromise-Risk-Decisions-for-Leaders.pdf"
+    canonical_url: "https://www.cisa.gov/sites/default/files/publications/CISA_Insights_SolarWinds-and-AD-M365-Compromise-Risk-Decisions-for-Leaders.pdf"
+    title: "Remediating Networks Affected by the SolarWinds and AD/M365 Compromise"
+    author_or_publisher: "CISA"
+    source_type: primary
+    published_or_updated: "2021-03-09"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work"
+    use_type: fact
+    applicable_scope: "可信软件供应链污染与长期持久性"
+    claims_supported: ["恶意代码进入多个受信任软件版本可形成供应链初始访问和持久风险。"]
+    credibility: {rating: high, rationale: "主管机构事件响应材料。"}
+    limitations: "企业IT事件不能直接证明核系统可被接管。"
+    fingerprint: "CISA SolarWinds malicious code supply chain persistence"
+    related_guide_ids: [out-pqc-migration-backdoor-007]
+    status: active
+  - source_id: "SRC-TC-003"
+    url: "https://science.nasa.gov/solar-system/moon/nasas-apollo-samples-lro-help-scientists-forecast-moonquakes/"
+    canonical_url: "https://science.nasa.gov/solar-system/moon/nasas-apollo-samples-lro-help-scientists-forecast-moonquakes/"
+    title: "NASA’s Apollo Samples, LRO Help Scientists Forecast Moonquakes"
+    author_or_publisher: "Lonnie Shekhtman; NASA Science"
+    source_type: primary
+    published_or_updated: "2025-08-14"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "月震、落石、滑坡及长期月面设施风险"
+    claims_supported:
+      - "Apollo网络记录大量月震；浅层月震可触发落石和滑坡。"
+      - "月震信号可持续很久并影响长期基础设施；LRO影像可识别相关地貌证据。"
+    credibility: {rating: high, rationale: "NASA官方科学解读，指向Apollo、LRO和同行评审研究。"}
+    limitations: "讨论天然断层月震，不直接模拟人工洞穴支护失效。"
+    fingerprint: "NASA 2025 Apollo LRO moonquake long duration boulder falls landslides infrastructure"
+    related_guide_ids: [environment-collapse-cascade-013, environment-collapse-signs-014, environment-orbiter-confirmation-019]
+    status: active
+  - source_id: "SRC-TC-005"
+    url: "https://ntrs.nasa.gov/archive/nasa/casi.ntrs.nasa.gov/20130012062.pdf"
+    canonical_url: "https://ntrs.nasa.gov/citations/20130012062"
+    title: "Lagrangian Trajectory Modeling of Lunar Dust Particles"
+    author_or_publisher: "John E. Lane, Philip T. Metzger, Christopher D. Immer; NASA NTRS"
+    source_type: primary
+    published_or_updated: "2008-03-03"
+    accessed_at: "2026-09-04"
+    license: "public use permitted"
+    use_type: fact
+    applicable_scope: "真空月壤弹道与高能羽流产生的低轨风险边界"
+    claims_supported:
+      - "月球真空使被抛起的颗粒沿弹道运动，缺少空气阻力。"
+      - "发动机羽流可把小颗粒加速到很高速度并威胁远处或轨道资产；此机制与纯重力坍塌不同。"
+    credibility: {rating: high, rationale: "NASA技术报告，建模对象、粒径与驱动机制明确。"}
+    limitations: "研究着陆器羽流，不直接描述岩体坍塌；只用于说明高速风险需要额外能量源。"
+    fingerprint: "NASA 2008 lunar dust vacuum ballistic plume high velocity orbit hazard"
+    related_guide_ids: [environment-ejecta-boundary-016, environment-ejecta-curtain-017]
+    status: active
+  - source_id: "SRC-TC-006"
+    url: "https://www.nasa.gov/solar-system/nasas-lro-spacecraft-captures-images-of-ladees-impact-crater/"
+    canonical_url: "https://www.nasa.gov/solar-system/nasas-lro-spacecraft-captures-images-of-ladees-impact-crater/"
+    title: "NASA’s LRO Spacecraft Captures Images of LADEE’s Impact Crater"
+    author_or_publisher: "NASA Goddard / LROC team"
+    source_type: primary
+    published_or_updated: "2014-10-28; page updated 2023-08-21"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "月背小尺度地表变化的轨道器前后时相确认"
+    claims_supported:
+      - "LROC通过配准并比较灾前与灾后影像确认月背约3米尺度的新撞击坑。"
+      - "单帧难辨的小变化可通过时相差分显现。"
+    credibility: {rating: high, rationale: "NASA任务官方事件与图像处理说明。"}
+    limitations: "撞击坑不是塌陷坑；2057对新天窗的识别属于保守类比。"
+    fingerprint: "NASA LRO LADEE farside temporal pair registered before after 3 meter crater"
+    related_guide_ids: [environment-orbiter-confirmation-019, environment-farside-visibility-020]
+    status: active
+  - source_id: "SRC-TC-007"
+    url: "https://ntrs.nasa.gov/citations/20120012414"
+    canonical_url: "https://ntrs.nasa.gov/citations/20120012414"
+    title: "Optical Measurements of Tumbling Rocket Bodies"
+    author_or_publisher: "J. Read, H. Cowardin, J.-C. Liou; NASA Orbital Debris Program Office"
+    source_type: primary
+    published_or_updated: "2012-09-11"
+    accessed_at: "2026-09-04"
+    license: "public use permitted"
+    use_type: fact
+    applicable_scope: "失控在轨构件的光变曲线与翻滚周期识别"
+    claims_supported:
+      - "望远镜光变曲线可用于分类和估计失控物体的翻滚周期。"
+      - "光学特征随姿态变化会显著改变。"
+    credibility: {rating: high, rationale: "NASA轨道碎片项目的观测资料，包含数百条实测光变曲线。"}
+    limitations: "对象为地球轨道火箭体；迁移到月球轨道需保留太阳照明和观测几何条件。"
+    fingerprint: "NASA ODPO optical light curves tumbling rocket bodies periods signature changes"
+    related_guide_ids: [environment-mirror-breakup-018, environment-farside-visibility-020]
+    status: active
+  - source_id: "SRC-TC-008"
+    url: "https://www.esa.int/Space_Safety/Space_Debris/Scanning_and_observing"
+    canonical_url: "https://www.esa.int/Space_Safety/Space_Debris/Scanning_and_observing"
+    title: "Scanning and observing"
+    author_or_publisher: "European Space Agency"
+    source_type: primary
+    published_or_updated: "unknown"
+    accessed_at: "2026-09-04"
+    license: "ESA website terms; facts only"
+    use_type: fact
+    applicable_scope: "用光变、激光测距、雷达和多站传感器识别非合作在轨目标"
+    claims_supported:
+      - "光学望远镜可记录较大物体的亮度变化；激光测距可服务非合作目标的碰撞规避和轨道预测。"
+      - "雷达、光学和多传感器组合比单一亮点更适合确认碎裂或姿态异常。"
+    credibility: {rating: high, rationale: "ESA空间安全官方观测方法说明。"}
+    limitations: "主要面向地球轨道；月球轨道的传感器灵敏度和几何需由2057虚构系统承担。"
+    fingerprint: "ESA debris scanning light curves laser ranging radar multisensor observations"
+    related_guide_ids: [environment-mirror-breakup-018]
+    status: active
+  - source_id: "SRC-TF-001"
+    url: "https://www.nist.gov/publications/digital-evidence-preservation-considerations-evidence-handlers"
+    canonical_url: "https://doi.org/10.6028/NIST.IR.8387"
+    title: "Digital Evidence Preservation: Considerations for Evidence Handlers"
+    author_or_publisher: "Barbara Guttman, Douglas R. White, Shannan Williams, Tracy Walraven; NIST"
+    source_type: primary
+    published_or_updated: "2022-09-08; updated 2022-11-29"
+    accessed_at: "2026-09-04"
+    license: "U.S. government publication; page terms apply"
+    use_type: fact
+    applicable_scope: "数字物证保全、异地校验、损坏文件的块级校验"
+    claims_supported:
+      - "数字文件易变，应记录来源和转移，并尽早生成校验值且与证据分开安全保存。"
+      - "全文校验失败时，块级校验可缩小可疑范围；无备份时必须结合保管链评估变化。"
+    credibility: {rating: high, rationale: "NIST官方数字证据保全指南。"}
+    limitations: "不是月球现场指南，也不决定特定司法辖区的可采性。"
+    fingerprint: "NISTIR 8387 digital evidence preservation chain custody block hashes"
+    related_guide_ids: [out-forensic-proof-layers-012, out-cross-domain-authenticity-013, out-fragmentary-recovery-014, out-engineering-log-anti-confession-015, env-evidence-lifecycle-014]
+    status: active
+  - source_id: "SRC-TF-002"
+    url: "https://www.interpol.int/content/download/13501/file/INTERPOL_DFL_GlobalGuidelinesDigitalForensics"
+    canonical_url: "https://www.interpol.int/content/download/13501/file/INTERPOL_DFL_GlobalGuidelinesDigitalForensics"
+    title: "INTERPOL Global Guidelines for Digital Forensics Laboratories"
+    author_or_publisher: "INTERPOL Innovation Centre"
+    source_type: primary
+    published_or_updated: "2019-05-13"
+    accessed_at: "2026-09-04"
+    license: "© INTERPOL 2019; facts and abstract procedures only"
+    use_type: fact
+    applicable_scope: "证物封签、采集工作表、映像验证和保管链"
+    claims_supported:
+      - "数字介质应有防篡改封签、标签、检查人和时间记录。"
+      - "采集应记录设备序列、方法、错误与校验值，并安全转移映像和保管链。"
+    credibility: {rating: high, rationale: "国际刑警组织面向成员国的官方实验室指南。"}
+    limitations: "2019通用实验室框架，不涵盖2065新型月面介质。"
+    fingerprint: "INTERPOL 2019 digital forensics lab sealing acquisition worksheet hash"
+    related_guide_ids: [out-forensic-proof-layers-012, out-fragmentary-recovery-014, env-evidence-lifecycle-014]
+    status: active
+  - source_id: "SRC-TF-003"
+    url: "https://www.nps.gov/articles/000/what-is-archeological-context.htm"
+    canonical_url: "https://www.nps.gov/articles/000/what-is-archeological-context.htm"
+    title: "What Is Archeological Context?"
+    author_or_publisher: "U.S. National Park Service"
+    source_type: primary
+    published_or_updated: "2023-05-09"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work; page terms apply"
+    use_type: fact
+    applicable_scope: "遗址语境、来源位置与物件关联"
+    claims_supported:
+      - "考古语境/来源位置包含时间、历史、地理及与其他遗物和遗迹的关联；脱离语境会损失意义。"
+    credibility: {rating: high, rationale: "NPS官方考古教育与管理材料。"}
+    limitations: "面向地球文化遗产的概括，不提供坍塌工程分析。"
+    fingerprint: "NPS archaeological context provenience associations significance"
+    related_guide_ids: [out-cross-domain-authenticity-013, env-event-stratigraphy-013]
+    status: active
+  - source_id: "SRC-TF-004"
+    url: "https://home.nps.gov/articles/sec-standards-archeo-doc-guidelines.htm"
+    canonical_url: "https://www.nps.gov/articles/sec-standards-archeo-doc-guidelines.htm"
+    title: "Archeological Documentation Guidelines"
+    author_or_publisher: "U.S. National Park Service"
+    source_type: primary
+    published_or_updated: "2020-05-13"
+    accessed_at: "2026-09-04"
+    license: "U.S. government work; page terms apply"
+    use_type: fact
+    applicable_scope: "研究设计、标准化现场记录、层位关系与馆藏伴随记录"
+    claims_supported:
+      - "现场操作、观察、发掘方法和层位关系应得到完整清晰记录，并尽量允许独立解释。"
+      - "遗物、照片、地图、田野记录和实验室产物应作为关联馆藏共同保存。"
+    credibility: {rating: high, rationale: "美国内政部/NPS官方考古文献规范。"}
+    limitations: "部分框架源自历史遗产实践；月面危险现场需未来制度补充。"
+    fingerprint: "NPS archaeological documentation stratigraphic relationships field records curation"
+    related_guide_ids: [out-cross-domain-authenticity-013, out-engineering-log-anti-confession-015, env-event-stratigraphy-013, env-evidence-lifecycle-014]
+    status: active
+  - source_id: "SRC-TF-005"
+    url: "https://nepp.nasa.gov/files/24987/NEPPETW2013_Chen_FlashMemories.pdf"
+    canonical_url: "https://nepp.nasa.gov/files/24987/NEPPETW2013_Chen_FlashMemories.pdf"
+    title: "Radiation Qualification of Flash Memories"
+    author_or_publisher: "Dakai Chen et al.; NASA Electronic Parts and Packaging Program"
+    source_type: primary
+    published_or_updated: "2013-06-11"
+    accessed_at: "2026-09-04"
+    license: "NASA technical presentation; public-use status not explicit"
+    use_type: fact
+    applicable_scope: "闪存在总电离剂量与单粒子事件下的错误模式"
+    claims_supported:
+      - "错误可表现为单/多位翻转、卡位、页块错误、控制逻辑中断或功能失效。"
+      - "总剂量可降低保持性；孤立错误可能由ECC纠正，控制电路通常更脆弱。"
+    credibility: {rating: high, rationale: "NASA NEPP官方器件辐射测试方法总结。"}
+    limitations: "器件世代较早、响应差异大，不能推断2048介质的精确恢复率。"
+    fingerprint: "NASA NEPP flash radiation TID retention ECC control circuit page block errors"
+    related_guide_ids: [out-fragmentary-recovery-014, env-damaged-media-015]
+    status: active
+  - source_id: "SRC-TF-006"
+    url: "https://science.nasa.gov/science-research/heliophysics/how-nasa-prepares-spacecraft-for-the-harsh-radiation-of-space/"
+    canonical_url: "https://science.nasa.gov/science-research/heliophysics/how-nasa-prepares-spacecraft-for-the-harsh-radiation-of-space/"
+    title: "How NASA Prepares Spacecraft for the Harsh Radiation of Space"
+    author_or_publisher: "NASA Science"
+    source_type: primary
+    published_or_updated: "2019-07-10"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "航天电子的单粒子效应与长期总剂量退化"
+    claims_supported:
+      - "单粒子效应可扰乱数据和程序；总剂量则随时间累积并逐渐降低性能。"
+    credibility: {rating: high, rationale: "NASA Goddard辐射效应团队的官方解释。"}
+    limitations: "科普层，不量化月背熔岩管内具体剂量。"
+    fingerprint: "NASA spacecraft radiation single event effects total dose data bit flips degradation"
+    related_guide_ids: [env-damaged-media-015]
+    status: active
+  - source_id: "SRC-TF-008"
+    url: "https://science.nasa.gov/planetary-science/programs/radioisotope-power-systems/overview/"
+    canonical_url: "https://science.nasa.gov/planetary-science/programs/radioisotope-power-systems/overview/"
+    title: "Radioisotope Power Systems Technology Overview"
+    author_or_publisher: "NASA Science"
+    source_type: primary
+    published_or_updated: "2025"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "多年无人维护的小功率源与热电转换"
+    claims_supported:
+      - "RPS可在恶劣深空环境中供电数十年；RTG以无运动部件热电偶把衰变热转为电。"
+      - "NASA曾研究用一个RHU级小热源为紧凑系统提供几十毫瓦电功率。"
+    credibility: {rating: high, rationale: "NASA RPS项目官方技术概览。"}
+    limitations: "不证明任意信标均可使用；本作设备须预先设计、许可并有储能。"
+    fingerprint: "NASA RPS decades RHU compact tens milliwatts thermoelectric"
+    related_guide_ids: [env-low-duty-beacon-016]
+    status: active
+  - source_id: "SRC-TF-009"
+    url: "https://www.nasa.gov/communicating-with-missions/delay-disruption-tolerant-networking/"
+    canonical_url: "https://www.nasa.gov/communicating-with-missions/delay-disruption-tolerant-networking/"
+    title: "Delay/Disruption Tolerant Networking"
+    author_or_publisher: "NASA Space Communications and Navigation Program"
+    source_type: primary
+    published_or_updated: "2026"
+    accessed_at: "2026-09-04"
+    license: "NASA media; page terms apply"
+    use_type: fact
+    applicable_scope: "月球间歇链路、存储转发和中继窗口"
+    claims_supported:
+      - "DTN在链路中断时存储数据，待节点可用后转发，并支持恢复传输。"
+      - "NASA正把DTN扩展到月球中继服务。"
+    credibility: {rating: high, rationale: "NASA SCaN官方网络说明。"}
+    limitations: "DTN不创造射频路径，也不保证信标地址的最终接收者在线。"
+    fingerprint: "NASA DTN store forward disruption lunar relay contact"
+    related_guide_ids: [env-low-duty-beacon-016, env-farside-beacon-path-017]
+    status: active
+  - source_id: "SRC-TF-010"
+    url: "https://www.nasa.gov/wp-content/uploads/2025/02/soa-2024.pdf"
+    canonical_url: "https://www.nasa.gov/wp-content/uploads/2025/02/soa-2024.pdf"
+    title: "Small Spacecraft Technology State of the Art 2024"
+    author_or_publisher: "NASA Small Spacecraft Systems Virtual Institute"
+    source_type: primary
+    published_or_updated: "2024"
+    accessed_at: "2026-09-04"
+    license: "NASA report; mixed cited material, facts only"
+    use_type: fact
+    applicable_scope: "小型航天通信链路预算、天线增益、数据率与指向权衡"
+    claims_supported:
+      - "通信需以链路预算核对发射功率、自由空间损耗、天线增益、接收噪声和链路余量。"
+      - "更大孔径/增益可提高数据率或降低功率，但高频窄波束通常要求更精确的天线指向。"
+    credibility: {rating: high, rationale: "NASA小型航天器技术现状官方报告。"}
+    limitations: "不是为地下月背信标设计的专用链路预算；本任务不采用产品性能表。"
+    fingerprint: "NASA small spacecraft communications link budget gain pointing data rate"
+    related_guide_ids: [env-farside-beacon-path-017]
+    status: active
+learning_runs:
+  - task_id: "TECH-LUNAR-001"
+    role: "research_curator"
+    target_writers: [outline_writer, environment_writer]
+    learned_at: "2026-09-04"
+    status: "merged"
+    gap: "齐奥尔科夫斯基熔岩管、月背通信、氦-3经济、地下基地与局部坍塌缺少可直接用于写作的可信限定。"
+    proposals_reviewed: ["research/proposals/TECH-LUNAR-001.yaml"]
+    proposals_accepted: 12
+    proposals_rejected: 0
+    source_ids: [SRC-TL-001, SRC-TL-002, SRC-TL-003, SRC-TL-004, SRC-TL-005, SRC-TL-006, SRC-TL-007, SRC-TL-008, SRC-TL-009, SRC-TL-010, SRC-TL-011, SRC-TL-012, SRC-TL-013, SRC-TL-014, SRC-TL-015, SRC-TL-016, SRC-TL-017, SRC-TL-018]
+    guide_ids: [outline-lunar-evidence-tier-001, outline-lunar-depth-002, outline-farside-link-003, environment-lighttime-004, outline-he3-audit-005, outline-he3-option-006, environment-cave-habitat-007, environment-cave-temperature-008, environment-lunar-dust-009, outline-lunar-power-010, outline-local-collapse-011, environment-vacuum-sound-012]
+    story_choices:
+      - "3.2 km解释为斜孔总进尺MD 3,204 m，本地垂深TVD 468 m。"
+      - "集团控制月面数据网关与主要商业中继路由；伙伴保留低速健康遥测、地面载波和头部日志。"
+      - "基地采用低双位数MW级多模块裂变电源与表面散热阵列，精确值由章节包冻结。"
+    verification_needed:
+      - "齐奥尔科夫斯基具体氦-3品位只能写估算，不能冒充返回样品实测。"
+      - "若月面坍塌碎屑需要威胁低月轨航天器，需另做场景级轨道核验。"
+  - task_id: "TECH-LAW-CYBER-001"
+    role: "research_curator"
+    target_writers: [outline_writer]
+    learned_at: "2026-09-04"
+    status: "merged"
+    gap: "企业月球事实飞地、地月威慑、跨国核危机和长期后量子供应链后门缺少可信边界。"
+    proposals_reviewed: ["research/proposals/TECH-LAW-CYBER-001.yaml"]
+    proposals_accepted: 11
+    proposals_rejected: 0
+    source_ids: [SRC-TLC-001, SRC-TLC-002, SRC-TLC-003, SRC-TLC-004, SRC-TLC-005, SRC-TLC-006, SRC-TLC-007, SRC-TLC-008, SRC-TLC-009, SRC-TLC-010, SRC-TLC-011, SRC-TLC-012, SRC-TLC-013, SRC-TLC-014, SRC-TLC-015, SRC-TLC-016, SRC-TLC-017, SRC-TLC-018, SRC-TLC-019, SRC-TLC-020, SRC-TLC-021, SRC-TLC-022]
+    guide_ids: [out-space-law-control-stack-001, out-space-private-state-duty-002, out-dual-use-escalation-003, out-cislunar-deterrence-004, out-kinetic-scale-check-005, out-nc3-trust-conflict-006, out-pqc-migration-backdoor-007, out-serialized-evidence-delay-008, out-chapter-end-state-change-009, out-object-resemanticization-010, out-institutional-subtext-011]
+    story_choices:
+      - "集团事实飞地由登记物体管辖、国内资源法、动态安全区、保密仲裁与融资介入权、包销和数据标准叠加形成；不主张月面领土。"
+      - "达摩克利斯是双用途物流/质量驱动与轨道重定向订阅服务，威慑依赖库存、窗口、轨道证明和授权接口。"
+      - "第八章只污染外围信任层；各国系统分别因信息不一致进入安全拒绝或人工复核，最终由人员决定暂停。"
+      - "量子病毒是俗称，本质为后量子迁移兼容层与供应链谱系，由Y跨版本维护。"
+      - "自然教派的反制同时冲击民用授时、救援或月面医疗，形成不可回避的伦理代价。"
+    verification_needed:
+      - "其他核国家的具体NC3架构无充分公开资料，正文保持制度模糊。"
+      - "若需要精确撞击或拦截结果，另做场景级大气与轨道模拟。"
+  - task_id: "TECH-COLLAPSE-001"
+    role: "research_curator"
+    target_writers: [environment_writer]
+    learned_at: "2026-09-04"
+    status: "merged"
+    gap: "C009缺少渐进坍塌前兆、碎屑回落与低月轨风险边界、镜阵破裂光学表现及地球端多传感器确认链。"
+    proposals_reviewed: ["research/proposals/TECH-COLLAPSE-001.yaml"]
+    proposals_accepted: 8
+    proposals_rejected: 0
+    source_ids: [SRC-TL-006, SRC-TL-018, SRC-TLC-008, SRC-TC-003, SRC-TC-005, SRC-TC-006, SRC-TC-007, SRC-TC-008]
+    guide_ids: [environment-collapse-cascade-013, environment-collapse-signs-014, environment-collapse-pacing-015, environment-ejecta-boundary-016, environment-ejecta-curtain-017, environment-mirror-breakup-018, environment-orbiter-confirmation-019, environment-farside-visibility-020]
+    merge_resolution:
+      SRC-TC-001: "deduplicated_into_SRC-TL-018"
+      SRC-TC-002: "deduplicated_into_SRC-TL-006"
+      SRC-TC-004: "deduplicated_into_SRC-TLC-008"
+    story_choices:
+      - "地下坍塌与轨道镜阵破裂是两条独立并发链。"
+      - "普通顶板碎屑局部回落；低月轨短时风险主要来自原本在轨构件。"
+      - "地球端以微震/支护遥测、月轨器时相差分、夜侧热像、轨道光变与测角互证，绝不写肉眼看见月背裂开。"
+    verification_needed:
+      - "未做结构有限元或碎片轨道蒙特卡洛，不给出精确碎片数量、寿命或告警窗口。"
+      - "热红外异常受当地时相、阴影、岩块热惯性与仪器分辨率影响，必须与形貌和时间线互证。"
+  - task_id: "TECH-FORENSIC-001"
+    role: "research_curator"
+    target_writers: [outline_writer, environment_writer, chapter_integrator]
+    learned_at: "2026-09-04"
+    status: "merged"
+    gap: "C010缺少事件层位、数字保管链、损坏介质片段恢复、日志真实性分层和八年低占空比信标的可信边界。"
+    proposals_reviewed: ["research/proposals/TECH-FORENSIC-001.yaml"]
+    proposals_accepted: 9
+    proposals_rejected: 0
+    source_ids: [SRC-TF-001, SRC-TF-002, SRC-TF-003, SRC-TF-004, SRC-TF-005, SRC-TF-006, SRC-TL-014, SRC-TF-008, SRC-TF-009, SRC-TF-010]
+    guide_ids: [out-forensic-proof-layers-012, out-cross-domain-authenticity-013, out-fragmentary-recovery-014, out-engineering-log-anti-confession-015, env-event-stratigraphy-013, env-evidence-lifecycle-014, env-damaged-media-015, env-low-duty-beacon-016, env-farside-beacon-path-017]
+    merge_resolution:
+      SRC-TF-007: "deduplicated_into_SRC-TL-014"
+    story_choices:
+      - "C010把2057坍塌碎屑作为事件层位；先记录原位坐标、朝向、覆盖交切、断口和点云，再起取、封签和交接。"
+      - "损坏介质分原始可读、纠错恢复、推断补序；不冻结恢复比例。"
+      - "日志真实性分来源、采集后完整性、写入时间、设备身份、内容可信，并与剂量计、维护序列、巡视器晶片、审计匣、中继元数据和人事约束档案互证。"
+      - "信标采用预装长寿命低功率同位素涓流源加储能，休眠后在中继窗口秒级低码率短发，经新天窗或残存馈线出射；持续八年仅指仍有断续脉冲。"
+    verification_needed:
+      - "不冻结具体频段、功率、码率、中继轨道、器件类型或恢复比例；如正文要求数值须另做链路/器件核验。"

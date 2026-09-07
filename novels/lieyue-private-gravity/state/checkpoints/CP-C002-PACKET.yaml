@@ -1,0 +1,10 @@
+schema_version: 2
+checkpoint_id: CP-C002-PACKET
+run_id: RUN-20260903-bcf665c9
+phase: packet_ready
+chapter_id: V01-S01-C002
+packet: {path: packets/V01-S01-C002.v001.md, id: PKT-V01-S01-C002-v001, version: 1, hash: "sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8", contract_hash: "sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44", input_hash: "sha256:4c333432a9eb2c4e5ba21a08f89be2515e8e478fb497d809cd074fa6de9de027"}
+previous_chapter: {path: chapters/V01-S01-C001.md, hash: "sha256:ebbf94ae4c8e4edeca6b2015c9d9a8481d633865dfac85d1a0e38195aa02c47c"}
+assigned_roles: [environment, character, dialogue]
+next_action: collect_writer_outputs_V01-S01-C002
+created_at: "2026-09-04T05:00:00+08:00"

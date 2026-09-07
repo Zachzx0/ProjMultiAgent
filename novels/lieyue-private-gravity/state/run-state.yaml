@@ -1,0 +1,351 @@
+schema_version: 2
+run_id: RUN-20260903-bcf665c9
+project_id: novel-lieyue-private-gravity
+phase: chapter_review
+status: active
+requirements:
+  version: 1
+  status: confirmed
+  hash: sha256:552298aab91b04dafb661335f0976f706da728a4c1b187497b5db4018589e70a
+outline:
+  version: 1
+  status: approved
+  agent_review_status: pass
+  user_approval_status: not_required
+  path: outline/outline.md
+  hash: sha256:578ea8a1f6e343d0ba24d3d48771ee67aa1933a59aca32cae5dcd3a5f01ac388
+  story_ledger_path: outline/story-ledger.md
+  story_ledger_hash: sha256:e886e3b619ca2e7cfe7d3f8f92b028853803bca226e0e695236eaabcd570a5df
+  review_path: reviews/outline.r03.md
+  review_hash: sha256:b379e5fb4419cff45401a3d2bf1aff21c3b448081b04185ba018041a4ceeacb6
+current_chapter:
+  id: V01-S02-C004
+  packet_id: PKT-V01-S02-C004-v001
+  packet_version: 1
+  packet_path: packets/V01-S02-C004.v001.md
+  packet_hash: sha256:d3428dffb7e14b939efbce076cb5d1b2899d5e84072b04b91d2e46c459622138
+  specialist_outputs:
+    environment:
+      path: work/V01-S02-C004/environment.r00.md
+      hash: sha256:007812daa294c8931f98d1cb55ee39eab89a8e44d3e05c5d7779532d1a48d945
+  revision_round: 1
+  integrated_draft_path: work/V01-S02-C004/integrated.r01.md
+  integrated_draft_hash: sha256:ef1d312e8df1eb991f0b6afadd4c64fd128322f4f861919b12eb08241279345c
+  integration_manifest_path: work/V01-S02-C004/integration-manifest.r01.md
+  integration_manifest_hash: sha256:0182c3684aa1fcc5abde2d5b75924fa5d31dbbf36fabfc50492da6dd03cfb891
+  continuity_report_path: continuity/V01-S02-C004.r01.md
+  continuity_report_hash: sha256:56996e7e461cbf116f58d2d0166b18f7b7e4c21504ca37662d8fc9bfec58fc15
+  review_report_path: null
+  review_report_hash: null
+  approved_chapter_path: null
+  approved_chapter_hash: null
+  continuity_status: pass
+tasks:
+  RUN-20260903-bcf665c9:V01-S01-C001:environment:1:0:
+    role: environment
+    status: committed
+    packet_hash: sha256:aef9c8eded31b8187bba9e87dcc4175eab64a168dc85fd6031554dbec8d5709e
+    contract_hash: sha256:3999039271baf83593863da805f5b0d82981d697046ae38250853a4daf348048
+    output_path: work/V01-S01-C001/environment.r00.md
+    output_hash: sha256:aecbbdb5e78c1f938b45ab7f6b3437b94f0078b2addca7432014955edc7ebe7b
+    allowed_writes:
+    - work/V01-S01-C001/environment.r00.md
+  RUN-20260903-bcf665c9:V01-S01-C001:character:1:0:
+    role: character
+    status: committed
+    packet_hash: sha256:aef9c8eded31b8187bba9e87dcc4175eab64a168dc85fd6031554dbec8d5709e
+    contract_hash: sha256:3999039271baf83593863da805f5b0d82981d697046ae38250853a4daf348048
+    output_path: work/V01-S01-C001/character.r00.md
+    output_hash: sha256:294a35cd701a92e27d5db09ed8942df5c3baed7a354f3f1324524578983dfc77
+    allowed_writes:
+    - work/V01-S01-C001/character.r00.md
+  RUN-20260903-bcf665c9:V01-S01-C001:dialogue:1:0:
+    role: dialogue
+    status: committed
+    packet_hash: sha256:aef9c8eded31b8187bba9e87dcc4175eab64a168dc85fd6031554dbec8d5709e
+    contract_hash: sha256:3999039271baf83593863da805f5b0d82981d697046ae38250853a4daf348048
+    output_path: work/V01-S01-C001/dialogue.r00.md
+    output_hash: sha256:a9e6efd56d4b71bd50c136cf13117980c90883a1b1ca85d9e690a38ddb7a20cc
+    allowed_writes:
+    - work/V01-S01-C001/dialogue.r00.md
+  RUN-20260903-bcf665c9:V01-S01-C001:integrator:1:0:
+    role: chapter_integrator
+    status: committed
+    packet_hash: sha256:aef9c8eded31b8187bba9e87dcc4175eab64a168dc85fd6031554dbec8d5709e
+    contract_hash: sha256:3999039271baf83593863da805f5b0d82981d697046ae38250853a4daf348048
+    output_path: work/V01-S01-C001/integrated.r00.md
+    output_hash: sha256:ebbf94ae4c8e4edeca6b2015c9d9a8481d633865dfac85d1a0e38195aa02c47c
+    manifest_path: work/V01-S01-C001/integration-manifest.r00.md
+    manifest_hash: sha256:8d89c2dc7bae9a3e17e24f6b0488607fd84d4b4d554020925039a435d100f5a6
+    allowed_writes:
+    - work/V01-S01-C001/integrated.r00.md
+    - work/V01-S01-C001/integration-manifest.r00.md
+  RUN-20260903-bcf665c9:V01-S01-C001:continuity:1:1:
+    role: continuity_editor
+    status: committed
+    packet_hash: sha256:aef9c8eded31b8187bba9e87dcc4175eab64a168dc85fd6031554dbec8d5709e
+    contract_hash: sha256:3999039271baf83593863da805f5b0d82981d697046ae38250853a4daf348048
+    target_hash: sha256:ebbf94ae4c8e4edeca6b2015c9d9a8481d633865dfac85d1a0e38195aa02c47c
+    output_path: continuity/V01-S01-C001.r01.md
+    output_hash: sha256:cdf635d7b38ff748a7d8d1b8919bb375b943fcd79adbc7b9a5b47f4780a85604
+    allowed_writes:
+    - continuity/V01-S01-C001.r01.md
+  RUN-20260903-bcf665c9:V01-S01-C001:review:1:1:
+    role: review_editor
+    status: committed
+    packet_hash: sha256:aef9c8eded31b8187bba9e87dcc4175eab64a168dc85fd6031554dbec8d5709e
+    contract_hash: sha256:3999039271baf83593863da805f5b0d82981d697046ae38250853a4daf348048
+    target_hash: sha256:ebbf94ae4c8e4edeca6b2015c9d9a8481d633865dfac85d1a0e38195aa02c47c
+    continuity_hash: sha256:cdf635d7b38ff748a7d8d1b8919bb375b943fcd79adbc7b9a5b47f4780a85604
+    output_path: reviews/V01-S01-C001.r01.md
+    output_hash: sha256:e3d4f6ed74f17280caea0847c7ebfbe55c8197b00af77c8ddac919590dde16cf
+    allowed_writes:
+    - reviews/V01-S01-C001.r01.md
+  RUN-20260903-bcf665c9:V01-S01-C002:environment:1:0:
+    role: environment
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    output_path: work/V01-S01-C002/environment.r00.md
+    output_hash: sha256:da1698cdf9efbccb803df6f36722f5e812acf36248f86da81ac75c7d111b0c3f
+    allowed_writes:
+    - work/V01-S01-C002/environment.r00.md
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C002:character:1:0:
+    role: character
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    output_path: work/V01-S01-C002/character.r00.md
+    output_hash: sha256:2693ee7a2522efc2756ea4de82d904da823708c8c57054f8f55642f18fa2e5ce
+    allowed_writes:
+    - work/V01-S01-C002/character.r00.md
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C002:dialogue:1:0:
+    role: dialogue
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    output_path: work/V01-S01-C002/dialogue.r00.md
+    output_hash: sha256:a597ad2eb617ca8972dae8fb88e4c4ceb9caf70f34f5433ed87f2bf04e89fcb5
+    allowed_writes:
+    - work/V01-S01-C002/dialogue.r00.md
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C002:integrator:1:0:
+    role: chapter_integrator
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    output_path: work/V01-S01-C002/integrated.r00.md
+    output_hash: sha256:31b88fbcbf211bbc467f97ef6db6e2a1a0a06c366410bdbb5807ab761cfac915
+    manifest_path: work/V01-S01-C002/integration-manifest.r00.md
+    manifest_hash: sha256:d9eaf9ba76efe83cb4e34520e087c29e8deba71881788f2a45bb7a1234d2d7b7
+    allowed_writes:
+    - work/V01-S01-C002/integrated.r00.md
+    - work/V01-S01-C002/integration-manifest.r00.md
+    disposition: archived_history
+  RUN-20260903-bcf665c9:V01-S01-C002:continuity:1:1:
+    role: continuity_editor
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    target_hash: sha256:31b88fbcbf211bbc467f97ef6db6e2a1a0a06c366410bdbb5807ab761cfac915
+    output_path: continuity/V01-S01-C002.r01.md
+    output_hash: sha256:9fc8907505bb07ea8a8cdb9c63a456aa230a107c8611b41169d76e24be5cd955
+    allowed_writes:
+    - continuity/V01-S01-C002.r01.md
+    disposition: archived_history
+  RUN-20260903-bcf665c9:V01-S01-C002:integrator:1:1:
+    role: chapter_integrator
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    output_path: work/V01-S01-C002/integrated.r01.md
+    output_hash: sha256:41b536a91d40a78fb06a0425d4e53e52c16c85608199838d4f6767b485dbab12
+    allowed_writes:
+    - work/V01-S01-C002/integrated.r01.md
+    - work/V01-S01-C002/integration-manifest.r01.md
+    execution_mode: custom
+    completed_at: '2026-09-07T23:27:31+08:00'
+    manifest_path: work/V01-S01-C002/integration-manifest.r01.md
+    manifest_hash: sha256:a9c133e01b353248f42198e557fc2342e3b99bece29e691939cef1f008dc5a5d
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C002:continuity_editor:1:V01-S01-C002.r02:
+    role: continuity_editor
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    output_path: continuity/V01-S01-C002.r02.md
+    output_hash: sha256:70f23d27f23db58d557a853c7aa6235542a8ade30346bd829d4d087c101722a0
+    allowed_writes:
+    - continuity/V01-S01-C002.r02.md
+    execution_mode: custom
+    completed_at: '2026-09-07T23:33:02+08:00'
+    target_hash: sha256:41b536a91d40a78fb06a0425d4e53e52c16c85608199838d4f6767b485dbab12
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C002:review_editor:1:V01-S01-C002.r02:
+    role: review_editor
+    status: committed
+    packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+    contract_hash: sha256:a5bffa066c5caa57cc8e9f04f77137e1cb283e6c7922822dbbeb2e907667ac44
+    output_path: reviews/V01-S01-C002.r02.md
+    output_hash: sha256:354b7ba7003b6e464b2ffaf4a6a1bd6efdfb22df1e5d8e68468d05801b812d4b
+    allowed_writes:
+    - reviews/V01-S01-C002.r02.md
+    execution_mode: custom
+    completed_at: '2026-09-07T23:39:55+08:00'
+    target_hash: sha256:41b536a91d40a78fb06a0425d4e53e52c16c85608199838d4f6767b485dbab12
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C003:environment:1:environment.r00:
+    role: environment
+    status: committed
+    packet_hash: sha256:25e4148fca05f815a4a8a3d4e8d01bcc27d929770f691290e0395a5d36f87288
+    contract_hash: sha256:98b388adc8ad2e11a736123d73a4823da27d1757f65e72935a7bccc4f70735a3
+    output_path: work/V01-S01-C003/environment.r00.md
+    output_hash: sha256:84ee863be16e83e5a5b2f2de0486a70813a4f0742881d195602eb8e417f88156
+    allowed_writes:
+    - work/V01-S01-C003/environment.r00.md
+    execution_mode: custom
+    completed_at: '2026-09-07T23:53:43+08:00'
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C003:chapter_integrator:1:integrated.r00:
+    role: chapter_integrator
+    status: committed
+    packet_hash: sha256:25e4148fca05f815a4a8a3d4e8d01bcc27d929770f691290e0395a5d36f87288
+    contract_hash: sha256:98b388adc8ad2e11a736123d73a4823da27d1757f65e72935a7bccc4f70735a3
+    output_path: work/V01-S01-C003/integrated.r00.md
+    output_hash: sha256:f716104f294e430670c2c35a00d0153fa0b0c09f022ce93e89d0453461275b06
+    allowed_writes:
+    - work/V01-S01-C003/integrated.r00.md
+    - work/V01-S01-C003/integration-manifest.r00.md
+    execution_mode: custom
+    completed_at: '2026-09-07T23:56:33+08:00'
+    manifest_path: work/V01-S01-C003/integration-manifest.r00.md
+    manifest_hash: sha256:d6fb92422729d2b51e9ecc31104efafab3c0668702494d6d65f0d2e031c63067
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C003:continuity_editor:1:V01-S01-C003.r01:
+    role: continuity_editor
+    status: committed
+    packet_hash: sha256:25e4148fca05f815a4a8a3d4e8d01bcc27d929770f691290e0395a5d36f87288
+    contract_hash: sha256:98b388adc8ad2e11a736123d73a4823da27d1757f65e72935a7bccc4f70735a3
+    output_path: continuity/V01-S01-C003.r01.md
+    output_hash: sha256:c9edc709befba1a8e818e5bec03232a809de569616d1124270d2967ccdd260fb
+    allowed_writes:
+    - continuity/V01-S01-C003.r01.md
+    execution_mode: custom
+    completed_at: '2026-09-08T00:01:38+08:00'
+    target_hash: sha256:f716104f294e430670c2c35a00d0153fa0b0c09f022ce93e89d0453461275b06
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S01-C003:review_editor:1:V01-S01-C003.r01:
+    role: review_editor
+    status: committed
+    packet_hash: sha256:25e4148fca05f815a4a8a3d4e8d01bcc27d929770f691290e0395a5d36f87288
+    contract_hash: sha256:98b388adc8ad2e11a736123d73a4823da27d1757f65e72935a7bccc4f70735a3
+    output_path: reviews/V01-S01-C003.r01.md
+    output_hash: sha256:2907d69bb0927ad10f5e74453c87eae33bac4238c6c97eed6bf2c3b6c49a95e9
+    allowed_writes:
+    - reviews/V01-S01-C003.r01.md
+    execution_mode: custom
+    completed_at: '2026-09-08T00:07:03+08:00'
+    target_hash: sha256:f716104f294e430670c2c35a00d0153fa0b0c09f022ce93e89d0453461275b06
+    disposition: approved
+  RUN-20260903-bcf665c9:V01-S02-C004:environment:1:environment.r00:
+    role: environment
+    status: validated
+    packet_hash: sha256:d3428dffb7e14b939efbce076cb5d1b2899d5e84072b04b91d2e46c459622138
+    contract_hash: sha256:7216562389ca684e6d6e01756895c18e1a498ab8a2562b7cb08cb1a772575607
+    output_path: work/V01-S02-C004/environment.r00.md
+    output_hash: sha256:007812daa294c8931f98d1cb55ee39eab89a8e44d3e05c5d7779532d1a48d945
+    allowed_writes:
+    - work/V01-S02-C004/environment.r00.md
+    execution_mode: custom
+    completed_at: '2026-09-08T00:19:06+08:00'
+  RUN-20260903-bcf665c9:V01-S02-C004:chapter_integrator:1:integrated.r00:
+    role: chapter_integrator
+    status: validated
+    packet_hash: sha256:d3428dffb7e14b939efbce076cb5d1b2899d5e84072b04b91d2e46c459622138
+    contract_hash: sha256:7216562389ca684e6d6e01756895c18e1a498ab8a2562b7cb08cb1a772575607
+    output_path: work/V01-S02-C004/integrated.r00.md
+    output_hash: sha256:a5b9c6e4212f1857fd856d9b80d56d1726bc9d2dfc25c09742fc0a4f1cece36a
+    allowed_writes:
+    - work/V01-S02-C004/integrated.r00.md
+    - work/V01-S02-C004/integration-manifest.r00.md
+    execution_mode: custom
+    completed_at: '2026-09-08T00:21:44+08:00'
+    manifest_path: work/V01-S02-C004/integration-manifest.r00.md
+    manifest_hash: sha256:4b547c4e344d2df063c722c511e39b9ed99f1a2d4ef83ef7cfd67249488da5f4
+  RUN-20260903-bcf665c9:V01-S02-C004:chapter_integrator:1:integrator-beats.r00:
+    role: chapter_integrator
+    status: validated
+    packet_hash: sha256:d3428dffb7e14b939efbce076cb5d1b2899d5e84072b04b91d2e46c459622138
+    contract_hash: sha256:7216562389ca684e6d6e01756895c18e1a498ab8a2562b7cb08cb1a772575607
+    output_path: work/V01-S02-C004/integrator-beats.r00.md
+    output_hash: sha256:ba079ecba20d5ac51cc1afebce9741cc821c8a037572e0c45b96599dd5685091
+    allowed_writes:
+    - work/V01-S02-C004/integrator-beats.r00.md
+    execution_mode: custom
+    completed_at: '2026-09-08T00:24:00+08:00'
+    disposition: source_material
+  RUN-20260903-bcf665c9:V01-S02-C004:chapter_integrator:1:integrated.r01:
+    role: chapter_integrator
+    status: validated
+    packet_hash: sha256:d3428dffb7e14b939efbce076cb5d1b2899d5e84072b04b91d2e46c459622138
+    contract_hash: sha256:7216562389ca684e6d6e01756895c18e1a498ab8a2562b7cb08cb1a772575607
+    output_path: work/V01-S02-C004/integrated.r01.md
+    output_hash: sha256:ef1d312e8df1eb991f0b6afadd4c64fd128322f4f861919b12eb08241279345c
+    allowed_writes:
+    - work/V01-S02-C004/integrated.r01.md
+    - work/V01-S02-C004/integration-manifest.r01.md
+    execution_mode: custom
+    completed_at: '2026-09-08T00:24:00+08:00'
+    manifest_path: work/V01-S02-C004/integration-manifest.r01.md
+    manifest_hash: sha256:0182c3684aa1fcc5abde2d5b75924fa5d31dbbf36fabfc50492da6dd03cfb891
+  RUN-20260903-bcf665c9:V01-S02-C004:continuity_editor:1:V01-S02-C004.r01:
+    role: continuity_editor
+    status: validated
+    packet_hash: sha256:d3428dffb7e14b939efbce076cb5d1b2899d5e84072b04b91d2e46c459622138
+    contract_hash: sha256:7216562389ca684e6d6e01756895c18e1a498ab8a2562b7cb08cb1a772575607
+    output_path: continuity/V01-S02-C004.r01.md
+    output_hash: sha256:56996e7e461cbf116f58d2d0166b18f7b7e4c21504ca37662d8fc9bfec58fc15
+    allowed_writes:
+    - continuity/V01-S02-C004.r01.md
+    execution_mode: custom
+    completed_at: '2026-09-08T00:27:29+08:00'
+    target_hash: sha256:ef1d312e8df1eb991f0b6afadd4c64fd128322f4f861919b12eb08241279345c
+route:
+  route_id: R-001
+  primary_intent: novel.create
+  secondary_intents:
+  - agent.learn
+  target_scope: prologue_plus_chapters_001_010
+  selected_agents:
+  - review_editor
+  current_gate: chapter_review
+  blocking_questions: []
+  assumptions:
+  - A01
+  - A02
+  - A03
+  - A04
+  - A05
+  next_gate: review_or_commit_chapter
+stale_artifacts: []
+agent_memory_refs: []
+validation_mode: script
+migration:
+  from_schema: null
+  applied_at: null
+reviews:
+  outline_review_id: REV-OUTLINE-v001-r03-approval-rebind
+  current_chapter_review_id: REV-V01-S01-C003-r01
+final_review:
+  manifest_path: null
+  manifest_hash: null
+  report_path: null
+  report_hash: null
+last_committed_checkpoint: CP-V01-S02-C004-continuity-2026-09-08T002729_0800
+next_action: review_or_commit_chapter
+next_gate: review_or_commit_chapter
+paused_reason: null
+required_input: null
+updated_at: '2026-09-08T00:27:29+08:00'

@@ -22,7 +22,9 @@ from resolve_models import (
 )
 
 
-SCHEMA_VERSION = 1
+from analysis_exchange import initialize as initialize_exchange
+
+SCHEMA_VERSION = 2
 NEXT_ACTION = "confirm_scope_and_models"
 SLUG_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$", re.ASCII)
 WINDOWS_RESERVED_NAMES = {
@@ -232,6 +234,7 @@ def _populate_workspace(
         "role_model_mapping": _resolved_models(resolution),
         "resolved_models": _resolved_models(resolution),
         "schema_version": SCHEMA_VERSION,
+        "run_id": "CA-" + slug,
         "scope": {
             "exclude": [],
             "include": [],
@@ -245,6 +248,7 @@ def _populate_workspace(
         "workspace_status": "initialized",
     }
     _write_json(workspace / "analysis.json", analysis)
+    initialize_exchange(workspace, analysis["run_id"])
 
     decisions = f"""# 分析决策记录
 
@@ -375,7 +379,7 @@ def initialize_analysis(
     root: str | os.PathLike[str] | None = None,
     model_ladder: Sequence[str] | None = None,
     mode: str = "interactive",
-    annotation_mode: str = "full",
+    annotation_mode: str = "indexed",
     animation: str = "auto",
     focus: Sequence[str] = (),
     if_exists: str = "error",
@@ -385,8 +389,8 @@ def initialize_analysis(
     slug = validate_slug(slug)
     if mode not in {"interactive", "autopilot"}:
         raise InitializationError("mode must be interactive or autopilot")
-    if annotation_mode not in {"full", "structural"}:
-        raise InitializationError("annotation_mode must be full or structural")
+    if annotation_mode not in {"indexed", "full", "structural"}:
+        raise InitializationError("annotation_mode must be indexed, full or structural")
     if animation not in {"auto", "always", "never"}:
         raise InitializationError("animation must be auto, always, or never")
     if if_exists not in {"resume", "error"}:
@@ -506,8 +510,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--annotation-mode",
-        choices=("full", "structural"),
-        default="full",
+        choices=("indexed", "full", "structural"),
+        default="indexed",
     )
     parser.add_argument(
         "--animation",

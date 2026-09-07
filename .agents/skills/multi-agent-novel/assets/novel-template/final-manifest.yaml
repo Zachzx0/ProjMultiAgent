@@ -2,6 +2,7 @@ schema_version: 2
 manifest_id: "FINAL-{{slug}}-v001"
 project_id: "novel-{{slug}}"
 chapters: []
+# Each entry: {chapter_id, path, hash, review_path, review_hash}
 outline_hash: null
 story_ledger_hash: null
 continuity_ledger_hash: null

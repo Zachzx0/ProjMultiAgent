@@ -39,6 +39,7 @@
 ## 分析、DNA 与系统升级
 
 - `manuscript.analyze` 和 `corpus.analyze` 不要求 outline gate，也不创建重复小说工作区。按 [corpus-learning.md](corpus-learning.md) 预检格式、文本层、抽样与版权用途。
+- schema v1 工作区只允许分析、审核、打包和只读恢复检查；生产 Agent 的 v2 contract 不得假装兼容。先运行 `python scripts/migrate_novel_v1_to_v2.py <workspace> --inspect`，确认后用 `--apply --output <new-workspace>` 迁移到新目录。迁移器保留源目录与批准章节字节；旧生产态会暂停到 contract rehydration。
 - 用户调用 `novel-dna-learner` 时，可生成默认未批准的 DNA memory pack；只有 review 通过并经用户确认后才追加到 `agent_memory_refs`。
 - `skill.evolve` 必须来自用户明确授权。先固定“证据定位 → 抽象机制 → 适用范围/限制 → 目标契约 → 行为测试”；普通学习不得修改 `.agents/` 或 `.codex/`。
 - 导入源目录分为 `inspect`、`map`、`apply`。前两步只读；`apply` 写入独立 `novels/<slug>/`，不改源文件。
@@ -107,7 +108,7 @@ execution_mode: custom
 
 - 大纲未达到 `outline_approved`：正式 `chapter.write` 路由改为“补齐/审核/请求用户批准大纲”。`outline_agent_approved` 在交互模式下仍不能开写；若用户坚持先看效果，产出带 `sample_only: true` 的试写，不进入正史。
 - `review_level: 0`：审核 Agent 跳过可选文学质量判断，但仍全量执行法律、安全、版权和用户硬约束四项硬闸门，输出 `pass_through` 记录后再放行。
-- 审核决策路由固定为：`pass` 进入对应批准阶段；`revise` 进入 `outline_revision` 或 `chapter_revision` 并只派给责任工种；`reject` 在存在安全且有限的修复方案时进入对应返修阶段，否则进入 `blocked`；`escalate` 进入 `blocked` 或 `paused`，同时写明 `required_input` 与 `next_action`。审核报告本身不得输出 `blocked`。
+- 审核决策路由固定为：`pass` 进入对应批准阶段；`revise` 表示存在安全且有限的修复方案，进入 `outline_revision` 或 `chapter_revision` 并只派给责任工种；`reject` 表示只有放弃被禁止的核心才可能接受，直接进入 `blocked`；`escalate` 进入 `blocked` 或 `paused`，同时写明 `required_input` 与 `next_action`。审核报告本身不得输出 `blocked`。
 - 并行资源不足：按依赖顺序串行执行，产物契约不变；不得因此强制调用 packet 未选择的角色。
 - 上游 artifact 变化：将所有后代标为 `stale`，从最早失效节点恢复。旧 PASS 不得绑定新正文。
 - 并行学习：各 writer 只写 `research/proposals/<task-id>.yaml`；共享 sources、guide、canon、state 由指定单写者串行合并。

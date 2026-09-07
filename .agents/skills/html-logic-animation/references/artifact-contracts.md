@@ -6,6 +6,8 @@
 
     animations/<slug>/
     ├── request.md
+    ├── traceability.json
+    ├── state/{exchange.json,inbound-calls/,outbound-calls/,external-results/,handoffs/}
     ├── run-manifest.yaml
     ├── decisions.md
     ├── sources/
@@ -44,7 +46,7 @@
 
 ## 运行清单
 
-run-manifest.yaml 至少记录：
+run-manifest.yaml 的 schema_version 为 2。轻量交接与跨域入口见 [exchange.md](exchange.md)。至少记录：
 
 - schema_version、run_id、slug、status、phase 和 next_action；
 - prompt 快照或引用、目标受众和用户硬约束；
@@ -73,7 +75,7 @@ phase 转换后立即保存。恢复时比较输入哈希、逻辑链版本和�
 
 ## Agent 任务包
 
-每次派发都用自包含任务包，不依赖完整父会话。显式模型覆盖时使用 fork_turns: "none" 或有限最近轮次。至少包含：
+每次派发用目标、硬约束和可寻址引用，不依赖完整父会话；运行级详情不重复内联。显式模型覆盖时使用 fork_turns: "none" 或有限最近轮次。至少包含：
 
     run_id
     task_id
@@ -218,7 +220,7 @@ storyboard/scene-plan.md 为每条入选链记录：
 
 ## 覆盖矩阵
 
-验证 summary 中维护：
+唯一 traceability.json 由 director 串行维护；验证 summary 由工具投影生成：
 
     LC Step
       → Scene
@@ -263,3 +265,20 @@ dist/index.html 是唯一可分发文件，必须：
 - 通过最终逻辑、视觉、运行时和物理单文件验证。
 
 如果某个必需 Lesson 失败，不能从页面中静默删除后声称完成。只有用户明确接受缩减范围后，才更新 selection、decisions 和运行状态并重新验证。
+
+## v2 可执行验证契约
+
+traceability.json.schema = html-animation-traceability/v2，包含 steps、lessons、reports 数组。
+steps 条目：step_id、scene_id、critical、oracle、mappings；mapping 条目：lesson_id、frame_id、visible_ids、report_ids。
+lessons 条目：lesson_id、chain_id、chain_version、chain_ref（本地冻结链路径/哈希）、render_mode、artifact（业务 Lesson 路径/哈希）、semantic_frame_ids。
+reports 为报告文件 path/sha256 引用。链有外部来源时由本地冻结链保留外部引用及已核验的必要推导，不重写原始完整报告。
+
+验证报告使用严格 JSON，schema = html-animation-validation/v2。字段为 report_id、validator_role、gate（G1..G6）、
+criteria_set、criteria_hash、artifact（path/sha256）、checked_ids、evidence_refs、verdict、findings（PASS 可省略）。
+PASS 也必须有可复核 evidence_refs；报告的 criteria_hash 绑定采用的标准版本。FAIL 必须有 major/critical finding，
+finding 包含 criterion_id、severity、expected、actual、evidence、reproduction、owner、failure_signature。
+PASS_WITH_WARNINGS 仅有 warning。最终两类 G6 报告绑定 dist/index.html 的精确哈希；压缩回执不减少检查覆盖。
+run-manifest.frozen_logic_chains 每项包含 chain_id、version、artifact（path/sha256）、critical_step_ids。
+每个所选冻结链需要绑定该链哈希的 G1；所有 critical_step_ids 在每种必需模式下都有映射。
+G5 按 chain ID 检查，evidence_refs 必须包含两种当前 Lesson 的 artifact 引用。
+traceability.reports 只列当前适用报告，历史报告保留在目录但移出当前索引；任何当前 FAIL 都阻止最终验收。

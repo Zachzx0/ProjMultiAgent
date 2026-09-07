@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from animation_exchange import initialize as initialize_exchange
+
 import argparse
 import hashlib
 import html
@@ -56,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dimension",
         choices=("2d", "3d", "both"),
-        default="both",
+        default="2d",
         help="Requested output dimension selection.",
     )
     parser.add_argument(
@@ -154,7 +156,7 @@ def render_run_manifest(
 ) -> str:
     modes = "\n".join(f"  - {mode}" for mode in render_modes(dimension))
     return (
-        "schema_version: 1\n"
+        "schema_version: 2\n"
         f"run_id: {yaml_scalar(run_id)}\n"
         f"slug: {yaml_scalar(slug)}\n"
         f"title: {yaml_scalar(title)}\n"
@@ -452,6 +454,7 @@ def create_workspace(args: argparse.Namespace) -> Path:
             ),
             encoding="utf-8",
         )
+        initialize_exchange(staging, run_id)
         (staging / "decisions.md").write_text(
             "# 决策记录\n\n状态：等待总控记录领域路由、逻辑链选择、门禁例外与所有权转交。\n",
             encoding="utf-8",
@@ -470,7 +473,7 @@ def create_workspace(args: argparse.Namespace) -> Path:
         )
         (staging / "logic" / "selection.yaml").write_text(
             (
-                "schema_version: 1\n"
+                "schema_version: 2\n"
                 "selected_by_user: []\n"
                 "selected_by_director: []\n"
                 "selected_union: []\n"
@@ -509,7 +512,7 @@ def create_workspace(args: argparse.Namespace) -> Path:
         write_json(
             staging / "workspace.json",
             {
-                "schema_version": 1,
+                "schema_version": 2,
                 "created_at": created_at,
                 "slug": slug,
                 "title": title,

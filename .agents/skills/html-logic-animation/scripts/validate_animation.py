@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from animation_exchange import workspace as check_workspace, validate_exchange, validate_traceability, inside
+
 import argparse
 import json
 import re
@@ -419,7 +421,7 @@ def check_final_lesson_coverage(validation: Validation) -> None:
 
 def make_report(validation: Validation, require_final: bool) -> dict[str, object]:
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "workspace": str(validation.root),
         "ok": not validation.errors,
@@ -453,6 +455,13 @@ def main(argv: list[str] | None = None) -> int:
             print(message, file=sys.stderr)
         return 2
 
+    try:
+        check_workspace(root)
+        validate_exchange(root, final=args.require_final)
+        validate_traceability(root, final=args.require_final)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        print(f"FAIL: {exc}")
+        return 1
     validation = Validation(root)
     check_structure(validation)
     check_lesson_source(validation)
@@ -463,8 +472,9 @@ def main(argv: list[str] | None = None) -> int:
 
     report_path = args.report.expanduser().resolve() if args.report else root / "validation" / "static-report.json"
     try:
+        inside(root, report_path.relative_to(root).as_posix(), exists=False)
         write_report(report_path, report)
-    except (OSError, UnicodeError) as exc:
+    except (OSError, UnicodeError, ValueError) as exc:
         print(f"ERROR E_REPORT_WRITE: {exc}", file=sys.stderr)
         return 2
 

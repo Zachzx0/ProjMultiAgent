@@ -4,11 +4,12 @@ manifest_id: "INT-{{chapter-id}}-r00"
 chapter_id: "{{chapter-id}}"
 packet_id: "{{packet-id}}"
 packet_hash: "sha256:{{hash}}"
+contract_hash: "sha256:{{hash}}"
 integrated_draft: "work/{{chapter-id}}/integrated.r00.md"
 integrated_hash: "sha256:{{hash}}"
 source_artifacts: {}
 prose_owners: {}
-status: draft
+status: produced
 ---
 
 # {{chapter-id}} 章节整合清单

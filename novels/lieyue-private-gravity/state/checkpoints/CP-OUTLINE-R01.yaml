@@ -1,0 +1,18 @@
+schema_version: 2
+checkpoint_id: CP-OUTLINE-R01
+run_id: RUN-20260903-bcf665c9
+phase: outline_revision
+outline:
+  path: outline/outline.md
+  version: 1
+  hash: "sha256:d27af4ca8ef0e56d35f432e370ca00845c03afd713cab0b9c47699b583a6b063"
+story_ledger:
+  path: outline/story-ledger.md
+  hash: "sha256:fb84cb51a763c1692593a5f27b6b54697323cb3596b757423e0871a8912d7974"
+review:
+  path: reviews/outline.r01.md
+  hash: "sha256:5cf3739ba2f6bcb5bf71abfc1e4b16c2c2e0b03cf660b363ab5bca67e339263b"
+  decision: revise
+  quality_score: 77.45
+next_action: revise_outline_r02
+created_at: "2026-09-04T00:45:00+08:00"

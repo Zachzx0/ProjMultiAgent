@@ -1,0 +1,32 @@
+checkpoint_id: CP-V01-S01-C002-review-2026-09-07T233955_0800
+phase: chapter_review
+chapter_id: V01-S01-C002
+current_chapter:
+  id: V01-S01-C002
+  packet_id: PKT-V01-S01-C002-v001
+  packet_version: 1
+  packet_path: packets/V01-S01-C002.v001.md
+  packet_hash: sha256:d484aece9b5f24e75a82e11118edadd2aa0b8df0e67676447a514a6c7214d2b8
+  specialist_outputs:
+    environment:
+      path: work/V01-S01-C002/environment.r00.md
+      hash: sha256:da1698cdf9efbccb803df6f36722f5e812acf36248f86da81ac75c7d111b0c3f
+    character:
+      path: work/V01-S01-C002/character.r00.md
+      hash: sha256:2693ee7a2522efc2756ea4de82d904da823708c8c57054f8f55642f18fa2e5ce
+    dialogue:
+      path: work/V01-S01-C002/dialogue.r00.md
+      hash: sha256:a597ad2eb617ca8972dae8fb88e4c4ceb9caf70f34f5433ed87f2bf04e89fcb5
+  integrated_draft_path: work/V01-S01-C002/integrated.r01.md
+  integrated_draft_hash: sha256:41b536a91d40a78fb06a0425d4e53e52c16c85608199838d4f6767b485dbab12
+  integration_manifest_path: work/V01-S01-C002/integration-manifest.r01.md
+  integration_manifest_hash: sha256:a9c133e01b353248f42198e557fc2342e3b99bece29e691939cef1f008dc5a5d
+  continuity_report_path: continuity/V01-S01-C002.r02.md
+  continuity_report_hash: sha256:70f23d27f23db58d557a853c7aa6235542a8ade30346bd829d4d087c101722a0
+  continuity_status: pass
+  review_report_path: reviews/V01-S01-C002.r02.md
+  review_report_hash: sha256:354b7ba7003b6e464b2ffaf4a6a1bd6efdfb22df1e5d8e68468d05801b812d4b
+  approved_chapter_path: null
+  approved_chapter_hash: null
+  revision_round: 1
+created_at: '2026-09-07T23:39:55+08:00'

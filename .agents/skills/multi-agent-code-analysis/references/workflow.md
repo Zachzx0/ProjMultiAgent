@@ -15,6 +15,8 @@ interactive 模式等待一次合并确认。用户已经给出全部信息并�
 
 “项目地址”默认指已经存在的本地目录。若用户给出远程 URL，总控先返回 NEEDS_USER_CONFIRMATION，说明将发生的网络访问、落盘位置和 revision/commit；只有获得该动作的明确授权并固定源码 revision 后，才由主线程取得只读快照，再把本地快照路径交给本工作流。不要让语法 Agent 自行下载仓库。
 
+跨 Skill intake 可从最早缺失阶段执行，已接受的冻结链不重复分析。
+
 Agent 的 workspace-write 是落盘分析产物所需的运行权限，任务包中的 allowed_writes 仍属于需要强制核对的软边界。每个任务前后都校验规范化输出路径留在 code-analyses/<slug>/，并校验源码快照哈希未被修改；发生越界或源码变化立即 BLOCKED，不能用提示词承诺冒充文件系统隔离。
 
 ## 阶段 2：盘点与冻结分析计划
@@ -41,7 +43,7 @@ Agent 的 workspace-write 是落盘分析产物所需的运行权限，任务包
 
 全局活跃叶子数不得超过“运行时可用并发槽 - 主线程 - 总控”。按语言轮转排队，避免大语言池饿死小语言池。每个源文件只属于一个分片，每个输出路径只属于一个 Agent。
 
-默认 annotation_mode 为 full：逐文件报告覆盖完整源码并给出对应注释。超大文件可以在同一 Markdown 内分段，但不能静默省略；用户选择 structural 时才允许只引用关键片段。任何推断都与已证实事实分开。
+默认 annotation_mode 为 indexed：逐文件短报告配合 syntax/index/<shard-id>.jsonl；下游查询符号而非整份报告。只有 full 模式才复制完整源码并给出对应注释。超大文件可以在同一 Markdown 内分段，但不能静默省略；用户选择 structural 时才允许只引用关键片段。任何推断都与已证实事实分开。
 
 覆盖门要求所有 included 且 supported 的源文件恰好对应一份有效报告，报告中的源哈希仍匹配。失败分片可定向重试一次；仍失败时记录 partial 并请求用户决定，不能伪造成功。
 
@@ -49,9 +51,9 @@ Agent 的 workspace-write 是落盘分析产物所需的运行权限，任务包
 
 冻结语法产物后，class_diagram_renderer 与多个 logic_analyst 候选任务可以并行：
 
-- 类图 Agent 读取目录清单和全部相关语法报告，生成 diagrams/class-diagram.md；大型项目可另写 diagrams/modules/*.md，但总览必须存在。
+- 类图 Agent 查询目录清单和符号索引的相关类型、关系；证据不足才回读相关语法报告，生成 diagrams/class-diagram.md；大型项目可另写 diagrams/modules/*.md，但总览必须存在。
 - 逻辑候选按入口点、子系统、依赖簇或用户重点分片。每个 Agent 可读全局索引，只深读负责范围，写 logic/candidates/<task-id>.md。
-- 最后用一个级别 3 的 logic_analyst 合并、去重、交叉核验并分配稳定 LC-001、LC-002 等 ID，输出 logic/reasoning-chains.md。
+- 最后用一个级别 3 的 logic_analyst 基于候选概况和代表证据合并、去重、必要交叉核验并分配稳定 LC-001、LC-002 等 ID，输出 logic/reasoning-chains.md。
 
 逻辑链描述应用程序的调用、控制、数据、状态、错误和并发顺序；不得生成模型内部思维过程。证据不足的边只可标为 inference，并给出置信度。
 
@@ -72,7 +74,7 @@ chain.md 冻结后，可并行启动：
 
 - flowchart_renderer → flowchart.md；
 - sequence_diagram_renderer → sequence.md；
-- 按需 html_animation_director → animation/dist/index.html。它独占动画子工作流的调度和最终集成；未加载时才使用本 Skill 的原生模板降级为 animation/index.html。
+- 按需 html_animation_director → 独立 animations/<slug>/dist/index.html；调用与外部结果登记按 exchange.md。链目录只保存 animation-ref.json，不再内嵌动画目录。
 
 流程图表达分支、状态和数据路径；时序图表达参与者间的时间顺序、同步、异步、重试和返回。两种图都生成，除非用户明确取消；没有意义的参与者或边不能为了填满图而虚构。
 

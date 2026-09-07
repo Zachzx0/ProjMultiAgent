@@ -1,0 +1,19 @@
+schema_version: 2
+checkpoint_id: CP-BIBLE-001
+run_id: RUN-20260903-bcf665c9
+phase: outline_approved
+approved_dependencies:
+  outline: {path: outline/outline.md, hash: "sha256:578ea8a1f6e343d0ba24d3d48771ee67aa1933a59aca32cae5dcd3a5f01ac388"}
+  story_ledger: {path: outline/story-ledger.md, hash: "sha256:e886e3b619ca2e7cfe7d3f8f92b028853803bca226e0e695236eaabcd570a5df"}
+  research_sources: {path: research/sources.yaml, hash: "sha256:7e1b9d81a294186f8c07690328a6776c9d025894eb8517832f5b7540baf6a622"}
+committed_artifacts:
+  - {path: canon/world.md, hash: "sha256:de8878b2719926cee8d134360cf6c44e2922f8baa76c7c774a75bceb0b692286"}
+  - {path: canon/timeline.md, hash: "sha256:a15f2ef1777e7c465a1e3890e589b00f9240b248af9b89b27adec7b134898a12"}
+  - {path: canon/continuity-ledger.md, hash: "sha256:89ad4cd2cdcf1e4a163b3cdce1fc7d1a9f5096b67cb3e2fd0c78ce08ea0d23fb"}
+  - {path: canon/characters/core-cast.md, hash: "sha256:b4c41da95e16f4bf1466d59dac6fe1d362dc3c4a40e44d2d66d692a0438eda41"}
+candidate_inputs:
+  - {path: work/setup/character-bibles.candidate.md, hash: "sha256:69361bd2898ff1fa0cb26b08a539f801177ea797c26c127fc077d9a4b5321a30"}
+  - {path: work/setup/world-bible.candidate.md, hash: "sha256:f4471c16059c2e02f0ab8c09b968cce44e77c98b17fa8e3a2793bd1c4a0dcbb9"}
+  - {path: work/setup/timeline.candidate.md, hash: "sha256:99888dd28d35c2732f78f2fdc7abd62b2e13a5c36ba9f5b411e9540af794685b"}
+next_action: freeze_packet_V01-S01-C001
+created_at: "2026-09-04T02:15:00+08:00"

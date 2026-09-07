@@ -1,0 +1,26 @@
+checkpoint_id: CP-V01-S01-C003-layers-2026-09-07T235343_0800
+phase: chapter_integration
+chapter_id: V01-S01-C003
+current_chapter:
+  id: V01-S01-C003
+  packet_id: PKT-V01-S01-C003-v001
+  packet_version: 1
+  packet_path: packets/V01-S01-C003.v001.md
+  packet_hash: sha256:25e4148fca05f815a4a8a3d4e8d01bcc27d929770f691290e0395a5d36f87288
+  specialist_outputs:
+    environment:
+      path: work/V01-S01-C003/environment.r00.md
+      hash: sha256:84ee863be16e83e5a5b2f2de0486a70813a4f0742881d195602eb8e417f88156
+  revision_round: 0
+  integrated_draft_path: null
+  integrated_draft_hash: null
+  integration_manifest_path: null
+  integration_manifest_hash: null
+  continuity_report_path: null
+  continuity_report_hash: null
+  review_report_path: null
+  review_report_hash: null
+  approved_chapter_path: null
+  approved_chapter_hash: null
+  continuity_status: null
+created_at: '2026-09-07T23:53:43+08:00'

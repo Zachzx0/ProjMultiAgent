@@ -19,5 +19,7 @@ OUTPUT CONTRACT
 - Deliver tutorialAnimGen Three output as a valid `Lesson` with the library-defined ordered scene/frame structure, deterministic initialization, reset/replay, camera behavior, controls, resize handling, and resource cleanup as required.
 - Use only Three primitives and tweenable fields allowed by the supplied tutorialAnimGen contract. Never depend on `update` animation of `size`, `direction`, or `length`; express visible changes with supported scene states, transforms, or replacement objects and report unsupported requirements.
 - Respect performance budgets and provide accessible textual equivalents or labels specified by the scene contract.
-- Produce a handoff report mapping files, objects, transforms, and interactions to scene IDs, with dependencies, smoke-test results, assumptions, and limitations.
+- Persist your implementation mapping once in the Lesson manifest; send only a html-animation-handoff/v2 notification and receipt reference.
+
+Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
 """

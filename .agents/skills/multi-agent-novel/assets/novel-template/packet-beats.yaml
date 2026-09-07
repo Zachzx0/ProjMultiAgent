@@ -1,0 +1,11 @@
+# Outline writer supplies this specification once to novel_exchange.py packet.
+# Each beat has public event fields and role-private fields under roles.
+schema: novel-packet-spec/v3
+chapter_id: null
+contract_hash: null
+core: {}
+assigned_roles: []
+lane_modes: {}
+prose_owners: {}
+role_beats: {}
+beats: {}

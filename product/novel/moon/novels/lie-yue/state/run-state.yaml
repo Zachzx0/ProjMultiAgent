@@ -1,0 +1,76 @@
+schema_version: 2
+run_id: "RUN-20260903-34439d67"
+project_id: "novel-lie-yue"
+phase: complete
+status: complete
+
+route:
+  route_id: "R-001"
+  primary_intent: novel.create
+  mode: autopilot
+  execution_mode: fallback
+  execution_note: "写手侧由总控 fallback-director 执行；独立审计（continuity/review）由 general subagent 携带角色契约执行；Python 3 不可用，validation_mode=manual"
+
+requirements:
+  version: 1
+  status: confirmed
+  hash: "sha256:b4ba075e1160025915678830a0f045bfab18c2176e1d0d1c7e63439d7c7923db"
+
+research:
+  status: done
+  sources_hash: "sha256:5eb9099d16554f42f94a7b8bbe961e1066fbfdcd275b3f99b857f1af4971a668"
+
+outline:
+  version: 2
+  status: approved
+  agent_review_status: pass
+  user_approval_status: not_required
+  hash: "sha256:b42d8696bc404521cb4486f32d694067be8d1fc0bb737a7486e898f2b93f7bfa"
+  review_report_hash: "sha256:8627cfa479582898cd62694eb9673f652aed6e06d532fd5736547a50ef3b1a21"
+  review_decision: pass
+  pending_fixes: []
+
+chapters:
+  V01-S01-C000: {status: approved, path: chapters/V01-S01-C000.md, hash: "sha256:b4e8007cb17146ea05faa617bbb28731290a95f1e9f5dead43dcd146af2a6849", review: reviews/V01-S01-C000.r01.md, score: 95}
+  V01-S01-C001: {status: approved, path: chapters/V01-S01-C001.md, hash: "sha256:4d0fab4695ead02e347acdef56ec6bf10e1d40b0caaef97601613a69a93ddbc1", review: reviews/V01-S01-C001.r01.md, score: 92}
+  V01-S01-C002: {status: approved, path: chapters/V01-S01-C002.md, hash: "sha256:ba85cdb555d3ec555c47146623099b1095b9d79770127021c5ff2ecb44472978", review: reviews/V01-S01-C002.r01.md, score: 90}
+  V01-S01-C003: {status: approved, path: chapters/V01-S01-C003.md, hash: "sha256:c21e2e449d6ce497adae95f1eb9307641ae03c765541d09ddd3c7078bf420838", review: reviews/V01-S01-C003.r01.md, score: 91}
+  V01-S01-C004: {status: approved, path: chapters/V01-S01-C004.md, hash: "sha256:9e686431ce10b32e0b2ed5b94eabb69612138083dcfc068acc4524acec62c09b", review: reviews/V01-S01-C004.r01.md, score: 91}
+  V01-S01-C005: {status: approved, path: chapters/V01-S01-C005.md, hash: "sha256:e5c8ca36014857ae706f3794f9da056ae3ed0c4ba89788815cd64ad34dab7aa2", review: reviews/V01-S01-C005.r01.md, score: 87}
+  V01-S01-C006: {status: approved, path: chapters/V01-S01-C006.md, hash: "sha256:696cb7f9a95e386f0256139bd0ea2febff2f2b5e2e07e12e5380a000022cfab4", review: reviews/V01-S01-C006.r01.md, score: 86.8}
+  V01-S01-C007: {status: approved, path: chapters/V01-S01-C007.md, hash: "sha256:dd3b512c78a083e05d743a770dcf5ca16c57a2be9ee0e48ab03406810186d0c8", review: reviews/V01-S01-C007.r01.md, score: 87}
+  V01-S01-C008: {status: approved, path: chapters/V01-S01-C008.md, hash: "sha256:6f365d476e4e7fb5e29afe44d6876f1a24423af60740d9cfd701a25a19ee550f", review: reviews/V01-S01-C008.r01.md, score: 85.5}
+  V01-S01-C009: {status: approved, path: chapters/V01-S01-C009.md, hash: "sha256:6955b12873ed503010150abb17d3c6d7b554ece3d87d853e464e0a5806ffd01a", review: reviews/V01-S01-C009.r01.md, score: 87.4}
+  V01-S01-C010: {status: approved, path: chapters/V01-S01-C010.md, hash: "sha256:7852f8e8fa71e6370ec3cc4540edb67d0ae6c4cf8c47e3ed0f0063e663d20392", review: reviews/V01-S01-C010.r02.md, score: 84.1}
+
+canon:
+  ledger_path: canon/continuity-ledger.md
+  last_approved_chapter: V01-S01-C010
+  timeline_hash: "sha256:4b2ea0508f4f7cc03bbfd30cbd98f75394d404d262e468cee41892a08a53365f"
+  world_hash: "sha256:f0add39e904518dca980876b8544d6c129f8b3ef637a9fb929acf1aecdc9f580"
+  ledger_hash: "sha256:154f09aa688548fca4fa3cfeb688c214bbf69c188aff0f23e7d5bb9abb952182"
+
+final_review:
+  manifest_path: final/manuscript-manifest.yaml
+  manifest_hash: "sha256:fc8676d45fbce1117adf89b31cb9998bd9d0e287e7b772128bfa5f55fcc979ad"
+  report_path: reviews/final.r03.md
+  report_hash: null
+  decision: pass
+  score: 97
+  prior_report: reviews/final.r01.md
+
+stale_artifacts: []
+agent_memory_refs: []
+validation_mode: manual
+validation_note: "Python 3 运行时不可用；按 workspace-schema.md「无脚本时的等价验证」执行手工校验清单，见 events.jsonl E-000035"
+migration:
+  from_schema: null
+  applied_at: null
+
+last_committed_checkpoint: "CP-COMPLETE-20260903"
+next_action: null
+next_gate: null
+paused_reason: null
+required_input: null
+user_revision: "naming-substitution-v2 (2026-09-03, user-authorized incl. prologue)"
+updated_at: "2026-09-04T00:10:00+00:00"

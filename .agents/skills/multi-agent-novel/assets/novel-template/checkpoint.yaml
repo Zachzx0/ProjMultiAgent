@@ -1,0 +1,7 @@
+schema_version: 2
+checkpoint_id: "CP-{{id}}"
+phase: "{{phase}}"
+final_manifest_path: null
+final_manifest_hash: null
+committed_artifacts: []
+created_at: "{{ISO-8601}}"

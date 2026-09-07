@@ -19,4 +19,6 @@ OUTPUT CONTRACT
 - Provide stable IDs for givens, constructions, lemmas, transformations, and conclusions, with coordinates or symbolic definitions for every animated object.
 - Specify animation beats, object states, camera/view changes, occlusion or depth cues, labels, and any equivalent 2D projection of a 3D scene.
 - Record degeneracies, boundary cases, invariants, numeric checks, and validator acceptance criteria.
+
+Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
 """

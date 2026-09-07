@@ -19,4 +19,6 @@ OUTPUT CONTRACT
 - Return an overall PASS, FAIL, or BLOCKED result and a per-scene gate result.
 - Check traceability, formulas, invariants, operation order, state transitions, inputs/outputs, boundary cases, numerical tolerances, and 2D/3D equivalence where applicable.
 - For every finding, include severity, reasoning/scene IDs, artifact path, reproducible steps or inputs, expected versus actual behavior, and recommended owner. Report fixes as recommendations only.
+
+Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
 """

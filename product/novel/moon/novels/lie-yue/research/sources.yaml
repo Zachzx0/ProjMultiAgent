@@ -1,0 +1,387 @@
+schema_version: 2
+sources:
+  - source_id: SRC-20260903-001
+    url: "https://blogs.esa.int/caves/2024/12/05/a-shelter-on-the-moon/"
+    canonical_url: "https://blogs.esa.int/caves/2024/12/05/a-shelter-on-the-moon/"
+    title: "A shelter on the Moon (ESA Caves & Pangaea blog)"
+    author_or_publisher: "European Space Agency (blog, 作者 Nadjejda)"
+    source_type: secondary
+    published_or_updated: "2024-12-05"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "月球熔岩管/坑洞的雷达证据、尺寸、稳定性与探测手段；第一章、第四章月球背面基地场景"
+    claims_supported:
+      - "2024 年 Nature Astronomy 论文（Carrer 等）用 NASA LRO Mini-RF 雷达数据证明静海坑洞（Mare Tranquillitatis Pit）下方存在洞穴通道：入口至少 55 米宽，悬壁深 75 米，通道延伸至月表下超过 100 米"
+      - "该坑洞距阿波罗 11 号着陆点约 400 公里；证据来自 2010 年已获取的 Mini-RF 数据再分析"
+      - "月球洞穴内温度稳定、顶盖可屏蔽宇宙/太阳辐射与微陨石；月球低重力（约地球 1/6）允许更大的洞穴且更少坍塌"
+      - "ESA 2020 SySNova 竞赛征集月球洞穴探测测绘概念，后续开展了 Marius Hills 坑洞机器人任务概念研究"
+    credibility:
+      rating: high
+      rationale: "ESA 官方博客，明确引用同行评审论文（Nature Astronomy 2024）并附原图出处，日期可追溯"
+    limitations: "机构科普博客，非原始论文全文；部分表述为研究者口头转述"
+    fingerprint: "ESA-caves-2024 | Mare Tranquillitatis 坑洞下方熔岩管雷达证据 55m 入口 / >100m 通道"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-002
+    url: "https://blogs.esa.int/caves/2020/08/20/take-refuge-in-a-cave-on-the-moon/"
+    canonical_url: "https://blogs.esa.int/caves/2020/08/20/take-refuge-in-a-cave-on-the-moon/"
+    title: "Take refuge in a cave – on the Moon (ESA Caves & Pangaea blog)"
+    author_or_publisher: "European Space Agency (blog, 作者 Nadjejda)"
+    source_type: secondary
+    published_or_updated: "2020-08-20"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "月球熔岩管规模上限与稳定性；支撑序章/第一章「能装下一座城市」的空腔描写"
+    claims_supported:
+      - "对比行星学研究（Sauro 等，Earth-Science Reviews）比较地球/月球/火星熔岩管：地球熔岩管直径通常 10–30 米"
+      - "月球熔岩管直径可达 800 米以上，火星与月球熔岩管规模为地球的 100–1000 倍"
+      - "研究者转述：月球个别熔岩管体积可超过 10 亿立方米、直径可达约 1 公里，低重力使其多数保持稳定未坍塌"
+      - "熔岩管成因：熔岩流表面先冷却硬化成管，火山活动停止后留下空腔；Marius Hills 存在熔岩管天窗"
+    credibility:
+      rating: high
+      rationale: "ESA 官方博客，引述同行评审综述论文并采访论文共同作者（Riccardo Pozzobon）"
+    limitations: "科普转述；直径上限数字为研究者的概括性说法，非测量值；链接的综述论文为付费墙"
+    fingerprint: "ESA-caves-2020 | 月球熔岩管直径可达 800m+ / 体积 10 亿 m³ / 地球同类 10-30m"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-003
+    url: "https://the-moon.us/wiki/Tsiolkovskiy"
+    canonical_url: "https://the-moon.us/wiki/Tsiolkovskiy"
+    title: "Tsiolkovskiy – The Moon wiki"
+    author_or_publisher: "The Moon Wiki (维基贡献者，汇编 LPI/学术文献)"
+    source_type: secondary
+    published_or_updated: "2018-04-17"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "齐奥尔科夫斯基环形山位置/直径/深度/地质背景；序章与第一章主场景地"
+    claims_supported:
+      - "齐奥尔科夫斯基环形山位于月球背面，中心约 21.2°S、128.9°E，直径 185 公里，地层时代为上雨海纪（Upper Imbrian）"
+      - "基于 Kaguya 激光高度计剖面：平均环壁至盆底深度约 4.8 公里，最大深度 5.91 公里，中央峰高出盆底约 2.76 公里"
+      - "盆底为低反照率月海玄武岩充填，是月背罕见的月海充填大型环形山；盆底月海年龄约 35.1 亿年（Tyrie 1988 撞击坑计数）"
+      - "为 NNW 向斜撞击形成（Craddock & Greeley 1988）；月球 3 号成像发现，1961 年获 IAU 命名；曾为 NASA 星座计划关注区"
+    credibility:
+      rating: medium
+      rationale: "专题维基汇编，条目内附具体学术文献与测量出处（LPI、Kaguya 数据），但非机构页面且部分条目年代较早"
+    limitations: "社区维基；Kaguya 深度为爱好者基于公开剖面图的测量汇总；斜撞击与年龄出自 1980 年代文献"
+    fingerprint: "the-moon-wiki | Tsiolkovskiy 21.2S 128.9E 185km 深 4.8-5.9km 月海盆底"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-004
+    url: "https://www.russianspaceweb.com/luna24.html"
+    canonical_url: "https://www.russianspaceweb.com/luna24.html"
+    title: "Luna-24: Last Moon digger (RussianSpaceWeb)"
+    author_or_publisher: "Anatoly Zak (RussianSpaceWeb)"
+    source_type: expert
+    published_or_updated: "2025-02-07"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "月球钻探深度纪录与取样钻探技术细节；序章 3.2 公里钻探的对照量级"
+    claims_supported:
+      - "Luna-24（1976）使用 LB-09 旋转冲击式钻具：先以旋转模式钻至 120 厘米，再切换为旋转-冲击模式"
+      - "钻具以与铅垂线呈 30 度角钻入月壤 225 厘米（约 2.25 米）深，钻杆有效行程 2575 毫米"
+      - "Luna-24 自危海（Mare Crisium）带回 170.1 克月壤样品（约 160 厘米柱样），是 20 世纪最深的月面自动采样"
+      - "钻机可依土壤密度调节钻压；后继火星取样钻具设计目标为 3 米"
+    credibility:
+      rating: high
+      rationale: "资深航天史专家 Anatoly Zak 长期维护的专题站，正文含具体出处编号与任务时序"
+    limitations: "个人专家网站而非机构官方页面；未直接覆盖阿波罗深钻芯对比数据"
+    fingerprint: "russianspaceweb-luna24 | LB-09 钻具 30°角钻入 225cm / 170.1g 样品 / 1976 危海"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-005
+    url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/outerspacetreaty.html"
+    canonical_url: "https://www.unoosa.org/oosa/en/ourwork/spacelaw/treaties/outerspacetreaty.html"
+    title: "Treaty on Principles Governing the Activities of States in the Exploration and Use of Outer Space (Outer Space Treaty, 1967) 全文"
+    author_or_publisher: "United Nations Office for Outer Space Affairs (UNOOSA)"
+    source_type: primary
+    published_or_updated: "1967 (页面未标注更新日期)"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "太空法硬事实：第二章治外法权条款、第四章天基武器合法性的虚构边界、集团活动的法律缺口"
+    claims_supported:
+      - "Article II：外层空间（含月球与其他天体）不得以主权主张、使用或占领或任何其他方式被国家占有（non-appropriation）"
+      - "Article IV：禁止在地球轨道放置核武器或其他大规模杀伤性武器、在天体上安装或以外空方式驻扎此类武器；月球与其他天体专用于和平目的，禁止建立军事基地、设施与工事、试验任何武器及进行军事演习"
+      - "Article VI：缔约国对非政府实体（私营公司）的外空活动承担国际责任，并要求此类活动经国家授权与持续监督"
+      - "Article VIII：登记国对其登记的外空物体及其人员保留管辖权与控制权；Article IX 要求避免有害污染并对潜在有害干扰进行国际磋商；Article XI/XII 要求尽量公开活动信息、月面设施对其他缔约国互惠开放"
+    credibility:
+      rating: high
+      rationale: "联合国官方条约全文（联大 2222(XXI) 号决议附件），一手法律文本"
+    limitations: "条约正文无解释性内容；页面未标注更新日期"
+    fingerprint: "unoosa-ost | Art.II 禁止国家占有 / Art.IV 禁在轨 WMD+天体军事化 / Art.VI 私营活动国家担责"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-006
+    url: "https://cjil.uchicago.edu/online-archive/miners-moon-taking-framework-law-sea-space"
+    canonical_url: "https://cjil.uchicago.edu/online-archive/miners-moon-taking-framework-law-sea-space"
+    title: "Miners on the Moon: Taking the Framework from the Law of the Sea to Space (Chicago Journal of International Law, Online Comment)"
+    author_or_publisher: "George Ericsson, Chicago Journal of International Law (芝加哥大学)"
+    source_type: expert
+    published_or_updated: "2026-02"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "月球资源产权争议、Artemis 协定定位、各国国内太空资源法；第二、三章的法律暗线"
+    claims_supported:
+      - "OST 是否允许太空采矿存在学理分歧：Art. II 禁止国家占有，但不直接禁止资源使用；Art. I「全人类疆域」与 Art. IX 污染的两种解释各有支持者"
+      - "1979 年《月球协定》Art. 11 规定月球及其资源为「人类共同继承财产」且原地资源不得成为任何实体的财产，被解读为禁止采矿；无任何航天大国加入，因此事实上无约束力"
+      - "《Artemis 协定》2020-10-13 由美国牵头、含 7 个创始国共 8 方签署，是不具法律约束力的原则集，鼓励太空采矿并把 OST 解释为允许资源开采"
+      - "美国 2015 年《商业航天发射竞争力法》(CSLCA) 与日本 2021 年《太空资源法》以国内法鼓励私营采矿授权；文章主张借鉴国际海底管理局(ISA)/海底争端分庭模式建立太空采矿监管与争端解决机制"
+    credibility:
+      rating: medium
+      rationale: "芝加哥大学国际法期刊在线评论（学生作者），引用链完整（条约原文、CRS、学刊论文）"
+    limitations: "学生评论（Comment），非同行评审正刊文章；对 Artemis 协定细节的介绍较简略"
+    fingerprint: "cjil-2026 | OST 采矿合法性有争议 / 月球协定无航天大国加入 / Artemis 协定 2020 非约束"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-007
+    url: "https://www.cnsa.gov.cn/english/n6465652/n6465653/c10489434/content.html"
+    canonical_url: "https://www.cnsa.gov.cn/english/n6465652/n6465653/c10489434/content.html"
+    title: "China launches new relay satellite for Earth-Moon communications (CNSA English / Xinhua)"
+    author_or_publisher: "国家航天局 (CNSA) 英文网转载新华社"
+    source_type: primary
+    published_or_updated: "2024-03-20"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "月球背面通信中继架构；第一章切断地球数据流、第四章失联情节的物理支点"
+    claims_supported:
+      - "鹊桥二号中继卫星于 2024-03-20 由长征八号在文昌发射，进入近地点 200 公里、远地点 420,000 公里的地月转移轨道，目标为绕月椭圆轨道"
+      - "2018 年发射的鹊桥一号位于地月系统第二拉格朗日点（L2）halo 轨道，支撑嫦娥四号 2019 年初在月背南极-艾特肯盆地冯·卡门撞击坑实现首次月背软着陆巡视"
+      - "鹊桥二号将接替超期服役的鹊桥一号，并服务嫦娥六号（2024）、七号（约 2026）、八号（约 2028）及他国月面任务"
+      - "月球自转与公转周期相同，月背无法与地球直接通信，必须依赖中继卫星；同箭搭载天都一号/二号通导技术试验星"
+    credibility:
+      rating: high
+      rationale: "国家航天局英文官网转载新华社官方报道，任务参数明确"
+    limitations: "新闻通稿口径，无链路频段/码率等深度技术参数"
+    fingerprint: "cnsa-2024 | 鹊桥二号 2024-03-20 长征八号 地月转移轨道 / 鹊桥一号 L2 halo 支持嫦娥四号"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-008
+    url: "https://www.slashgear.com/1370302/america-cold-war-space-weapon-rods-from-god-explained/"
+    canonical_url: "https://www.slashgear.com/1370302/america-cold-war-space-weapon-rods-from-god-explained/"
+    title: "America's Cold War Secret: Exploring The 'Rods From God' Space Weapon Concept"
+    author_or_publisher: "Barnaby Britton, SlashGear"
+    source_type: secondary
+    published_or_updated: "2023-08-19"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "天基动能武器公开概念的物理与成本边界；第四章「达摩克利斯」、第五章「可定制天基打击」的虚构框架"
+    claims_supported:
+      - "「Rods from God」（Project Thor）为冷战时期公开文献中的天基动能武器概念：约 20 英尺长、1 英尺直径、约 24,000 磅的钨/钛杆自轨道再入，撞击速度接近 Mach 10，无放射性沉降"
+      - "按 NASA 时代约 10,000 美元/磅的入轨成本估算，单根杆入轨约需 2.4 亿美元，成本是概念未被部署的主因之一"
+      - "后续「Hypervelocity Rod Bundles (HRB)」概念为 6 米长钨杆束、由天基平台数分钟内投送；越战时期的「Lazy Dog」为小型动能弹的历史先例"
+      - "2018 年戈壁试验：308 磅钨杆以约 10,300 mph 再入，数据显示最大侵彻效果出现在约 3.5 倍音速附近，更高速度对侵彻增益有限"
+    credibility:
+      rating: medium
+      rationale: "科技媒体综述，内容与公开军事史文献一致，但属二手转述且个别数据（如试验细节）出处不明"
+    limitations: "媒体科普文，未附原始档案链接；「Rods from God」为公开概念史，不代表任何部署状态"
+    fingerprint: "slashgear-2023 | Project Thor 20ft 钨杆 Mach10 / 成本 2.4 亿美元单杆 / 2018 戈壁 308 磅试验"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-009
+    url: "https://www.astro-politics.org/articles/moon"
+    canonical_url: "https://www.astro-politics.org/articles/moon"
+    title: "Helium-3 and the Commercial Push to Mine Space (Astropolitics)"
+    author_or_publisher: "Heaven Sullivan / Jozefina Braam, Astropolitics"
+    source_type: secondary
+    published_or_updated: "2025-12-10"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "氦-3 商业开采与核聚变现实；第二、六章精炼厂与产量异常的经济/技术张力"
+    claims_supported:
+      - "氦-3 作为聚变燃料的卖点：无长寿命放射性废物、无熔毁风险、零碳（来源转述的主张，非已实现技术）"
+      - "氦-3 另一应用为量子计算设备的极低温冷却剂；商用化有三大障碍：月面开采技术（1/6 重力与月尘）、地月运输成本、核聚变商业化未成熟"
+      - "美国初创公司 LH3M 专做月面氦-3 提取并获多项专利；地面聚变初创（Helion Energy、NearStar Fusion）在推进降低聚变成本"
+      - "中国探月工程首席科学家「月球氦-3 可满足人类能源需求至少 1 万年」的说法被来源明确标注为「有争议数字」(contested figure)"
+    credibility:
+      rating: medium
+      rationale: "独立太空政策媒体，附 Pew、CRS、NASA NTRS 等引用链；但作者与编辑审校层级不明"
+    limitations: "月壤氦-3 具体含量（ppb）数值未出现在已抓取部分；部分企业说法为单方口径"
+    fingerprint: "astropolitics-2025 | He-3 聚变无长寿命废物 / 三大障碍 开采-运输-聚变 / LH3M / 一万年说法有争议"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-010
+    url: "https://www.cas.cn/cm/202512/t20251224_5093596.shtml"
+    canonical_url: "https://www.cas.cn/cm/202512/t20251224_5093596.shtml"
+    title: "【文汇报】我国量子纠错达关键里程碑（中国科学院网站转载）"
+    author_or_publisher: "文汇报 张懿 / 中国科学院网站"
+    source_type: secondary
+    published_or_updated: "2025-12-24"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "量子计算现状与「量子病毒」的虚构边界；第八章终局算法的含糊处理口径"
+    claims_supported:
+      - "中国科大团队基于 107 物理比特的「祖冲之3.2号」超导处理器，在码距 7 的表面码上实现「低于阈值、越纠越对」的量子纠错里程碑，逻辑错误率随码距增大而下降，错误抑制因子 1.4"
+      - "成果 2025-12-22 以封面论文发表于《物理评论快报》(PRL)；此前谷歌 2025 年 2 月用「垂柳」(Willow) 处理器实现码距 7 低于阈值"
+      - "表面码把多个物理量子比特编码为一个逻辑比特；「泄漏错误」是纠错主要障碍之一；中方「全微波泄漏抑制架构」在可扩展性上区别于谷歌直流脉冲路线"
+      - "跨越纠错阈值被公认是量子计算从实验室原型走向实用化的关键分水岭；目标指向百万比特级量子计算机"
+    credibility:
+      rating: high
+      rationale: "中国科学院官网转载主流媒体对同行评审成果的报道，机构渠道、数据具体、日期明确"
+    limitations: "媒体转述而非原始论文；未覆盖量子恶意软件/网络安全领域（该领域无现实对应物）"
+    fingerprint: "cas-2025 | 祖冲之3.2 107比特 码距7 低于阈值 抑制因子1.4 / 谷歌垂柳 2025-02"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-011
+    url: "https://www.lakepedia.com/lake/geneva.html"
+    canonical_url: "https://www.lakepedia.com/lake/geneva.html"
+    title: "Lake Geneva, Switzerland, France (Lakepedia)"
+    author_or_publisher: "Lakepedia"
+    source_type: secondary
+    published_or_updated: "unknown (页面版权标注 2024)"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "日内瓦湖水文数据与湖底建筑可行性参照；第七章日内瓦湖底集团总部"
+    claims_supported:
+      - "日内瓦湖最大深度 310 米，平均深度 155.7 米，面积约 571.6 平方公里，长 73 公里、宽 14 公里，容积约 89 立方公里，冰川成因，冬季不封冻"
+      - "最深处位于洛桑与埃维昂之间的宽阔湖段（该处湖面宽仅 13 公里）；湖水驻留时间约 12 年"
+      - "公元 563 年罗讷河三角洲附近山体滑坡引发湖啸，8 米高的波约 70 分钟抵达日内瓦，摧毁陶雷顿要塞——湖盆存在水下灾害历史"
+      - "湖泊位于阿尔卑斯北侧，瑞法共管（瑞士约 59.5%、法国约 40.5%），罗讷河穿湖而过"
+    credibility:
+      rating: medium
+      rationale: "湖泊百科站点，数据表完整但与权威水文机构口径未经交叉核对"
+    limitations: "非官方水文机构；数值（最大深度 310 米等）建议与瑞士联邦机构数据交叉验证后再写入正文"
+    fingerprint: "lakepedia | 日内瓦湖最深 310m 平均 155.7m / 563 年 8m 湖啸 70 分钟抵日内瓦"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-012
+    url: "https://www.historytoday.com/archive/review/turn-tune-fight-back"
+    canonical_url: "https://www.historytoday.com/archive/review/turn-tune-fight-back"
+    title: "Turn on, Tune in, Fight Back (History Today, 书评: Guerrilla Radios in Southern Africa)"
+    author_or_publisher: "Vik Sohonie, History Today"
+    source_type: secondary
+    published_or_updated: "2021-04"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "地下/游击电台的组织与广播实践；第六章自然教派《月球之殇》宣言电台"
+    claims_supported:
+      - "冷战南部非洲游击电台以短波广播跨越国界，令殖民当局（如葡萄牙 PIDE 秘密警察）难以封禁；听众包括大量白人同情者"
+      - "实例：莫桑比克 Voz de Frelimo、安哥拉 Voz de Angola Livre、罗得西亚「革命之声」；纳米比亚「纳米比亚之声」借助 BBC 与 CIA 短波广播时段「顺风车」扩大覆盖"
+      - "电台节目形态为反殖宣言、行动守则与音乐的混合编排；殖民当局以严刑和「去政治化流行乐」两种方式反制"
+      - "短波广播在纳米比亚独立斗争中几乎凭一己之力赢得国际合法性与联合国支持（书评转述该书观点）"
+    credibility:
+      rating: medium
+      rationale: "权威历史期刊（History Today）书评，评述对象为 Rowman & Littlefield 学术编著"
+    limitations: "书评转述而非原始档案研究；具体发射功率/频率等工程细节未涉及"
+    fingerprint: "historytoday-2021 | 游击电台短波越境 / 借 BBC-CIA 时段顺风车 / 宣言+守则+音乐"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-013
+    url: "https://www.disguise.one/en/insights/case-study/how-disguises-projection-mapping-solution-transformed-university-museum-bergen"
+    canonical_url: "https://www.disguise.one/en/insights/case-study/how-disguises-projection-mapping-solution-transformed-university-museum-bergen"
+    title: "How Disguise's projection mapping solution transformed the University Museum of Bergen (case study)"
+    author_or_publisher: "Disguise (厂商案例)"
+    source_type: secondary
+    published_or_updated: "2025"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: fact
+    applicable_scope: "建筑投影技术量级；第一章 NASA 控制中心外墙投影、第九章全球同步投影"
+    claims_supported:
+      - "大型建筑投影工作流：先对建筑做 LiDAR 三维扫描并在 3D 引擎中预可视化与逐像素对齐，再现场部署多台高亮投影机（该案例 6 台 RQ35 + 4 台 RQ25 覆盖 90 米宽立面）"
+      - "媒体服务器负责帧同步、5K 内容流畅播放与音乐同步，支持恶劣天气（强风暴雨）下连续两晚公演，吸引超 15,000 名观众"
+      - "2025 年 1 月卑尔根大学博物馆 200 周年 15 分钟户外灯光秀为该市迄今最大投影映射项目"
+    credibility:
+      rating: medium
+      rationale: "行业头部厂商官方案例，技术构成描述具体；但属供应商自述，有营销倾向"
+    limitations: "厂商视角，无第三方验证；单点案例，规模参数不代表通用下限"
+    fingerprint: "disguise-bergen | LiDAR 预可视化 + 10 台投影机 + 媒体服务器 90m 立面"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-014
+    url: "https://www.iwrity.com/writing-multiple-povs-guide"
+    canonical_url: "https://www.iwrity.com/writing-multiple-povs-guide"
+    title: "The Multiple POVs Writing Guide: Managing Perspective Without Losing the Reader"
+    author_or_publisher: "iWrity"
+    source_type: secondary
+    published_or_updated: "unknown (页面版权标注 2026)"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: craft
+    applicable_scope: "多线叙事、视角区分、信息差/戏剧反讽；《裂月》群像结构与非线性时间线（第二章倒叙、多势力并线）"
+    claims_supported:
+      - "多 POV 最常见的失败模式：各视角声音同质化、次要 POV 沦为信息投递工具、信息重复或人为隐瞒破坏叙事信任"
+      - "声音区分始于观察模式（职业/创伤/专注点决定同一场景看见不同房间），并落实到词汇与句长节奏；测试法：去掉章节标题连续读 50 页仍能辨认视角"
+      - "信息不对称是多 POV 最大的结构红利：读者知道某角色不知道的事，产生戏剧反讽与层次化紧张；应预先绘制每章「读者已知/未知/角色间信息差」地图"
+      - "高潮应让各线在共享后果点收敛（加速切换 POV 制造同时性），而非各线依次收尾；合流时角色行动互相打开局面；章节失衡会被读者解读为角色重要性排序"
+    credibility:
+      rating: medium
+      rationale: "写作工具站点的技法指南，方法论清晰可操作；无署名作者，为商业内容"
+    limitations: "商业站点指南，非学术来源；示例语句属该站内容，本轮一律不摘抄"
+    fingerprint: "iwrity-multipov | 观察模式区分声音 / 信息差=戏剧反讽 / 高潮加速切换收敛"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-015
+    url: "https://www.iwrity.com/writing-subtext-craft-guide"
+    canonical_url: "https://www.iwrity.com/writing-subtext-craft-guide"
+    title: "The Subtext Craft Guide: What Characters Say vs. What They Mean"
+    author_or_publisher: "iWrity"
+    source_type: secondary
+    published_or_updated: "unknown (页面版权标注 2026)"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: craft
+    applicable_scope: "对白潜台词与节奏、动作/物件的情绪对应；哈珀与无面虚拟形象的对话、审讯与会议场景"
+    claims_supported:
+      - "冲突中的角色几乎不直接谈冲突本身：表面话题日常化（如垃圾分类），潜台词承载真实矛盾；写作前需确定每个角色「想要什么、怕什么、绝不说出什么」"
+      - "沉默与打断是最被低估的潜台词工具：回避问题、以反问作答、用实际事务转移话题，都暴露真正不愿谈的内容"
+      - "身体与物件是潜台词载体：位移动作（无目的整理、续杯、拨弄衣角）、把照片扣下、留而不弃的礼物等，都比直接宣布情绪更可信"
+      - "编辑上删除三类「解释」：情绪直陈句（她感到愤怒）、自我解释的内心独白、被注解的肢体描写；以行为本身传递情绪"
+    credibility:
+      rating: medium
+      rationale: "写作工具站点技法指南，规则可操作；无署名作者，为商业内容"
+    limitations: "商业站点；引用「冰山理论」等公知概念；示例语句一律不摘抄"
+    fingerprint: "iwrity-subtext | 表面话题+潜台词冲突 / 沉默与打断 / 删情绪直陈与解释性独白"
+    related_guide_ids: []
+    status: active
+  - source_id: SRC-20260903-016
+    url: "https://www.iwrity.com/writing-narrative-hook-guide"
+    canonical_url: "https://www.iwrity.com/writing-narrative-hook-guide"
+    title: "The Narrative Hook Writing Guide: Opening Lines That Make Readers Stay"
+    author_or_publisher: "iWrity"
+    source_type: secondary
+    published_or_updated: "unknown (页面版权标注 2026)"
+    accessed_at: "2026-09-03"
+    license: unknown
+    use_type: craft
+    applicable_scope: "钩子与悬念设置、开场反模式；每章 3000–4000 字的开场与章末悬念设计"
+    claims_supported:
+      - "钩子的机制是制造「缺口」：认知缺口（这怎么可能）、情感缺口（这里很不对劲）、情境缺口（此人在做什么），最强钩子三者叠加"
+      - "钩子类型：动作钩（事件进行中切入）、人物钩（引人停留的个性视角）、情境钩（奇异的世设或处境）、声音钩（语言质地）；类型需与类型预期匹配，惊悚类开场须迅速建立「不对劲」"
+      - "第一行→第一段→第一页是递进承诺链：首行赢得次行，首段赢得页底，首页赢得整章；首页至少制造两个真实问题（好奇而非困惑）"
+      - "常见反模式：天气/风景开场、闹钟式起床开场、前置设定轰炸（信息无赌注）、假开场（钩子承诺了另一本书）；修订三问：谁的故事/至少一个真实问题/体裁与语气信号"
+    credibility:
+      rating: medium
+      rationale: "写作工具站点技法指南，规则清晰；无署名作者，为商业内容"
+    limitations: "商业站点；文中引用的其他作品开场句一律不摘抄、不模仿"
+    fingerprint: "iwrity-hook | 钩子=制造缺口 / 四类钩子 / 反模式 风景-闹钟-设定轰炸-假开场"
+    related_guide_ids: []
+    status: active
+learning_runs:
+  - run_id: LR-20260903-RC-001
+    role: research_curator
+    task_id: RC-001
+    gap: "《裂月》大纲与前十章所需 8 个主题的技术事实与网文叙事技法缺口"
+    learning_status: partial
+    search_budget_planned: "web_search/web_fetch 约 10–14 次"
+    search_budget_actual: "web_search 8 轮（含 22 个查询词）、web_fetch 32 次（Wikipedia、LPI、SpaceNews、Britannica、百度百科等多个站点被 403/429/TypeError 拦截，经替代来源重试后完成）"
+    sources_recorded: 16
+    notes_written:
+      - "research/notes/RC-001-tech.md"
+      - "research/notes/RC-002-craft.md"
+    unresolved_gaps:
+      - "月壤氦-3 具体含量（ppb）区间未取得可核验来源"
+      - "核武器公开术语（导弹制导/引信/轰炸机导航）目标页面被拦截，本轮未取得来源"
+      - "CERN 隧道工程参数与日内瓦湖水下活动实例未取得来源"
+      - "环境与感官描写未取得专门技法来源（以既有技法原则替代覆盖）"
+    blocking: false
