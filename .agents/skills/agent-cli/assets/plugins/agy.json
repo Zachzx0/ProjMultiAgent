@@ -1,0 +1,8 @@
+{
+  "schema": "agent-cli/v1",
+  "name": "agy",
+  "protocol": "agy-stream",
+  "args": ["--model", "{model}"],
+  "timeout": 630,
+  "env": []
+}

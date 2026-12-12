@@ -58,6 +58,9 @@ def main() -> int:
 
     files = []
     for path in sorted(p for p in source.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED):
+        if ".agent-cli" in path.parts:
+            continue
+
         entry = {
             "path": path.relative_to(source).as_posix(),
             "format": path.suffix.lower().lstrip("."),

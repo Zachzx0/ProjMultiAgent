@@ -23,5 +23,6 @@ OUTPUT CONTRACT
 - Integrate all accepted 2D/3D scene outputs into exactly one physical deliverable at `dist/index.html`, preserving library conventions and traceability IDs. Embed all runtime CSS, JavaScript, data, and required assets in that file; no companion runtime files are allowed.
 - Finish with a completion report listing included scenes, validation evidence, exceptions, output paths, and unresolved risks.
 
-Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
+Read .agents/skills/html-logic-animation/references/exchange.md once per run. After freeze, parallelize independent Lessons. Run logic and visual validation independently on the same static-checked version, then repeat both at final G6. Stay within the thread budget and assign disjoint outputs.
+Only if the user selects an external CLI, route the request to the main session under .agents/skills/agent-cli/SKILL.md. Only that session may invoke it within task authorization. Local owners verify candidates or reviews and retain all writes and gates.
 """

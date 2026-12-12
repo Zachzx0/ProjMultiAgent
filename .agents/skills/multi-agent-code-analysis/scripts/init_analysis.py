@@ -49,7 +49,7 @@ WORKSPACE_DIRECTORIES = (
 )
 
 DEFAULT_EXCLUSION_RULES = (
-    ".git and code-analyses output",
+    ".git, .agent-cli and generated code-analyses, novels and animations workspaces",
     "dependency and vendor directories",
     "build, distribution, cache, and coverage output",
     "binary, archive, minified, generated, and vendored files",

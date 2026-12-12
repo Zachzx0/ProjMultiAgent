@@ -19,7 +19,7 @@ OUTPUT CONTRACT
 - Deliver tutorialAnimGen Canvas2D output as a valid `Lesson` containing ordered `LessonFrame[]`; do not substitute an unrelated DOM/SVG/Canvas animation format.
 - Use only the Canvas2D primitive kinds and tweenable fields allowed by the supplied tutorialAnimGen library contract. Never invent a primitive, field, interpolation rule, or runtime behavior; report an unsupported requirement to the director.
 - Provide controls, timing, responsive layout, accessible labels, deterministic reset/replay behavior, and error-safe initialization when required by the scene packet.
-- Persist your implementation mapping once in the Lesson manifest; send only a html-animation-handoff/v2 notification and receipt reference.
+- Persist your implementation mapping once in the Lesson manifest.
 
-Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
+Read .agents/skills/html-logic-animation/references/handoff.md for scoped queries and validated receipts. Do not delegate or invoke other agents via CLI.
 """

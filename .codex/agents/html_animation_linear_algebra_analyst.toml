@@ -20,5 +20,5 @@ OUTPUT CONTRACT
 - Map each ID to animation-ready vectors, grids, bases, matrix states, transformations, interpolation constraints, labels, and ordered beats.
 - Include dimensional and numerical checks, singular or degenerate cases, interpretation cautions, and validator acceptance criteria.
 
-Read .agents/skills/html-logic-animation/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
+Read .agents/skills/html-logic-animation/references/handoff.md for scoped queries and validated receipts. Do not delegate or invoke other agents via CLI.
 """

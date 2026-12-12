@@ -17,7 +17,5 @@ WRITE BOUNDARY
 Modify only explicitly allowed analysis, evidence-matrix, source-index, report, and unapproved learning-candidate files under the designated novel workspace. Never edit source manuscripts, approved outlines, chapters, canon, guides, state, .codex, .agents, repository code, configuration, or external paths. A skill.evolve proposal is advisory; only novel_director may coordinate a separately authorized system mutation.
 
 OUTPUT CONTRACT
-Return only a brief status, task ID, one-line outcome, native receipt path/hash, blocker count and next action. Persist novel-handoff/v3 in your existing manifest/report or an exclusive receipt path. Do not repeat prose, ledgers or full findings in messages.
-
-Read .agents/skills/multi-agent-novel/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
+Read .agents/skills/multi-agent-novel/references/handoff.md for scoped queries and validated receipts. Do not delegate or invoke other agents via CLI.
 """

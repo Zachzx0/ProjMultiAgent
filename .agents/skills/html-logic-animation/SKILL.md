@@ -1,6 +1,6 @@
 ---
 name: html-logic-animation
-description: Create validated, physically single-file 2D or 3D HTML animations that explain mathematical, spatial-geometric, linear-algebra, algorithmic, or source-backed logic through a director and specialist agents. Use when a user asks for an HTML logic animation, animated derivation, algorithm visualization, 2D/3D teaching animation, 动画演示、逻辑流程动画、数学动画、空间几何动画、线性代数动画 or 算法可视化. Do not use for a decorative webpage whose motion does not explain logic.
+description: Create validated single-file 2D/3D HTML animations for mathematical, geometric, linear algebra, algorithm or source-backed explanations. 用于以 HTML 逻辑动画、推导演示或算法可视化为主的交付，装饰动效除外。
 ---
 # HTML Logic Animation
 
@@ -20,6 +20,7 @@ description: Create validated, physically single-file 2D or 3D HTML animations t
 - 每条逻辑链单一作者，定义、步骤、不变量、边界和验证预言通过后冻结。推导不包含模型隐藏思维过程。
 - 执行者按需读 [tutorial-anim-contract.md](references/tutorial-anim-contract.md) 与 [artifact-contracts.md](references/artifact-contracts.md)。
 - 2D、3D 分别生成独立 Lesson/runtime，semantic frame 保持对应；每个 Lesson 单一作者。
+- 冻结后并行派发互不依赖的 Lesson。相同静态检查通过后，逻辑和视觉验证各自独立并行。指定外部供应商时由主会话按 [agent-cli](../agent-cli/SKILL.md) 获取候选推导、场景代码或意见，仍由本地角色核实并执行全部门禁。
 - director 串行维护唯一 traceability.json；其他角色产出独占 manifest 供工具合并，不重复手写全套映射。
 - 校验先执行确定性静态检查，再按 [validation.md](references/validation.md) 执行独立逻辑与视觉检查。PASS 回执短但必须有目标哈希、覆盖和证据。
 - 返修通知只传 finding ID、定位、相关片段和新旧哈希；按实际依赖重跑所需检查。

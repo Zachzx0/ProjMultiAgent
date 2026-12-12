@@ -28,7 +28,7 @@
 完整分析需要：可访问的源码项目地址、分析范围、基础模型或已确认模型阶梯。以下字段可采用默认值并明确记录：
 
 - 模式：interactive；
-- 注释模式：full；
+- 注释模式默认 indexed，仅在用户明确选择时使用 full 或 structural。
 - 动画策略：auto；
 - 输出位置：code-analyses/<source-folder-slug>/；
 - 重点模块：空。

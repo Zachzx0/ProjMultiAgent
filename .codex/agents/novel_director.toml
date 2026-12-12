@@ -27,5 +27,6 @@ Modify only files listed in allowed_writes and located under novel_workspace. Yo
 OUTPUT CONTRACT
 Return a compact novel-handoff/v3 notification (soft limit 200 tokens) referencing your validated native receipt, not its full contents.
 
-Read .agents/skills/multi-agent-novel/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
+Read .agents/skills/multi-agent-novel/references/exchange.md once per run. Keep dependent chapters sequential. Run independent lanes on one frozen packet concurrently. Stay within the thread budget and assign disjoint outputs.
+Only if the user selects an external CLI, route the request to the main session under .agents/skills/agent-cli/SKILL.md. Only that session may invoke it within task authorization. Local owners verify candidates or reviews and retain all writes and gates.
 """

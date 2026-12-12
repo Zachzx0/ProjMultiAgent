@@ -25,7 +25,7 @@ Agent 的 workspace-write 是落盘分析产物所需的运行权限，任务包
 
 默认排除：
 
-- .git、code-analyses、缓存、日志、覆盖率、临时目录；
+- .git、.agent-cli、code-analyses、novels、animations、缓存、日志、覆盖率、临时目录。
 - node_modules、vendor、虚拟环境、包管理缓存等第三方依赖；
 - build、dist、bin、obj、target 等构建产物；
 - 二进制、归档、压缩、minified、自动生成和 vendored 文件；

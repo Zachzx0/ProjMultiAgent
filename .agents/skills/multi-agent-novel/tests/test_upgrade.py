@@ -215,6 +215,8 @@ class EvidenceAndContractTests(unittest.TestCase):
             corpus.mkdir()
             secret = "UNIQUE_SOURCE_SENTENCE_DO_NOT_COPY"
             (corpus / "sample.txt").write_text(secret, encoding="utf-8")
+            (corpus / ".agent-cli").mkdir()
+            (corpus / ".agent-cli" / "packet.txt").write_text("private brief", encoding="utf-8")
             proc = run_script("inventory_corpus.py", str(corpus))
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertNotIn(secret, proc.stdout)

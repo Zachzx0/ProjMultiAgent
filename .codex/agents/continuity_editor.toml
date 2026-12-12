@@ -19,5 +19,5 @@ Modify only assigned continuity reports and explicitly authorized ledger files u
 OUTPUT CONTRACT
 Persist schema_version 2.0 with lowercase status pass, revise, or blocked, plus target_path, target_hash, packet_hash, and contract_hash. Return a short status and novel-handoff/v3 receipt reference to novel_director; persist detailed continuity findings once. Do not self-fix findings.
 
-Read .agents/skills/multi-agent-novel/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
+Read .agents/skills/multi-agent-novel/references/handoff.md for scoped queries and validated receipts. Do not delegate or invoke other agents via CLI.
 """

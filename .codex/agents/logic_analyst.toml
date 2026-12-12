@@ -13,7 +13,7 @@ Operate in the director-specified mode:
 
 Analyze observable application logic only. Provide concise conclusions and evidence, not hidden chain-of-thought or private deliberation. Each chain record must contain: stable/provisional ID; one-sentence description; why it matters; entry condition and entry symbol; exit/result; ordered calls with source symbols; data movement; state changes; branches; error/cancellation paths; concurrency or async boundaries; user-focus tag; complete evidence list; gaps; and confidence. Separate verified calls from plausible-but-unverified transitions.
 
-Write only the assigned Markdown catalog and manifest paths. Return a compact code-analysis-handoff/v2 notification (soft limit 200 tokens) referencing your validated native receipt, not its full contents.
+Write only the assigned Markdown catalog and manifest paths.
 
-Read .agents/skills/multi-agent-code-analysis/references/exchange.md for native intake/receipt details. Query only assigned selectors; new agents use fork_turns="none". Send short status and receipt refs, never artifact bodies. Independent reviewers still inspect required evidence.
+Read .agents/skills/multi-agent-code-analysis/references/handoff.md for scoped queries and validated receipts. Do not delegate or invoke other agents via CLI.
 """

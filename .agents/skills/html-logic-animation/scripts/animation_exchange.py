@@ -67,11 +67,16 @@ def inside(root, relative, exists=True):
     return candidate
 
 
-def check_ref(root, ref):
+def _resolve_ref(root, ref):
     require(isinstance(ref, dict), "reference must be an object")
     path = inside(root, ref.get("path"))
     expected = ref.get("sha256", ref.get("hash", ""))
     require(isinstance(expected, str) and re.fullmatch(r"[a-f0-9]{64}", expected) is not None, "invalid_sha256")
+    return path, expected
+
+
+def check_ref(root, ref):
+    path, expected = _resolve_ref(root, ref)
     require(digest(path) == expected, f"hash_mismatch: {ref['path']}")
     return path
 
@@ -98,7 +103,7 @@ def check_layout(root, project):
     return root
 
 
-def external(project, ref, receiver=None):
+def _external_root(project, ref, receiver=None):
     require(isinstance(ref, dict), "invalid external reference")
     skill = ref.get("source_skill")
     require(skill in ROOTS and skill != receiver, "invalid source_skill")
@@ -114,7 +119,11 @@ def external(project, ref, receiver=None):
     meta = read(root / filename)
     require(meta.get("schema_version") == version and meta.get("run_id") == ref.get("source_run_id"),
             "external run/version mismatch")
-    return check_ref(root, ref)
+    return root
+
+
+def external(project, ref, receiver=None):
+    return check_ref(_external_root(project, ref, receiver), ref)
 
 
 def receipt(root, value):
@@ -218,46 +227,137 @@ def pointer(value, selector):
     return value
 
 
+def _select_jsonl(text, selectors):
+    # Retain matching rows only. A row may match the same key in several columns.
+    require(all(s.startswith("id:") for s in selectors), "JSONL requires id: selector")
+    matches = {s[3:]: [] for s in selectors}
+
+    for line in text.splitlines():
+        if line.strip():
+            row = json.loads(line)
+            fields = (row.get("id"), row.get("symbol"), row.get("source_path"))
+            for key in {value for value in fields if isinstance(value, str)}:
+                if key in matches:
+                    matches[key].append(row)
+
+    require(all(matches.values()), "selector not found")
+    return {"id:" + key: rows for key, rows in matches.items()}
+
+
+def _select_document(text, suffix, selectors):
+    if suffix == ".jsonl":
+        selected = _select_jsonl(text, selectors)
+    else:
+        if suffix == ".json":
+            document = json.loads(text)
+        else:
+            document = yaml.safe_load(text)
+
+        selected = {s: pointer(document, s) for s in selectors}
+
+    return selected
+
+
+def _select_many(text, suffix, selectors):
+    selected = {}
+    lines = None
+    structured = []
+
+    for selector in dict.fromkeys(selectors):
+        if selector.startswith("lines:"):
+            if lines is None:
+                lines = text.splitlines()
+
+            start, end = map(int, selector[6:].split("-"))
+            require(1 <= start <= end <= len(lines), "invalid line selection")
+            selected[selector] = "\n".join(lines[start - 1:end])
+        elif selector.startswith("anchor:"):
+            anchor = "<!-- id:" + selector[7:] + " -->"
+            require(text.count(anchor) == 1, "missing or ambiguous anchor")
+            selected[selector] = text.split(anchor, 1)[1].split("<!-- id:", 1)[0].strip()
+        else:
+            structured.append(selector)
+
+    if structured:
+        selected.update(_select_document(text, suffix, structured))
+
+    return selected
+
+
 def select(path, selector):
     text = Path(path).read_text(encoding="utf-8-sig")
-    if selector.startswith("lines:"):
-        start, end = map(int, selector[6:].split("-"))
-        lines = text.splitlines()
-        require(1 <= start <= end <= len(lines), "invalid line selection")
-        return "\n".join(lines[start - 1:end])
-    if selector.startswith("anchor:"):
-        anchor = "<!-- id:" + selector[7:] + " -->"
-        require(text.count(anchor) == 1, "missing or ambiguous anchor")
-        return text.split(anchor, 1)[1].split("<!-- id:", 1)[0].strip()
-    if Path(path).suffix == ".jsonl":
-        records = [json.loads(line) for line in text.splitlines() if line.strip()]
-        require(selector.startswith("id:"), "JSONL requires id: selector")
-        selected = [r for r in records if r.get("id") == selector[3:] or r.get("symbol") == selector[3:] or r.get("source_path") == selector[3:]]
-        require(bool(selected), "selector not found")
-        return selected
-    value = json.loads(text) if Path(path).suffix == ".json" else yaml.safe_load(text)
-    return pointer(value, selector)
+    return _select_many(text, Path(path).suffix, [selector])[selector]
+
+
+def _registered_grants(root, project):
+    registered = read(inside(root, "state/exchange.json"))
+    grants = []
+    for entry in registered["inputs"]:
+        accepted = read(check_ref(root, entry))
+        intake(root, project, accepted)
+        grants.extend(accepted["inputs"])
+
+    return grants
+
+
+def _check_grant(grants, ref, selector):
+    keys = ("source_skill", "source_run_id", "workspace", "path", "sha256")
+    matching = (g for g in grants if all(g.get(k) == ref.get(k) for k in keys))
+    require(any(selector in g["selectors"] for g in matching), "external query has no registered intake grant")
+
+
+def _query_groups(root, project, queries):
+    # Keep grants local to one request. Authorization is per selector, even on a repeated ref.
+    grants = None
+    groups = {}
+    for index, item in enumerate(queries):
+        ref = item["ref"]
+        selector = item["selector"]
+        require(isinstance(ref, dict), "reference must be an object")
+        require(isinstance(selector, str), "selector must be a string")
+        if "source_skill" in ref:
+            require(selector in ref.get("selectors", []), "selector outside external read grant")
+            if grants is None:
+                grants = _registered_grants(root, project)
+
+            _check_grant(grants, ref, selector)
+
+        identity = {key: value for key, value in ref.items() if key != "selectors"}
+        groups.setdefault(canonical(identity), []).append(index)
+
+    return groups.values()
+
+
+def _select_verified(root, project, ref, selectors):
+    if "source_skill" in ref:
+        root = _external_root(project, ref)
+
+    path, expected = _resolve_ref(root, ref)
+    raw = path.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == expected, f"hash_mismatch: {ref['path']}")
+
+    # Decode exactly the bytes we checked, preserving read_text's universal newlines.
+    text = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    return _select_many(text, path.suffix, selectors)
+
+
+def _query_values(root, project, queries):
+    values = [None] * len(queries)
+    for indices in _query_groups(root, project, queries):
+        ref = queries[indices[0]]["ref"]
+        selectors = [queries[i]["selector"] for i in indices]
+        selected = _select_verified(root, project, ref, selectors)
+
+        for index, selector in zip(indices, selectors):
+            values[index] = {"path": ref["path"], "selector": selector, "value": selected[selector]}
+
+    return values
 
 
 def query(root, project, request):
     workspace(root)
     require(isinstance(request.get("queries"), list) and request["queries"], "queries required")
-    values = []
-    for q in request["queries"]:
-        ref = q["ref"]
-        if "source_skill" in ref:
-            require(q["selector"] in ref.get("selectors", []), "selector outside external read grant")
-            registered = read(inside(root, "state/exchange.json"))
-            grants = []
-            for entry in registered["inputs"]:
-                accepted = read(check_ref(root, entry))
-                intake(root, project, accepted)
-                grants.extend(accepted["inputs"])
-            keys = ("source_skill", "source_run_id", "workspace", "path", "sha256")
-            require(any(all(g.get(k) == ref.get(k) for k in keys) and q["selector"] in g["selectors"] for g in grants), "external query has no registered intake grant")
-        path = external(project, ref) if "source_skill" in ref else check_ref(root, ref)
-        value = select(path, q["selector"])
-        values.append({"path": ref["path"], "selector": q["selector"], "value": value})
+    values = _query_values(root, project, request["queries"])
     body = json.dumps(values, ensure_ascii=False, separators=(",", ":"))
     signature = canonical(request["queries"])
     cursor = request.get("cursor")

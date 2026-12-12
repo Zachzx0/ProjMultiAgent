@@ -1,6 +1,6 @@
 ---
 name: multi-agent-novel
-description: Coordinate specialized Codex agents to analyze, plan, draft, review, revise, and resume long-form fiction or reference corpora. Use for novels, multi-agent writing, manuscript/corpus analysis, story outlines, chapter drafting, continuity, review, or continuing a novel workspace. Do not use for a one-off short passage unless the user requests a multi-agent workflow.
+description: Plan, draft, review and resume long-form fiction with specialist agents. 用于长篇小说、大纲、逐章创作、连续性审核、改稿和语料学习。短文仅按用户明确要求启用多 Agent。
 ---
 # Multi-Agent Novel
 
@@ -11,7 +11,7 @@ description: Coordinate specialized Codex agents to analyze, plan, draft, review
 
 1. 使用 [routing.md](references/routing.md) 区分新作、续写、改稿、审核、语料学习；只推进所需阶段。
 2. Python 3 运行 scripts/init_novel.py 创建新工作区；review_level 默认 6，mode 默认 interactive。恢复先运行校验和读取 next_action。
-3. 派发前读取 [exchange.md](references/exchange.md)；生产阶段遵循 [workflow.md](references/workflow.md) 和 [workspace-schema.md](references/workspace-schema.md)。
+3. 总控派发前读取 [exchange.md](references/exchange.md)。按 [workflow.md](references/workflow.md) 的核心不变量、状态机、v3 入口和当前阶段执行。按将读写的工件定位 [workspace-schema.md](references/workspace-schema.md) 的对应节，提交和恢复时检查事件、权限及幂等规则。
 4. 新 Agent 默认 fork_turns: "none"，接收目标、必要约束、局部引用和独占写入边界。按角色加载参考契约与 guide 条目。
 5. 原任务修复复用 owner；上下文膨胀或任务改变时从精简检查点恢复。总控只读回执与需要决策的冲突。
 
@@ -20,6 +20,7 @@ description: Coordinate specialized Codex agents to analyze, plan, draft, review
 - 新作或结构变化由 outline_writer 生成大纲及既有 Mermaid 视图，经 review_editor 通过。interactive 还需用户批准；autopilot 按已授权范围推进。
 - 连续性依赖章节顺序写作。大纲写手提交单一 packet specification，scripts/novel_exchange.py packet 确定性生成 core、beats、角色 view 和 manifest。
 - 每 Beat 一个 prose owner；辅助角色使用 constraints 或 fragments。角色只读 core、分配 Beat、自己的 view、相关 canon 与 guide。
+- 冻结后并行派发无依赖的角色。用户指定外部供应商时，主会话按 [agent-cli](../agent-cli/SKILL.md) 发送获准的局部材料。候选交原作者核对 Beat 和版本，所有正式审核与正史写入权保持不变。
 - Specialist 使用组件哈希绑定依赖，局部角色约束改变不重跑无关 layer。公共硬约束变化使依赖它的层失效。
 - chapter_integrator 独占完整候选和 manifest；continuity_editor 独立检查正文、canon 和状态；review_editor 执行最终审核。
 - 审核前读 [review-rubric.md](references/review-rubric.md)，四项硬闸门始终执行，review_level 0 只跳过可选文学评分。不得以 delta 代替必要的正文检查。

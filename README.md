@@ -1,8 +1,34 @@
-# 三套独立多 Agent Skill
+# 多 Agent 工作流与 CLI 插件
 
-本项目包含代码分析 v2、小说 v3 与 HTML 动画 v2，分别写入 code-analyses/、novels/、animations/，具有独立协议、状态和校验器。主线程担任总控，根据用户提示词、当前状态和章节依赖，按需调度大纲、人物、对白、环境、研究、整合、连续性与审核 Agent；所有正式章节都按“大纲先行、逐章生产、逐章审核”的顺序推进。
+代码分析 v2、小说 v3 与 HTML 动画 v2 分别写入 `code-analyses/`、`novels/`、`animations/`，保留独立的模型路由、状态和校验器。三套工作流及日常开发均可按需调用已注册的外部 CLI。只用原生 Agent 时无需配置。
 
-## 核心流程
+## 初始化与调用供应商
+
+在本项目中可直接这样说。
+
+```text
+使用 $agent-cli 初始化 agy 和 reviewer，只注册这两个 CLI。
+reviewer 在 C:\Tools\reviewer.exe，支持标准输入和纯文本输出。
+
+使用 $agent-cli 列出本项目已注册的插件。
+
+用 reviewer 复核本次分页修复。只允许发我附上的测试用例和相关 diff。
+这次复核是必需项。请由本地核实发现，不要提交。
+```
+
+主会话先核对目标和调用方式，按「指定的本地模板 → 同名内置模板 → 生成文本插件」选择配置。注册目录为 `.agent-cli/plugins/`，每个 CLI 一份 JSON。内置 `agy` 使用结构化事件协议，通用插件支持文本或 JSON。配置文件与运行候选由 Git 忽略。初始化不启动或安装 CLI，也不继承任何外发授权。
+
+外部任务经 [agent-cli](.agents/skills/agent-cli/SKILL.md) 统一预览和调用。只传本次已授权的材料。结果存入对应工作区的 `.agent-cli/candidates/`，由本地作者和审核者核验，可选调用失败时明示并继续，必需调用失败时暂停。配置格式、模型、超时、授权范围及命令见[插件接口](.agents/skills/agent-cli/references/plugins.md)。
+
+## 开发与设计讨论
+
+新增和改动的代码、测试与示例遵循[项目编码规范 R1–R15](docs/coding-rules.md)。审查只针对本轮差异和相关调用方。请求设计讨论或关键行为有歧义时启用 [discuss-code-design](.agents/skills/discuss-code-design/SKILL.md)。从一条可验证的业务场景出发，先查调用方，给出最小方案，每轮只解决一个关键选择。行为明确时可直接实施。
+
+## 小说工作流
+
+小说由主线程担任总控，按需调度大纲、人物、对白、环境、研究、整合、连续性与审核 Agent。正式章节按大纲先行、逐章生产、逐章审核的顺序推进。
+
+### 核心流程
 
 ```mermaid
 flowchart LR
@@ -122,7 +148,7 @@ $novelPython3 = "C:\path\to\python3.exe" # 与上文相同
 ## 运行要求
 
 - 支持项目级 skills 和 custom agents 的当前 Codex 客户端；项目不依赖额外插件。
-- Python 3（不要使用 Python 2）仅用于三个确定性辅助脚本。Codex 会优先解析其内置工作区 Python；手动运行前请用 `python3 --version` 或等价方式确认版本。没有 Python 3 时，Agent 可按 `workspace-schema.md` 手动复制模板。
+- 辅助脚本使用 Python 3，建议使用 3.12 和项目的 PyYAML 依赖。运行前用 `--version` 确认解释器。CLI 插件本身只用标准库，外部供应商需各自准备客户端。
 - 联网成长需要当前任务拥有网页访问权限；无网络时自动降级，不阻塞普通创作。
 
 如果新增的 skill 未立即出现在选择器中，重启 Codex 后重新打开本项目。
@@ -160,6 +186,7 @@ $novelPython3 = "C:\path\to\python3.exe" # 与上文相同
 - 动画：html-animation-handoff/v2；单一 traceability 映射、证据化短 PASS 回执和独立最终 G6。
 - 新任务默认不继承父会话全文；返回通知软上限 200 token，正文和详细报告仅保存一次。
 - 只读查询先在本地按 ID/字段筛选，支持批量和分页。compose 命令直接组装已存在且哈希正确的工件，不回显全文。
+- 叶子直接读取各自的 handoff.md。总控按阶段读取派发、组装与跨域规则。同一批查询按引用复用哈希校验和解析，逐选择器核对授权，翻页或新请求重新校验。
 - 六向互调使用目标自己的 intake，无公共 Envelope/运行时解析器。来源引用须匹配已登记 intake；
   调用结果由目标原生校验器检查，绑定 call_id/input_signature；接收方有自己的工作区。
 - 跨 Skill 深度按调用边计算，最多 3；重复祖先请求拒绝。完成门禁不能忽略未完成 required 调用。
@@ -182,7 +209,11 @@ $novelPython3 = "C:\path\to\python3.exe" # 与上文相同
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 python -m unittest discover -s .agents/skills/multi-agent-novel/tests -v
+python tests/measure_prompts.py
+python tests/measure_batch.py
 ```
+
+插件回归使用隔离临时目录和模拟进程，不需要真实供应商账号。`measure_prompts.py` 对比 Git 基线 `27877d7` 与当前 26 个叶子角色各启动一次的 TOML 和常规交接文档字节数，可用 `--baseline` 指定已有版本。`measure_batch.py` 比较 2,000 行本地 JSONL 上 12 个选择器的旧算法与合批算法，核对响应一致后报告五轮中位耗时。两项均不衡量端到端模型用量。
 
 tests/test_exchange.py 使用临时工作区验证真实初始化器、六向 intake/result、只读授权、哈希、
 版本拒绝、分页、局部失效、代码覆盖与动画门禁。动画测试是契约测试，不冒充真实浏览器视觉验收。
