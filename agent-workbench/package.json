@@ -1,0 +1,31 @@
+{
+  "name": "agent-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.16.0"
+  },
+  "scripts": {
+    "build:server": "tsc --project tsconfig.server.json",
+    "build:web": "tsc --project tsconfig.web.json && vite build web --outDir ../dist/web --emptyOutDir",
+    "build:tray": "node tray/build.mjs",
+    "build": "npm run build:server && npm run build:web && npm run build:tray",
+    "start": "node dist/server/main.js",
+    "test": "npm run build:server && node --test \"dist/tests/*.test.js\"",
+    "test:ui": "node tests/ui.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.562.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "playwright-core": "^1.58.0"
+  }
+}

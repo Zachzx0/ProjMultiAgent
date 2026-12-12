@@ -1,0 +1,7 @@
+node_modules/
+dist/
+Saved/
+AgentWorkbench.exe
+*.tsbuildinfo
+*.log
+.test-data/

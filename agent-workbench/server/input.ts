@@ -1,0 +1,136 @@
+import type { IncomingMessage } from 'node:http';
+import { isReviewLimit, type DraftInput, type DraftUpdate, type NoteInput, type Settings } from '../shared/contracts.js';
+import { Problem } from './problem.js';
+
+type Fields = Record<string, unknown>;
+
+// Even fully escaped UTF-16 code units in a 50,000-character draft fit this budget.
+const maxBytes = 320 * 1024;
+
+export async function readFields(request: IncomingMessage): Promise<Fields> {
+
+    const mediaType = request.headers['content-type'] ?? '';
+
+    if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(mediaType)) {
+        throw new Problem(415, '请使用 UTF-8 编码的 JSON。');
+    }
+
+    if (Number(request.headers['content-length']) > maxBytes) {
+        throw new Problem(413, '请求内容过大。');
+    }
+
+    const chunks: Buffer[] = [];
+    let size = 0;
+
+    for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+
+        size += chunk.length;
+
+        if (size > maxBytes) {
+            throw new Problem(413, '请求内容过大。');
+        }
+
+        chunks.push(chunk);
+    }
+
+    let fields: unknown;
+
+    try {
+        const json = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+        fields = JSON.parse(json);
+    } catch {
+        throw new Problem(400, '无法读取 JSON。');
+    }
+
+    return requireObject(fields);
+}
+
+function requireObject(fields: unknown): Fields {
+
+    if (typeof fields !== 'object' || fields === null) {
+        throw new Problem(400, '请求内容应为 JSON 对象。');
+    }
+
+    if (Array.isArray(fields)) {
+        throw new Problem(400, '请求内容应为 JSON 对象。');
+    }
+
+    return fields as Fields;
+}
+
+function readText(value: unknown, label: string, max: number, bTrim: boolean): string {
+
+    if (typeof value !== 'string') {
+        throw new Problem(400, label + '必须是文本。');
+    }
+
+    const trimmed = value.trim();
+    const text = bTrim ? trimmed : value;
+
+    if (trimmed.length === 0) {
+        throw new Problem(400, label + '不能为空。');
+    }
+
+    if (text.length > max) {
+        throw new Problem(400, `${label}最多允许 ${max} 个字符。`);
+    }
+
+    if (/[\0\uD800-\uDFFF]/u.test(text)) {
+        throw new Problem(400, label + '包含无效字符。');
+    }
+
+    return text;
+}
+
+function expectedSequence(value: unknown): number {
+
+    if (typeof value !== 'number') {
+        throw new Problem(400, '请提供任务版本号。');
+    }
+
+    if (!Number.isSafeInteger(value) || value < 1) {
+        throw new Problem(400, '任务版本号应为正整数。');
+    }
+
+    return value;
+}
+
+export function draftInput(fields: Fields): DraftInput {
+
+    return {
+        title: readText(fields.title, '标题', 120, true),
+        content: readText(fields.content, '任务内容', 50000, false)
+    };
+}
+
+export function draftUpdate(fields: Fields): DraftUpdate {
+
+    return { ...draftInput(fields), expectedSequence: expectedSequence(fields.expectedSequence) };
+}
+
+export function noteInput(fields: Fields): NoteInput {
+
+    return {
+        text: readText(fields.text, '备注', 4000, false),
+        expectedSequence: expectedSequence(fields.expectedSequence)
+    };
+}
+
+function reviewLimit(value: unknown): number {
+
+    if (!isReviewLimit(value)) {
+        throw new Problem(400, '审查上限应为 1 到 20 的整数。');
+    }
+
+    return value as number;
+}
+
+export function settingsInput(value: unknown): Settings {
+
+    const fields = requireObject(value);
+
+    return {
+        planReviewLimit: reviewLimit(fields.planReviewLimit),
+        codeReviewLimit: reviewLimit(fields.codeReviewLimit)
+    };
+}
