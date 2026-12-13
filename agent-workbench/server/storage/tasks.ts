@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import type { DraftInput, DraftUpdate, NoteInput, TaskEvent, TaskSnapshot, TaskSummary } from '../../shared/contracts.js';
 import { Problem } from '../problem.js';
+import type { CliBinding } from '../../shared/cli.js';
 
 type Operation<T> = (database: DatabaseSync) => T;
 
@@ -75,7 +76,19 @@ export function readSnapshot(id: string, database: DatabaseSync): TaskSnapshot {
         });
     }
 
-    return { ...summary, content: String(draft.content), events };
+    const snapshot: TaskSnapshot = { ...summary, content: String(draft.content), events };
+    const table = database.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'cli_bindings'").get();
+
+    if (table) {
+        const entries = database.prepare('SELECT payload FROM cli_bindings ORDER BY rowid').all();
+        snapshot.bindings = [];
+
+        for (const entry of entries) {
+            snapshot.bindings.push(JSON.parse(String(entry.payload)));
+        }
+    }
+
+    return snapshot;
 }
 
 function recordEvent(database: DatabaseSync, id: string, kind: string, text: string): TaskSnapshot {
@@ -88,7 +101,7 @@ function recordEvent(database: DatabaseSync, id: string, kind: string, text: str
     return readSnapshot(id, database);
 }
 
-export function initializeTask(id: string, input: DraftInput, database: DatabaseSync): TaskSnapshot {
+export function initializeTask(id: string, input: DraftInput, bindings: CliBinding[], database: DatabaseSync): TaskSnapshot {
 
     database.exec(`
         CREATE TABLE task (
@@ -106,6 +119,15 @@ export function initializeTask(id: string, input: DraftInput, database: Database
             createdAt TEXT NOT NULL
         ) STRICT;
     `);
+
+    if (bindings.length > 0) {
+        database.exec('CREATE TABLE cli_bindings (payload TEXT NOT NULL) STRICT');
+        const insert = database.prepare('INSERT INTO cli_bindings (payload) VALUES (?)');
+
+        for (const binding of bindings) {
+            insert.run(JSON.stringify(binding));
+        }
+    }
 
     const now = new Date().toISOString();
 

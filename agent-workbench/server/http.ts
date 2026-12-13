@@ -5,6 +5,7 @@ import { draftInput, draftUpdate, noteInput, readFields, settingsInput } from '.
 import { Problem } from './problem.js';
 import { serveWeb } from './static.js';
 import { WorkbenchStore } from './store.js';
+import { CliService } from './cli/service.js';
 
 function checkLocalRequest(request: IncomingMessage): void {
 
@@ -40,7 +41,11 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
 class WorkbenchApi {
     private readonly feed = new ChangeFeed();
 
-    public constructor(private readonly store: WorkbenchStore, private readonly webRoot: string) {
+    public constructor(
+        private readonly store: WorkbenchStore,
+        private readonly webRoot: string,
+        private readonly cli: CliService
+    ) {
 
     }
 
@@ -66,7 +71,9 @@ class WorkbenchApi {
         } catch (error) {
             request.resume();
 
-            if (error instanceof Problem) {
+            if (response.destroyed) {
+                // An aborted request has no caller left to notify.
+            } else if (error instanceof Problem) {
                 sendJson(response, error.status, { message: error.message });
             } else {
                 sendJson(response, 500, { message: '工作台无法完成请求。' });
@@ -80,6 +87,10 @@ class WorkbenchApi {
 
         if (path === '/api/events') {
             this.feed.subscribe(response);
+        } else if (path === '/api/cli') {
+            sendJson(response, 200, this.cli.overview());
+        } else if (path === '/api/cli/receipt') {
+            sendJson(response, 200, this.cli.receipt());
         } else if (path === '/api/settings') {
             sendJson(response, 200, this.store.readSettings());
         } else if (path === '/api/tasks') {
@@ -97,8 +108,13 @@ class WorkbenchApi {
         const route = request.method + ' ' + path;
         const edit = /^PUT \/api\/tasks\/([\w-]+)$/.exec(route);
         const note = /^POST \/api\/tasks\/([\w-]+)\/notes$/.exec(route);
+        const controller = new AbortController();
+        response.once('close', controller.abort.bind(controller));
 
-        if (route === 'PUT /api/settings') {
+        if (route.startsWith('POST /api/cli/')) {
+            const result = await this.cli.handle(path, fields, controller.signal);
+            sendJson(response, 200, result);
+        } else if (route === 'PUT /api/settings') {
             const input = settingsInput(fields);
 
             if (Object.hasOwn(fields, 'expectedSettings')) {
@@ -115,7 +131,10 @@ class WorkbenchApi {
             this.feed.settingsChanged();
             sendJson(response, 200, settings);
         } else if (route === 'POST /api/tasks') {
-            this.sendTask(response, 201, this.store.create(draftInput(fields)));
+            const draft = draftInput(fields);
+            const bindings = await this.cli.bindings(fields.choices, controller.signal);
+            controller.signal.throwIfAborted();
+            this.sendTask(response, 201, this.store.create(draft, bindings));
         } else if (edit !== null) {
             this.sendTask(response, 200, this.store.update(edit[1], draftUpdate(fields)));
         } else if (note !== null) {
@@ -134,7 +153,13 @@ class WorkbenchApi {
 
 export function createWorkbenchServer(savedRoot: string, webRoot: string): Server {
 
-    const api = new WorkbenchApi(new WorkbenchStore(savedRoot), webRoot);
+    const store = new WorkbenchStore(savedRoot);
+    const cli = new CliService(savedRoot);
+    const api = new WorkbenchApi(store, webRoot, cli);
+    const server = createServer({ requestTimeout: 30000 }, api.handle.bind(api));
+    const startup = new AbortController();
+    server.once('close', startup.abort.bind(startup));
+    server.once('listening', cli.initialize.bind(cli, startup.signal));
 
-    return createServer({ requestTimeout: 30000 }, api.handle.bind(api));
+    return server;
 }

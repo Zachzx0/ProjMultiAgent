@@ -1,6 +1,7 @@
 import type { DraftInput, Settings, TaskSnapshot, TaskSummary } from '../shared/contracts';
+import type { CliChoice } from '../shared/cli';
 
-async function request<T>(url: string, options: RequestInit): Promise<T> {
+export async function request<T>(url: string, options: RequestInit): Promise<T> {
 
     const response = await fetch(url, options);
     const data = await response.json();
@@ -31,12 +32,12 @@ export function loadTask(id: string): Promise<TaskSnapshot> {
     return request('/api/tasks/' + encodeURIComponent(id), { cache: 'no-store' });
 }
 
-export function saveDraft(task: TaskSnapshot, input: DraftInput): Promise<TaskSnapshot> {
+export function saveDraft(task: TaskSnapshot, input: DraftInput, choices: CliChoice[]): Promise<TaskSnapshot> {
 
     let result: Promise<TaskSnapshot>;
 
     if (task.id === '') {
-        result = submit('/api/tasks', 'POST', input);
+        result = submit('/api/tasks', 'POST', { ...input, choices });
     } else {
         result = submit('/api/tasks/' + task.id, 'PUT', { ...input, expectedSequence: task.sequence });
     }

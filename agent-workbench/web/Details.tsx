@@ -2,6 +2,20 @@ import { Component, type ChangeEvent, type FormEvent, type ReactElement } from '
 import { BookOpenText, Clock3, FileText, History, MessageSquareText, PencilLine, Plus } from 'lucide-react';
 import type { TaskEvent, TaskSnapshot } from '../shared/contracts';
 import { errorText, formatTime, recordNote } from './api';
+import { describeAgent, type CliBinding } from '../shared/cli';
+import { Cpu } from 'lucide-react';
+
+function renderBinding(binding: CliBinding): ReactElement {
+
+    const { config, verification } = binding;
+    const { provider, model, bPassed, message } = verification;
+
+    return <li key={JSON.stringify([config.id, provider, model])}>
+        <span className={bPassed ? 'badge' : 'badge pending'}>{bPassed ? '已验证' : '未通过'}</span>
+        <span>{describeAgent(config, verification)}</span>
+        <small>{message}</small>
+    </li>;
+}
 
 interface DetailsProps {
     task: TaskSnapshot;
@@ -87,6 +101,10 @@ export class Details extends Component<DetailsProps> {
                 <h2><BookOpenText size={18} /> 需求内容</h2>
                 <p>{task.content}</p>
             </section>
+            {task.bindings && <section className="sheet bindings">
+                <h2><Cpu size={18} />创建时的 CLI 配置</h2>
+                <ul>{task.bindings.map(renderBinding)}</ul>
+            </section>}
             <section className="sheet timeline">
                 <h2><History size={18} /> 会话记录 <small>{task.events.length}</small></h2>
                 <form className="note" onSubmit={this.addNote.bind(this)}>

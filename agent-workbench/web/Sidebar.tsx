@@ -1,5 +1,5 @@
 import { Component, type ChangeEvent, type ReactElement } from 'react';
-import { FileText, Inbox, Plus, Search, Settings2, X } from 'lucide-react';
+import { FileText, Inbox, Plus, Search, Settings2, SquareTerminal, X } from 'lucide-react';
 import type { TaskSummary } from '../shared/contracts';
 import { formatTime } from './api';
 
@@ -11,6 +11,8 @@ interface SidebarProps {
     choose: (id: string) => void;
 
     showSettings: () => void;
+
+    showCli: () => void;
 
     onClose: () => void;
 }
@@ -75,6 +77,7 @@ export class Sidebar extends Component<SidebarProps> {
                 <ul>{visible.map(this.item.bind(this))}</ul>
             </nav>
             <footer>
+                <button className="settings" onClick={this.props.showCli}><SquareTerminal size={18} />CLI 管理</button>
                 <button className="settings" onClick={this.props.showSettings}><Settings2 size={18} />工作流设置</button>
             </footer>
         </aside>;

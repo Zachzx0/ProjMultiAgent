@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { codexModel } from '../server/cli/codex.js';
+import { decodeOutput } from '../server/cli/decode.js';
+import { execute } from '../server/cli/process.js';
+import { probeCli, runCli } from '../server/cli/runner.js';
+import type { CliConfig } from '../shared/cli.js';
+
+const prefix = join(tmpdir(), 'runner fixture ');
+const model = { provider: 'fixture', model: 'mock' };
+const signal = new AbortController().signal;
+const fixture = [
+    "const {readFileSync} = require('node:fs');",
+    "const {randomUUID} = require('node:crypto');",
+    "const args = process.argv.slice(2);",
+    "const input = readFileSync(0, 'utf8');",
+    "if (args[0] === '--version') {",
+    "    console.log('v1');",
+    "} else if (args[0] === '--help') {",
+    "    console.log('usage');",
+    "} else if (args[0] === 'hang') {",
+    "    setInterval(console.log, 60000);",
+    "} else if (args[0] === 'tree') {",
+    "    const child = require('node:child_process').spawn(process.execPath, [__filename, 'hang'], {",
+    "        stdio: 'ignore', windowsHide: true",
+    "    });",
+    "    require('node:fs').writeFileSync('child.pid', String(child.pid));",
+    "    setInterval(console.log, 60000);",
+    "} else if (args[0] === 'flood') {",
+    "    console.log('x'.repeat(5000000));",
+    "} else if (args[0] === 'fail') {",
+    "    console.error('secret credential');",
+    "    process.exitCode = 4;",
+    "} else if (args[0] === 'unauthorized') {",
+    "    console.log(JSON.stringify({is_error:true,result:'not logged in: secret'}));",
+    "} else {",
+    "    const sessionId = args[0] === 'resume' ? args[1] : randomUUID();",
+    "    console.log(JSON.stringify({text: JSON.stringify({input,args}),sessionId,model: 'mock'}));",
+    "}"
+].join('\n');
+
+function prepare(root: string): CliConfig {
+
+    const folder = join(root, 'node_modules', 'fake', 'bin');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'fake'), fixture);
+    const executable = join(root, 'fake.cmd');
+    writeFileSync(executable, '"%_prog%" "%dp0%\\node_modules\\fake\\bin\\fake" %*');
+
+    return {
+        id: '', revision: 0, template: 'custom', name: 'Fixture', executable,
+        versionArgs: ['--version'], helpArgs: ['--help'], format: 'json',
+        runArgs: ['run', '--model', '{model}', '--provider', '{provider}', '{prompt}'],
+        resumeArgs: ['resume', '{session}', '--model', '{model}'], models: [model]
+    };
+}
+
+async function isolateSessions(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    const probe = await probeCli(config, root.path, signal);
+    assert.deepEqual(probe, { version: 'v1', help: 'usage' });
+
+    const prompt = '你 & | "好" %PATH% ^ > \n{session} {model}';
+    const [first, second] = await Promise.all([
+        runCli(config, model, root.path, prompt, '', signal),
+        runCli(config, model, root.path, '第二个', '', signal)
+    ]);
+
+    assert.notEqual(first.sessionId, second.sessionId);
+    assert.equal(first.actualModel, 'mock');
+    assert.deepEqual(JSON.parse(first.text), {
+        input: '', args: ['run', '--model', 'mock', '--provider', 'fixture', prompt]
+    });
+
+    const [left, right] = await Promise.all([
+        runCli(config, model, root.path, 'A', first.sessionId, signal),
+        runCli(config, model, root.path, 'B\n', second.sessionId, signal)
+    ]);
+
+    assert.equal(left.sessionId, first.sessionId);
+    assert.equal(right.sessionId, second.sessionId);
+    assert.equal(JSON.parse(left.text).input, 'A\n');
+    assert.equal(JSON.parse(right.text).input, 'B\n');
+}
+
+async function rejectBadInputs(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+
+    config.resumeArgs = ['run', '{session}'];
+    await assert.rejects(runCli(config, model, root.path, 'a', 's', signal), /指定会话/);
+    config.resumeArgs = ['resume', '--last'];
+    await assert.rejects(runCli(config, model, root.path, 'a', 's', signal));
+
+    config.resumeArgs = [];
+    await assert.rejects(runCli(config, model, root.path, 'a', 's', signal), /未配置/);
+    await assert.rejects(runCli(config, model, root.path, '--bypass', '', signal), /短横线/);
+    config.versionArgs = ['run'];
+    await assert.rejects(probeCli(config, root.path, signal));
+    config.versionArgs = ['--version'];
+    writeFileSync(config.executable, 'echo %*');
+    await assert.rejects(probeCli(config, root.path, signal), /路径不可用/);
+
+    config.executable = 'fake.cmd';
+    await assert.rejects(probeCli(config, root.path, signal));
+}
+
+async function probeHarness(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    const bin = join(root.path, 'apps', 'cli', 'src');
+    const esm = join(root.path, 'node_modules', 'tsx', 'dist', 'esm');
+    const loader = join(esm, 'index.mjs');
+    const tsconfig = join(root.path, 'tsconfig.json');
+
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(esm, { recursive: true });
+    writeFileSync(loader, 'export {};');
+    writeFileSync(tsconfig, '{}');
+    writeFileSync(join(bin, 'bin.ts'), 'console.log(process.env.TSX_TSCONFIG_PATH, process.argv[2]);');
+
+    config.template = 'dsh';
+    config.executable = join(root.path, 'dsh.cmd');
+    const lines = [
+        'set "DSH_ROOT=' + root.path + '"',
+        'set "DSH_BIN=%DSH_ROOT%\\apps\\cli\\src\\bin.ts"',
+        'set "TSX_LOADER=' + pathToFileURL(loader).href + '"',
+        'set "TSX_TSCONFIG_PATH=%DSH_ROOT%\\tsconfig.json"',
+        'node --import "%TSX_LOADER%" "%DSH_BIN%" %*'
+    ];
+    writeFileSync(config.executable, lines.join('\r\n'));
+
+    const probe = await probeCli(config, root.path, signal);
+    assert.equal(probe.version, tsconfig + ' --version');
+    assert.equal(probe.help, tsconfig + ' --help');
+
+    lines[1] = 'set "DSH_BIN=other.ts"';
+    writeFileSync(config.executable, lines.join('\r\n'));
+    await assert.rejects(probeCli(config, root.path, signal), /路径不可用/);
+}
+
+async function boundRuns(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const { executable } = prepare(root.path);
+
+    await assert.rejects(execute(executable, ['fail'], root.path, '', signal, 5000), /^Error: CLI 执行失败（退出码 4）$/);
+    await assert.rejects(execute(executable, ['flood'], root.path, '', signal, 5000), /大小/);
+    await assert.rejects(execute(executable, ['hang'], root.path, '', signal, 250), /超时/);
+    await assert.rejects(execute(executable, ['hang'], root.path, '', AbortSignal.abort(), 5000), /取消/);
+
+    const output = await execute(executable, ['unauthorized'], root.path, '', signal, 5000);
+    assert.throws(decodeOutput.bind(null, 'claude', output), /^Error: CLI 尚未登录或凭据无效$/);
+}
+
+async function cancelTree(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const { executable } = prepare(root.path);
+    const abort = AbortSignal.timeout(1500);
+
+    await assert.rejects(execute(executable, ['tree'], root.path, '', abort, 5000), /取消/);
+
+    const pid = Number(readFileSync(join(root.path, 'child.pid'), 'utf8'));
+    assert.throws(process.kill.bind(process, pid, 0), { code: 'ESRCH' });
+}
+
+function verifyOutput(): void {
+
+    const jsonl = [
+        '{"type":"thread.started","thread_id":"abc"}',
+        '{"type":"item.completed","item":{"type":"agent_message","text":"first"}}',
+        '{"type":"item.completed","item":{"type":"agent_message","text":"model=mock"}}',
+        '{"type":"turn.completed"}'
+    ].join('\r\n');
+
+    assert.deepEqual(decodeOutput('codex', jsonl), { sessionId: 'abc', text: 'model=mock', actualModel: '' });
+    assert.throws(decodeOutput.bind(null, 'codex', jsonl + '\n{"type":"turn.failed"}'), /失败/);
+    assert.throws(decodeOutput.bind(null, 'json', 'secret'), /^Error: CLI 输出格式错误，需要有效 JSON$/);
+
+    const claude = '{"result":"ok","session_id":"s","modelUsage":{"x":{}}}';
+    assert.deepEqual(decodeOutput('claude', claude), { sessionId: 's', text: 'ok', actualModel: 'x' });
+    const gemini = '{"response":"ok","session_id":"g","stats":{"models":{"x":{},"y":{}}}}';
+    assert.deepEqual(decodeOutput('gemini', gemini), { sessionId: 'g', text: 'ok', actualModel: '' });
+    const antigravity = '{"response":"ok","conversation_id":"a","model":"q"}';
+    assert.deepEqual(decodeOutput('json', antigravity), { sessionId: 'a', text: 'ok', actualModel: 'q' });
+    assert.deepEqual(decodeOutput('text', ' ok '), { sessionId: '', text: 'ok', actualModel: '' });
+}
+
+function verifyCodeBuddy(): void {
+
+    const alias = { requestModelId: 'hy4flash-free' };
+    const providerData = { ...alias, model: 'hy4-flash-free' };
+    const message = { type: 'message', role: 'assistant', sessionId: 's', providerData, text: 'ignored' };
+    const last = { type: 'result', subtype: 'success', is_error: false, result: 'echo', session_id: 's' };
+    const other = { ...message, providerData: { model: 'other' } };
+    const source = JSON.stringify([
+        { ...other, type: 'event' }, { ...other, role: 'user' }, message, message, last
+    ]);
+
+    assert.deepEqual(decodeOutput('claude', source), { text: 'echo', sessionId: 's', actualModel: 'hy4-flash-free' });
+    const missingModel = JSON.stringify([{ ...message, providerData: alias }, { ...last, model: 'ignored' }]);
+    assert.equal(decodeOutput('claude', missingModel).actualModel, '');
+
+    for (const events of [
+        [], [last], [message, last, message], [message, other, last],
+        [message, { ...last, session_id: 'other' }], [message, { ...last, session_id: '' }],
+        [message, { ...last, subtype: 'failure' }], [message, { ...last, is_error: true }],
+        [message, { ...last, is_error: undefined }], [message, { ...last, result: 123 }]
+    ]) {
+        assert.throws(decodeOutput.bind(null, 'claude', JSON.stringify(events)), /^Error: CLI /);
+    }
+}
+
+function verifyCodexRecovery(): void {
+
+    const opening = '{"type":"thread.started","thread_id":"abc"}\n{"type":"turn.started"}\n';
+    const reconnect = '{"type":"error","message":"Reconnecting 1/5... timed out"}\n';
+    const partial = opening + reconnect.repeat(4)
+        + '{"type":"item.completed","item":{"type":"agent_message","text":"first"}}\n'
+        + '{"type":"item.completed","item":{"type":"agent_message","text":"echo"}}\n';
+    const completed = '{"type":"turn.completed"}';
+
+    assert.deepEqual(decodeOutput('codex', partial + completed), { sessionId: 'abc', text: 'echo', actualModel: '' });
+    assert.throws(decodeOutput.bind(null, 'codex', partial), /未完成/);
+    assert.throws(decodeOutput.bind(null, 'codex', partial + '{"type":"turn.failed"}'), /失败/);
+    assert.throws(decodeOutput.bind(null, 'codex', partial + '{"type":"turn.started"}\n' + completed), /未完成/);
+    assert.throws(decodeOutput.bind(null, 'codex', partial + completed + '\n' + reconnect), /结束后/);
+
+    for (const failure of [
+        '{"type":"error","message":"timed out"}',
+        '{"type":"error","message":"Failed Reconnecting"}',
+        '{"type":"error","message":"Reconnecting","success":false}',
+        '{"type":"turn.failed","message":"Reconnecting"}'
+    ]) {
+        assert.throws(decodeOutput.bind(null, 'codex', partial + failure + '\n' + completed), /失败/);
+    }
+}
+
+async function verifyTurn(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const previous = process.env.CODEX_HOME;
+    process.env.CODEX_HOME = root.path;
+
+    try {
+        const id = randomUUID();
+        const timestamp = new Date().toISOString();
+        const day = timestamp.slice(0, 10);
+        const folder = join(root.path, 'sessions', ...day.split('-'));
+        const file = join(folder, 'rollout-' + day + 'T12-00-00-' + id + '.jsonl');
+        const entry = { timestamp, type: 'turn_context', payload: { model: 'model-1' } };
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(file, JSON.stringify(entry) + '\n');
+
+        assert.equal(await codexModel(id, Date.parse(timestamp) - 1), 'model-1');
+        assert.equal(await codexModel(id, Date.parse(timestamp) + 1000), '');
+        assert.equal(await codexModel(randomUUID(), Date.parse(timestamp)), '');
+    } finally {
+        if (previous === undefined) {
+            delete process.env.CODEX_HOME;
+        } else {
+            process.env.CODEX_HOME = previous;
+        }
+    }
+}
+
+test('CLI 只探测版本和帮助，原样传参，两组任务并行独立续接', isolateSessions);
+test('拒绝续接串话、选项注入和无法识别的包装脚本', rejectBadInputs);
+test('仅按固定路径解释 DSH 包装的启动入口与配置', probeHarness);
+test('CLI 中断、超时、输出上限和脱敏诊断', boundRuns);
+test('取消父进程时终止模拟 CLI 的子进程', cancelTree);
+test('解析各 CLI 的结构化结果，忽略正文中的模型声明', verifyOutput);
+test('CodeBuddy 仅采信终末结果及同会话助手的实际模型', verifyCodeBuddy);
+test('Codex 明确重连后须在原轮完成，其他错误始终阻断', verifyCodexRecovery);
+test('Codex 仅采信对应会话当前轮次的 turn_context', verifyTurn);

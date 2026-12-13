@@ -2,6 +2,8 @@ import { Component, type ChangeEvent, type FormEvent, type KeyboardEvent, type R
 import { Check, FilePlus2, Keyboard, LayoutTemplate, Save, TriangleAlert } from 'lucide-react';
 import type { TaskSnapshot } from '../shared/contracts';
 import { errorText, saveDraft } from './api';
+import type { CliChoice } from '../shared/cli';
+import { ModelPicker } from './ModelPicker';
 
 interface EditorProps {
     task: TaskSnapshot;
@@ -27,6 +29,7 @@ export class Editor extends Component<EditorProps> {
     public state = {
         title: this.initial.title,
         content: this.initial.content,
+        choices: [] as CliChoice[],
         error: '',
         bBusy: false
     };
@@ -41,12 +44,21 @@ export class Editor extends Component<EditorProps> {
         this.setState({ content: event.target.value }, this.checkDirty);
     }
 
+    private changeModels(choices: CliChoice[]): void {
+
+        this.setState({ choices }, this.checkDirty);
+    }
+
     private checkDirty(): void {
 
         let bDirty = this.state.title !== this.initial.title;
 
         if (!bDirty) {
             bDirty = this.state.content !== this.initial.content;
+        }
+
+        if (!bDirty) {
+            bDirty = this.state.choices.length > 0;
         }
 
         this.props.onDirty(bDirty);
@@ -110,7 +122,7 @@ export class Editor extends Component<EditorProps> {
                 const result = await saveDraft(this.initial, {
                     title: this.state.title.trim(),
                     content: this.state.content
-                });
+                }, this.state.choices);
 
                 this.props.onSaved(result);
             } catch (error) {
@@ -165,9 +177,10 @@ export class Editor extends Component<EditorProps> {
                         </div>
                     </div>
                 </div>
+                {bNew && <ModelPicker choices={this.state.choices} bDisabled={bBusy} change={this.changeModels.bind(this)} />}
                 {error && <div role="alert" className="error"><TriangleAlert size={16} />{error}</div>}
                 <footer className="actions">
-                    <span className="hint"><Keyboard size={16} /> Ctrl + Enter 快速保存</span>
+                    <span className="hint"><Keyboard size={16} /> {bBusy ? '正在处理，请稍候…' : 'Ctrl + Enter 快速保存'}</span>
                     {!bNew && <button type="button" className="secondary" onClick={this.props.onCancel} disabled={bBusy}>取消</button>}
                     <button className="primary" disabled={bBusy}>
                         {bNew ? <Save size={17} /> : <Check size={17} />}

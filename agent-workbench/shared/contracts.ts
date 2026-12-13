@@ -1,3 +1,5 @@
+import type { CliBinding } from './cli.js';
+
 export interface DraftInput {
     title: string;
 
@@ -40,6 +42,8 @@ export interface TaskSnapshot extends TaskSummary {
     content: string;
 
     events: TaskEvent[];
+
+    bindings?: CliBinding[];
 }
 
 export interface Settings {

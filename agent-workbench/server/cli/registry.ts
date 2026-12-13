@@ -1,0 +1,316 @@
+import { randomUUID } from 'node:crypto';
+import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import type { CliCheck, CliConfig, CliEntry, CliModel, CliOverview, CliProposal, CliTemplate, Verification } from '../../shared/cli.js';
+import { sameExecution } from '../../shared/cli.js';
+import { Problem } from '../problem.js';
+import { validateConfig } from './config.js';
+import { cliTemplates, locate, propose, searchDirectories } from './templates.js';
+
+export { validateConfig };
+
+function freshEntry(config: CliConfig): CliEntry {
+
+    const check = { bReady: false, version: '', message: '尚未检查', checkedAt: '' };
+
+    return { config, check, verifications: [] };
+}
+
+function sameModel(left: CliModel, right: CliModel): boolean {
+
+    return left.model === right.model && left.provider === right.provider;
+}
+
+function samePath(path: string, entry: CliEntry): boolean {
+
+    return entry.config.executable.toLowerCase() === path.toLowerCase();
+}
+
+function requireEntry(entries: CliEntry[], id: string): CliEntry {
+
+    let result;
+
+    for (const entry of entries) {
+        if (entry.config.id === id) {
+            result = entry;
+            break;
+        }
+    }
+
+    if (result === undefined) {
+        throw new Problem(404, 'CLI 配置不存在。');
+    }
+
+    return result;
+}
+
+function current(entries: CliEntry[], id: string, revision: number): CliEntry {
+
+    const entry = requireEntry(entries, id);
+
+    if (entry.config.revision !== revision) {
+        throw new Problem(409, 'CLI 配置已变更，请刷新后重试。');
+    }
+
+    return entry;
+}
+
+function validateReceipt(receipt: CliCheck): void {
+
+    if (typeof receipt.bReady !== 'boolean' || typeof receipt.version !== 'string') {
+        throw new Error();
+    }
+
+    if (typeof receipt.checkedAt !== 'string' || typeof receipt.message !== 'string') {
+        throw new Error();
+    }
+}
+
+function validateVerification(config: CliConfig, result: Verification): void {
+
+    if (typeof result.bPassed !== 'boolean' || typeof result.bSession !== 'boolean') {
+        throw new Error();
+    }
+
+    if (    typeof result.checkedAt !== 'string'
+        ||  typeof result.message !== 'string'
+        ||  typeof result.actualModel !== 'string') {
+        throw new Error();
+    }
+
+    if (!config.models.some(sameModel.bind(null, result))) {
+        throw new Problem(400, '验证结果与配置中的模型不匹配。');
+    }
+}
+
+function readEntries(path: string): CliEntry[] {
+
+    const entries: CliEntry[] = [];
+    const ids = new Set<string>();
+
+    try {
+        const file = lstatSync(path);
+
+        if (!file.isFile()) {
+            throw new Error();
+        }
+
+        if (file.nlink !== 1) {
+            throw new Error();
+        }
+
+        const data = JSON.parse(readFileSync(path, 'utf8'));
+
+        if (data.schema !== 1) {
+            throw new Error();
+        }
+
+        if (!Array.isArray(data.entries)) {
+            throw new Error();
+        }
+
+        for (const item of data.entries) {
+            const config = validateConfig(item.config);
+
+            if (!config.id) {
+                throw new Error();
+            }
+
+            if (ids.has(config.id)) {
+                throw new Error();
+            }
+
+            ids.add(config.id);
+            validateReceipt(item.check);
+
+            if (!Array.isArray(item.verifications)) {
+                throw new Error();
+            }
+
+            for (const result of item.verifications) {
+                validateVerification(config, result);
+            }
+
+            entries.push({ config, check: item.check, verifications: item.verifications });
+        }
+    } catch {
+        throw new Problem(500, '无法读取 CLI 配置，请备份并检查 Saved/Core/cli-configs.json。');
+    }
+
+    return entries;
+}
+
+function discover(entries: CliEntry[], templates: CliTemplate[]): void {
+
+    const directories = searchDirectories();
+
+    for (const item of templates) {
+        const executable = locate(item, directories);
+
+        if (!executable) {
+            continue;
+        }
+
+        if (entries.some(samePath.bind(null, executable))) {
+            continue;
+        }
+
+        const config = validateConfig({ ...item.config, executable, id: randomUUID(), revision: 1 });
+        entries.push(freshEntry(config));
+    }
+}
+
+export class CliRegistry {
+    private readonly path: string;
+
+    public constructor(savedRoot: string) {
+
+        if (!isAbsolute(savedRoot)) {
+            throw new Problem(500, 'Saved 目录必须使用绝对路径。');
+        }
+
+        const core = join(savedRoot, 'Core');
+        this.path = join(core, 'cli-configs.json');
+
+        for (const folder of [savedRoot, core]) {
+            mkdirSync(folder, { recursive: true });
+
+            if (!lstatSync(folder).isDirectory()) {
+                throw new Problem(500, 'CLI 存储路径必须为普通目录。');
+            }
+        }
+
+        // 空列表也是用户已保存的状态。仅文件不存在时自动发现。
+        if (lstatSync(this.path, { throwIfNoEntry: false }) === undefined) {
+            const entries: CliEntry[] = [];
+            discover(entries, cliTemplates());
+            this.write(entries);
+        }
+    }
+
+    private write(entries: CliEntry[]): void {
+
+        const pending = this.path + '.' + randomUUID() + '.tmp';
+        const data = JSON.stringify({ schema: 1, entries }, null, 2) + '\n';
+
+        try {
+            writeFileSync(pending, data, { flag: 'wx', flush: true });
+
+            try {
+                renameSync(pending, this.path);
+            } catch (error) {
+                unlinkSync(pending);
+                throw error;
+            }
+        } catch {
+            throw new Problem(500, '无法写入 CLI 配置，请检查磁盘空间和目录权限。');
+        }
+    }
+
+    public overview(): CliOverview {
+
+        return { entries: readEntries(this.path), templates: cliTemplates() };
+    }
+
+    public scan(): CliOverview {
+
+        const overview = this.overview();
+        const size = overview.entries.length;
+        discover(overview.entries, overview.templates);
+
+        if (overview.entries.length !== size) {
+            this.write(overview.entries);
+        }
+
+        return overview;
+    }
+
+    public get(id: string): CliEntry {
+
+        return requireEntry(readEntries(this.path), id);
+    }
+
+    public save(input: unknown): CliEntry {
+
+        const config = validateConfig(input);
+        const entries = readEntries(this.path);
+        const entry = freshEntry(config);
+
+        if (config.id) {
+            const original = current(entries, config.id, config.revision);
+
+            if (sameExecution(original.config, config)) {
+                entry.check = original.check;
+                entry.verifications = original.verifications;
+            }
+
+            entries[entries.indexOf(original)] = entry;
+        } else {
+            config.id = randomUUID();
+            entries.push(entry);
+        }
+
+        config.revision++;
+        this.write(entries);
+
+        return entry;
+    }
+
+    public remove(id: string, revision: number): void {
+
+        const entries = readEntries(this.path);
+        const entry = current(entries, id, revision);
+        entries.splice(entries.indexOf(entry), 1);
+        this.write(entries);
+    }
+
+    public suggest(query: string): CliProposal {
+
+        if (typeof query !== 'string') {
+            throw new Problem(400, 'CLI 名称或路径应为文本。');
+        }
+
+        if (query.length > 1024) {
+            throw new Problem(400, '请输入不超过 1024 个字符的 CLI 名称或路径。');
+        }
+
+        return propose(query, cliTemplates());
+    }
+
+    public checked(id: string, revision: number, check: CliCheck): CliEntry {
+
+        const entries = readEntries(this.path);
+        const entry = current(entries, id, revision);
+        validateReceipt(check);
+
+        if (!check.bReady) {
+            entry.verifications = [];
+        } else if (entry.check.version !== check.version) {
+            entry.verifications = [];
+        }
+
+        entry.check = check;
+        this.write(entries);
+
+        return entry;
+    }
+
+    public verified(id: string, revision: number, result: Verification): CliEntry {
+
+        const entries = readEntries(this.path);
+        const entry = current(entries, id, revision);
+        validateVerification(entry.config, result);
+
+        const index = entry.verifications.findIndex(sameModel.bind(null, result));
+
+        if (index === -1) {
+            entry.verifications.push(result);
+        } else {
+            entry.verifications[index] = result;
+        }
+
+        this.write(entries);
+
+        return entry;
+    }
+}

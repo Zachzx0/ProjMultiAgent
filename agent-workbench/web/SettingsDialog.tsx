@@ -1,9 +1,11 @@
 import { Component, createRef, type FormEvent, type ReactElement, type SyntheticEvent } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { ChevronRight, SlidersHorizontal, SquareTerminal, X } from 'lucide-react';
 import { loadSettings, saveSettings, errorText } from './api';
 
 interface DialogProps {
     close: () => void;
+
+    showCli: () => void;
 }
 
 export class SettingsDialog extends Component<DialogProps> {
@@ -74,6 +76,9 @@ export class SettingsDialog extends Component<DialogProps> {
                 <button aria-label="关闭设置" className="icon" disabled={bBusy} onClick={this.props.close}><X size={19} /></button>
             </div>
             <p className="description">设置每轮任务的复审上限，范围为 1 至 20 次。达到上限仍有分歧时，交由你裁决。</p>
+            <button className="settings cli-link" disabled={bBusy} onClick={this.props.showCli}>
+                <SquareTerminal size={17} />CLI 管理<ChevronRight size={16} />
+            </button>
             {error && <p className="error" role="alert">{error}</p>}
             {bLoaded && <form onSubmit={this.save.bind(this)}>
                 <label className="setting-row">方案复审上限

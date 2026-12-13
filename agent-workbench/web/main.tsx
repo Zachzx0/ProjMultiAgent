@@ -8,6 +8,7 @@ import { Sidebar } from './Sidebar';
 import { Details } from './Details';
 import { SettingsDialog } from './SettingsDialog';
 import './style.css';
+import { CliManager } from './cli/CliManager';
 
 function emptyTask(): TaskSnapshot {
 
@@ -37,6 +38,7 @@ class Workbench extends Component {
         bOnline: false,
         bReady: false,
         bSettings: false,
+        bCli: false,
         bSidebar: !window.matchMedia('(max-width: 760px)').matches
     };
 
@@ -224,6 +226,17 @@ class Workbench extends Component {
         this.setState({ bSettings: false });
     }
 
+    private openCli(): void {
+
+        this.hideMobile();
+        this.setState({ bCli: true });
+    }
+
+    private closeCli(): void {
+
+        this.setState({ bCli: false });
+    }
+
     private hideMobile(): void {
 
         if (window.matchMedia('(max-width: 760px)').matches) {
@@ -276,6 +289,7 @@ class Workbench extends Component {
 
         return <div className={bSidebar ? 'app expanded' : 'app'}>
             <Sidebar tasks={tasks} activeId={task.id} choose={this.choose.bind(this)}
+                showCli={this.openCli.bind(this)}
                 showSettings={this.openSettings.bind(this)} onClose={this.toggleSidebar.bind(this)} />
             {bSidebar && <button className="scrim" aria-label="收起导航" onClick={this.toggleSidebar.bind(this)} />}
             <div className="surface">
@@ -297,7 +311,8 @@ class Workbench extends Component {
                     {this.workspace()}
                 </main>
             </div>
-            {bSettings && <SettingsDialog close={this.closeSettings.bind(this)} />}
+            {bSettings && <SettingsDialog close={this.closeSettings.bind(this)} showCli={this.openCli.bind(this)} />}
+            {this.state.bCli && <CliManager close={this.closeCli.bind(this)} />}
         </div>;
     }
 }

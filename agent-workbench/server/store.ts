@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { isReviewLimit } from '../shared/contracts.js';
 import type { DraftInput, DraftUpdate, NoteInput, Settings, TaskSnapshot, TaskSummary } from '../shared/contracts.js';
 import { Problem } from './problem.js';
+import type { CliBinding } from '../shared/cli.js';
 import { appendNote, initializeTask, readListEntry, readSnapshot, transact, updateDraft } from './storage/tasks.js';
 
 const taskId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -166,7 +167,7 @@ export class WorkbenchStore {
         return transact(this.databasePath(id), false, readSnapshot.bind(null, id));
     }
 
-    public create(input: DraftInput): TaskSnapshot {
+    public create(input: DraftInput, bindings: CliBinding[] = []): TaskSnapshot {
 
         const id = randomUUID();
         const directory = join(this.conversations, id);
@@ -174,7 +175,7 @@ export class WorkbenchStore {
 
         // 先关闭已提交的数据库，再让任务列表看见它。
         const pending = join(directory, 'pending.sqlite');
-        const snapshot = transact(pending, true, initializeTask.bind(null, id, input));
+        const snapshot = transact(pending, true, initializeTask.bind(null, id, input, bindings));
         renameSync(pending, join(directory, 'task.sqlite'));
 
         return snapshot;
