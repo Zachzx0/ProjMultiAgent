@@ -11,7 +11,7 @@ import { expectedSequence, noteInput } from './input.js';
 import { Problem } from './problem.js';
 import type { WorkbenchStore } from './store.js';
 import { changeTeam, nameOf, requireStage, type AgentCommand, type TeamChange } from './team.js';
-import { captureBaseline } from './versioning.js';
+import { prepareBaseline } from './versioning.js';
 
 type Fields = Record<string, unknown>;
 
@@ -236,7 +236,7 @@ export class AgentActions {
 
             if (status === 'running') {
                 if (execution.stage === 'apply') {
-                    execution.gitBase = captureBaseline(execution.directory, execution.changes, this.savedRoot);
+                    prepareBaseline(execution, this.savedRoot);
                 }
             }
 

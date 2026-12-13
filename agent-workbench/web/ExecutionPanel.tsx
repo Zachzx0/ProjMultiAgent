@@ -2,6 +2,7 @@ import { Component, type ChangeEvent, type ReactElement } from 'react';
 import { canRetryFresh, type Execution, type Review } from '../shared/contracts';
 import { errorText, executeTask, type LaunchOptions } from './api';
 import { GitPanel } from './GitPanel';
+import { stepLabel } from './ProjectChecks';
 import { StreamPreview } from './StreamPreview';
 import { Launch } from './Launch';
 import { Changes } from './Changes';
@@ -18,6 +19,33 @@ function conclusion(review: Review, index: number): ReactElement {
         <br />{review.reason}</p>;
 }
 
+function checks(state: Execution): ReactElement {
+
+    const { profile, bBuild, bTest, repairLimit = 0, repairRound = 0 } = state;
+    let build = 'npm run build';
+    let test = 'npm test';
+
+    if (profile) {
+        build = '未配置';
+        test = '未配置';
+
+        if (profile.build) {
+            build = stepLabel(profile.build);
+        }
+
+        if (profile.test) {
+            test = stepLabel(profile.test);
+        }
+    }
+
+    return <>
+        {profile && <p>项目配置 · {profile.name}</p>}
+        {bBuild && <p>写入后构建 · {build}</p>}
+        {bTest && <p>写入后测试 · {test}</p>}
+        {(bBuild || bTest) && <p>自动修复 · {repairLimit ? repairRound + ' / ' + repairLimit + ' 轮' : '关闭'}</p>}
+    </>;
+}
+
 function output(state: Execution): ReactElement {
 
     const bDone = state.stage === 'done';
@@ -28,6 +56,7 @@ function output(state: Execution): ReactElement {
             <summary>{bDone ? '执行结果' : '候选成果'}</summary><pre>{state.result}</pre>
         </details>}
         <Changes items={state.changes} />
+        {state.repairLog && <details><summary>修复日志</summary><pre>{state.repairLog}</pre></details>}
         {state.reviews.length > 0 && <details>
             <summary>复审结论（{state.reviews.length}）</summary>{state.reviews.map(conclusion)}
         </details>}
@@ -67,6 +96,13 @@ export class ExecutionPanel extends Component<ProgressProps> {
         }
     }
 
+    private confirmChecks(): void {
+
+        if (window.confirm('请先检查磁盘上的脚本及其改动。确认后将继续执行，仅授权本任务，不会覆盖项目已保存配置。确定继续吗？')) {
+            void this.run('confirm_checks');
+        }
+    }
+
     private controls(state: Execution): ReactElement {
 
         const { task, bDisabled } = this.props;
@@ -90,7 +126,17 @@ export class ExecutionPanel extends Component<ProgressProps> {
                     {resume}
                 </div>;
             } else if (task.status === 'execution_failed') {
-                if (state.stage === 'apply') {
+                if (    state.stage === 'build'
+                    ||  state.stage === 'test') {
+                    if (state.pendingHash) {
+                        controls = <div className="decision">
+                            <button className="secondary" disabled={bDisabled}
+                                onClick={this.run.bind(this, 'resume', undefined)}>重新核对脚本</button>
+                            <button className="primary" disabled={bDisabled}
+                                onClick={this.confirmChecks.bind(this)}>确认脚本变更并继续</button>
+                        </div>;
+                    }
+                } else if (state.stage === 'apply') {
                     controls = <div className="decision">
                         <p>重新生成改动会让模型重新读取项目，生成新改动并在复审通过后写入。</p>
                         <button className="secondary" disabled={bDisabled}
@@ -140,8 +186,7 @@ export class ExecutionPanel extends Component<ProgressProps> {
                     {execution.message === 'CLI 执行失败（退出码 -4058）' &&
                         <p>上次启动时找不到程序或工作目录。请核对项目路径。若桌面版 Codex 已更新，继续执行时会尝试修复入口并按需复验模型，可能消耗额度。</p>}
                     <p>{execution.directory || '仅在会话中交付'}</p>
-                    {execution.bBuild && <p>写入后构建 · npm run build</p>}
-                    {execution.bTest && <p>写入后测试 · npm test</p>}
+                    {checks(execution)}
                 </div>
                 {error && <div role="alert" className="error">{error}</div>}
                 {this.controls(execution)}

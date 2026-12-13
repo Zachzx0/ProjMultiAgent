@@ -1,6 +1,7 @@
 import { Component, createRef, type ChangeEvent, type KeyboardEvent, type ReactElement } from 'react';
 import { FolderOpen, Play } from 'lucide-react';
-import { describeAgent, describeOptions, type CliBinding, type CliChoice, type CliOverview } from '../shared/cli';
+import { chooseModel, describeAgent, describeOptions, taskOptions, type CliBinding, type CliChoice, type CliOverview } from '../shared/cli';
+import { ProjectChecks } from './ProjectChecks';
 import { chooseDirectory, errorText, executionEnabled, request, type LaunchOptions } from './api';
 import './execution.css';
 
@@ -55,19 +56,21 @@ function modelRole(name: string, index: number): ReactElement {
 }
 
 export class Launch extends Component<LaunchProps> {
+    private readonly checks = createRef<ProjectChecks>();
+
     private readonly dialog = createRef<HTMLDialogElement>();
 
     private attempt = 0;
 
     public state = {
         names: [] as string[], directory: '', bChoosing: false, bEnabled: false, error: '',
-        bBuild: false, bTest: false
+        bEditing: false
     };
 
     private async checkService(): Promise<void> {
 
         const attempt = ++this.attempt;
-        this.setState({ names: [], bEnabled: false, error: '', bBuild: false, bTest: false });
+        this.setState({ names: [], bEnabled: false, error: '', bEditing: false });
 
         try {
             const bEnabled = await executionEnabled();
@@ -125,9 +128,16 @@ export class Launch extends Component<LaunchProps> {
     private submit(): void {
 
         if (this.state.bEnabled) {
-            const { directory, bBuild, bTest } = this.state;
+            const directory = this.state.directory.trim();
+            const checks = this.checks.current;
+            let options: LaunchOptions = { directory, bBuild: false, bTest: false };
+
+            if (checks) {
+                options = checks.options();
+            }
+
             this.close();
-            void this.props.launch({ directory: directory.trim(), bBuild, bTest });
+            void this.props.launch(options);
         }
     }
 
@@ -146,18 +156,25 @@ export class Launch extends Component<LaunchProps> {
 
     private change(event: ChangeEvent<HTMLInputElement>): void {
 
-        this.setState({ directory: event.target.value, error: '', bBuild: false, bTest: false });
+        this.setState({ directory: event.target.value, error: '' });
     }
 
-    private toggleScript(event: ChangeEvent<HTMLInputElement>): void {
+    private edit(bEditing: boolean): void {
 
-        const { name, checked } = event.currentTarget;
+        this.setState({ bEditing });
+    }
 
-        if (name === 'build') {
-            this.setState({ bBuild: checked });
-        } else {
-            this.setState({ bTest: checked });
+    private author(): CliChoice {
+
+        const { bindings, choices = [] } = this.props;
+        let author = choices[0];
+
+        if (bindings) {
+            const binding = bindings[0];
+            author = { ...chooseModel(binding.config, binding.verification), ...taskOptions(binding) };
         }
+
+        return author;
     }
 
     private async browse(): Promise<void> {
@@ -170,7 +187,7 @@ export class Launch extends Component<LaunchProps> {
 
             if (attempt === this.attempt) {
                 if (directory) {
-                    this.setState({ directory, bBuild: false, bTest: false });
+                    this.setState({ directory });
                 }
             }
         } catch (error) {
@@ -200,6 +217,10 @@ export class Launch extends Component<LaunchProps> {
 
         if (!bUnavailable) {
             bUnavailable = bChoosing;
+        }
+
+        if (!bUnavailable) {
+            bUnavailable = this.state.bEditing;
         }
 
         let bDisabled = this.props.bDisabled;
@@ -238,13 +259,9 @@ export class Launch extends Component<LaunchProps> {
                 {directory.trim() && <section>
                     <p className="target">将写入 {directory.trim()}</p>
                     <p>最多 256 项改动，单个 UTF-8 文件上限 8 MiB。删除或重命名文件必须人工采纳。</p>
-                    <p>仅对可信项目和代码勾选。写入后将在指定目录运行所选脚本，失败时仍保留已写入的文件。</p>
-                    <div className="scripts">
-                        <label><input type="checkbox" name="build" checked={this.state.bBuild} disabled={bUnavailable}
-                            onChange={this.toggleScript.bind(this)} />构建 · npm run build</label>
-                        <label><input type="checkbox" name="test" checked={this.state.bTest} disabled={bUnavailable}
-                            onChange={this.toggleScript.bind(this)} />测试 · npm test</label>
-                    </div>
+                    <p>仅对可信项目和代码勾选。写入后会按配置运行所选命令，失败时仍保留已写入的文件。</p>
+                    {bEnabled && <ProjectChecks key={directory.trim()} ref={this.checks} directory={directory.trim()}
+                        bChoosing={bChoosing} author={this.author()} onEdit={this.edit.bind(this)} />}
                 </section>}
                 {error && <div role="alert" className="error">{error}</div>}
                 <footer className="actions">

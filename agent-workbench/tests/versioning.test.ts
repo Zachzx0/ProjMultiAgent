@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Execution } from '../shared/contracts.js';
 import { Problem } from '../server/problem.js';
-import { applyChanges, prepareChanges } from '../server/project.js';
-import { captureBaseline, commitChanges, previewDiff, revertChanges } from '../server/versioning.js';
+import { applyChanges, matchesWrites, prepareChanges, recordWrites } from '../server/project.js';
+import { captureBaseline, commitChanges, prepareBaseline, previewDiff, revertChanges } from '../server/versioning.js';
 
 const prefix = join(tmpdir(), 'workbench-git-');
 const edit = { path: 'edit', before: 'old', after: 'new' };
@@ -106,5 +106,45 @@ function rejectDrift(): void {
     assert.throws(commitChanges.bind(null, state, saved, 'drift'), /HEAD/);
 }
 
+function repairFiles(): void {
+
+    using temporary = mkdtempDisposableSync(prefix);
+    const directory = temporary.path;
+    const saved = join(directory, 'Saved');
+    initialize(directory);
+    const changes = prepareChanges(directory, [
+        edit, { operation: 'rename', path: 'move', destination: 'renamed' }
+    ], saved);
+    const state = { directory, changes } as Execution;
+    prepareBaseline(state, saved);
+    const original = state.gitBase;
+    applyChanges(directory, changes, saved);
+    recordWrites(state);
+
+    state.changes = prepareChanges(directory, [
+        { path: 'renamed', before: 'old', after: 'fixed' },
+        { path: 'additional', before: '', after: 'new file' }
+    ], saved);
+    prepareBaseline(state, saved);
+    assert.ok(original);
+    assert.equal(state.gitBase, original);
+    applyChanges(directory, state.changes, saved);
+    recordWrites(state);
+    assert.equal(matchesWrites(state, saved), true);
+    const diff = previewDiff(state, saved);
+    assert.match(diff, /\+new file/);
+    assert.match(diff, /\+fixed/);
+    assert.match(diff, /a\/edit/);
+    writeFileSync(join(directory, 'edit'), 'user update');
+    assert.equal(matchesWrites(state, saved), false);
+    assert.throws(commitChanges.bind(null, state, saved, 'conflict'), /变化/);
+    writeFileSync(join(directory, 'edit'), 'new');
+    state.commitId = commitChanges(state, saved, 'combined');
+    assert.equal(git(directory, 'show', 'HEAD:renamed'), 'fixed');
+    assert.equal(git(directory, 'show', 'HEAD:edit'), 'new');
+    assert.equal(git(directory, 'status', '--porcelain'), '');
+}
+
+test('修复保留初始基线，跨轮检查、预览并提交全部任务路径', repairFiles);
 test('preview, commit and revert only task paths while preserving unrelated staged edits', roundTrip);
 test('missing repository, local edits and a moved HEAD prevent unsafe commits', rejectDrift);

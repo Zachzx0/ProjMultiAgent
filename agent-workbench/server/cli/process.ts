@@ -11,6 +11,8 @@ interface Command {
     args: string[];
 
     env: NodeJS.ProcessEnv;
+
+    bVerbatim?: boolean;
 }
 
 const maxBytes = 4 * 1024 * 1024;
@@ -365,7 +367,8 @@ async function launch(
 
     try {
         child = spawn(command.file, command.args, {
-            cwd, env: command.env, windowsHide: true, shell: false, detached: process.platform !== 'win32'
+            cwd, env: command.env, windowsHide: true, shell: false, detached: process.platform !== 'win32',
+            windowsVerbatimArguments: command.bVerbatim ?? false
         });
     } catch (error) {
         throw new Error(launchMessage(error, cwd));
@@ -419,6 +422,14 @@ export async function runProjectScript(
         args.push('test');
     }
 
+    await launchProject(process.execPath, args, cwd, signal, output, 600000, false);
+}
+
+export async function launchProject(
+    file: string, args: string[], cwd: string, signal: AbortSignal, output: OutputSink,
+    timeout: number, bVerbatim: boolean
+): Promise<void> {
+
     const env: NodeJS.ProcessEnv = { CI: 'true', NO_COLOR: '1', npm_config_update_notifier: 'false' };
 
     for (const key of ['PATH', 'PATHEXT', 'SystemRoot', 'ComSpec', 'HOME', 'USERPROFILE', 'TEMP', 'TMP',
@@ -426,7 +437,7 @@ export async function runProjectScript(
         env[key] = process.env[key];
     }
 
-    const command = { file: process.execPath, args, env };
+    const command = { file, args, env, bVerbatim };
 
-    await launch(command, cwd, '', signal, 600000, false, output, 16 * 1024 * 1024);
+    await launch(command, cwd, '', signal, timeout, false, output, 16 * 1024 * 1024);
 }

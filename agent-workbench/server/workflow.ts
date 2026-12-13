@@ -1,6 +1,7 @@
 import { describeAgent, type CliBinding } from '../shared/cli.js';
 import type { ChatMessage, Execution, ProjectChange, Review, Settings, TaskSnapshot } from '../shared/contracts.js';
 import { Problem } from './problem.js';
+import { checkLabel } from './checks.js';
 
 const stages = new Map([
     ['plan', '制定方案'], ['plan_review', '方案复审'], ['code', '执行方案'],
@@ -58,17 +59,20 @@ export function dispatchMessage(state: Execution, team: CliBinding[]): string {
 
     let text = '正在核对文件版本并写入项目。';
 
-    if (state.stage === 'build') {
-        text = '正在运行 npm run build。';
-    } else if (state.stage === 'test') {
-        text = '正在运行 npm test。';
+    if (    state.stage === 'build'
+        ||  state.stage === 'test') {
+        text = '正在运行 ' + checkLabel(state) + '。';
     } else if (state.stage !== 'apply') {
         if (!team[0]) {
             throw new Problem(409, '缺少已验证的执行成员。');
         }
 
         const { config, verification } = team[0];
-        const prefix = stageTitle(state) + ' · 第 ' + state.round + ' 轮 · ';
+        let prefix = stageTitle(state) + ' · 第 ' + state.round + ' 轮 · ';
+
+        if (state.repairRound) {
+            prefix = '自动修复 ' + state.repairRound + '/' + state.repairLimit + ' · ' + prefix;
+        }
         text = prefix + '主办 · ' + describeAgent(config, verification);
 
         if (isReview(state)) {

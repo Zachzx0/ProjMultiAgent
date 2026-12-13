@@ -1,5 +1,6 @@
 import type { DraftInput, Settings, TaskSnapshot, TaskSummary } from '../shared/contracts';
 import type { CliChoice } from '../shared/cli';
+import type { ProfileInfo, ProjectProfile, ProjectRecommendation } from '../shared/project';
 
 export interface DraftForm extends DraftInput {
     choices: CliChoice[];
@@ -11,6 +12,25 @@ export interface LaunchOptions {
     bBuild: boolean;
 
     bTest: boolean;
+
+    profileRevision?: string;
+
+    repairLimit?: number;
+}
+
+export function loadProfile(directory: string): Promise<ProfileInfo> {
+
+    return submit('/api/project/profile', 'POST', { directory });
+}
+
+export function saveProfile(directory: string, profile: ProjectProfile, expectedRevision: string): Promise<ProfileInfo> {
+
+    return submit('/api/project/save', 'POST', { directory, profile, expectedRevision, confirmed: true });
+}
+
+export function analyzeProfile(directory: string, author: CliChoice): Promise<ProjectRecommendation> {
+
+    return submit('/api/project/analyze', 'POST', { directory, choices: [author], confirmed: true });
 }
 
 export async function request<T>(url: string, options: RequestInit): Promise<T> {

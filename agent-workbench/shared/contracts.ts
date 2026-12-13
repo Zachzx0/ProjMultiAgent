@@ -1,5 +1,6 @@
 import type { CliBinding, CliChoice } from './cli.js';
 import type { CliTimeouts } from './timeouts.js';
+import type { ProjectProfile } from './project.js';
 
 export interface DraftInput {
     title: string;
@@ -123,7 +124,29 @@ export interface Review {
     reason: string;
 }
 
+export interface AppliedFile {
+    path: string;
+
+    original: string;
+
+    current: string;
+}
+
 export interface Execution {
+    profile?: ProjectProfile;
+
+    profileHash?: string;
+
+    repairLimit?: number;
+
+    repairRound?: number;
+
+    repairLog?: string;
+
+    appliedFiles?: AppliedFile[];
+
+    pendingHash?: string;
+
     memberInstructions?: Record<string, string[]>;
 
     bBuild?: boolean;

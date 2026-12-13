@@ -4,7 +4,7 @@ import {
     unlinkSync, writeFileSync
 } from 'node:fs';
 import { dirname, join, parse, resolve, sep } from 'node:path';
-import type { ProjectChange } from '../shared/contracts.js';
+import type { AppliedFile, Execution, ProjectChange } from '../shared/contracts.js';
 import { Problem } from './problem.js';
 
 const maxBytes = 8 * 1024 * 1024;
@@ -507,6 +507,94 @@ export function alreadyApplied(directory: string, changes: ProjectChange[], save
     }
 
     return bApplied;
+}
+
+function recordFile(files: Map<string, AppliedFile>, path: string, original: string, current: string): void {
+
+    path = path.replaceAll('\\', '/');
+    const key = path.toUpperCase();
+    const prior = files.get(key);
+
+    if (prior) {
+        prior.current = current;
+    } else {
+        files.set(key, { path, original, current });
+    }
+}
+
+export function checkRepairPaths(state: Execution): void {
+
+    const names = new Map<string, string>();
+
+    for (const item of state.appliedFiles ?? []) {
+        names.set(item.path.toUpperCase(), item.path);
+    }
+
+    for (const change of state.changes) {
+        for (const path of [change.path, change.destination]) {
+            if (path) {
+                const normalized = path.replaceAll('\\', '/');
+                const original = names.get(normalized.toUpperCase());
+
+                if (original !== undefined) {
+                    if (original !== normalized) {
+                        throw new Problem(409, '修复路径与已写入路径的大小写不一致，请重新生成改动。');
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 每轮只提交本次增量给复审。单独保留各路径的初始版本与最后落盘版本，供恢复和 Git 使用。
+export function recordWrites(state: Execution): void {
+
+    const files = new Map<string, AppliedFile>();
+
+    for (const prior of state.appliedFiles ?? []) {
+        files.set(prior.path.toUpperCase(), prior);
+    }
+
+    for (const change of state.changes) {
+        if (change.outputDigest === undefined) {
+            throw new Problem(409, '缺少已复审的文件版本。');
+        }
+
+        if (change.destination !== undefined) {
+            recordFile(files, change.path, change.digest, '');
+            recordFile(files, change.destination, '', change.outputDigest);
+        } else {
+            recordFile(files, change.path, change.digest, change.outputDigest);
+        }
+    }
+
+    state.appliedFiles = Array.from(files.values());
+}
+
+export function matchesWrites(state: Execution, savedRoot: string): boolean {
+
+    let bMatches = true;
+
+    if (state.appliedFiles) {
+        const root = projectDirectory(state.directory, savedRoot);
+
+        try {
+            for (const file of state.appliedFiles) {
+                const path = targetPath(root, file.path, savedRoot);
+
+                if (readPlan(path).digest !== file.current) {
+                    bMatches = false;
+                    break;
+                }
+            }
+        } catch (error) {
+            throw projectProblem(error);
+        }
+    } else {
+        bMatches = alreadyApplied(state.directory, state.changes, savedRoot);
+    }
+
+    return bMatches;
 }
 
 function ensureParents(root: string, plan: FilePlan, created: string[], savedRoot: string): void {

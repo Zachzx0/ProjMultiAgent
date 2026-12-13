@@ -13,6 +13,9 @@ import { WorkbenchStore } from './store.js';
 import { CliService, readChoices } from './cli/service.js';
 import { checkpoint } from './workflow.js';
 import { commitChanges, previewDiff, revertChanges } from './versioning.js';
+import { projectDirectory } from './project.js';
+import { readProfile, saveProfile } from './profiles.js';
+import { recommendProfile } from './advisor.js';
 
 function checkLocalRequest(request: IncomingMessage): void {
 
@@ -142,7 +145,9 @@ class WorkbenchApi {
         const edit = /^PUT \/api\/tasks\/([\w-]+)$/.exec(route);
         const note = /^POST \/api\/tasks\/([\w-]+)\/notes$/.exec(route);
 
-        if (route === 'POST /api/directory') {
+        if (route.startsWith('POST /api/project/')) {
+            await this.projectAction(path, fields, response);
+        } else if (route === 'POST /api/directory') {
             const controller = new AbortController();
             response.once('close', controller.abort.bind(controller));
             const signal = AbortSignal.any([controller.signal, this.lifetime]);
@@ -296,6 +301,38 @@ class WorkbenchApi {
 
             const messages = [{ role: 'system', text: state.message }];
             this.sendTask(response, 200, this.store.execution(id, sequence, 'completed', state, messages));
+        }
+    }
+
+    private async projectAction(path: string, fields: Record<string, unknown>, response: ServerResponse): Promise<void> {
+
+        const directory = projectDirectory(fields.directory, this.savedRoot);
+
+        if (path === '/api/project/profile') {
+            sendJson(response, 200, readProfile(directory, this.savedRoot));
+        } else if (fields.confirmed !== true) {
+            throw new Problem(400, '请先确认项目分析或配置保存操作。');
+        } else if (path === '/api/project/save') {
+            if (typeof fields.expectedRevision !== 'string') {
+                throw new Problem(400, '缺少项目配置版本。');
+            }
+
+            const saved = saveProfile(directory, this.savedRoot, fields.profile, fields.expectedRevision);
+            sendJson(response, 200, saved);
+        } else if (path === '/api/project/analyze') {
+            const choices = readChoices(fields.choices);
+
+            if (choices.length !== 1) {
+                throw new Problem(400, '项目分析需要指定一位主办模型。');
+            }
+
+            const controller = new AbortController();
+            response.once('close', controller.abort.bind(controller));
+            const signal = AbortSignal.any([controller.signal, this.lifetime]);
+            const draft = await recommendProfile(directory, this.savedRoot, choices[0], this.cli, signal);
+            sendJson(response, 200, draft);
+        } else {
+            throw new Problem(404, '未知的项目配置操作。');
         }
     }
 

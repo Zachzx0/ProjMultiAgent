@@ -6,13 +6,15 @@ import type { CliService } from './cli/service.js';
 import { SampleDirectory } from './cli/workspace.js';
 import type { ChangeFeed } from './events.js';
 import { Problem } from './problem.js';
-import { alreadyApplied, applyChanges, projectDirectory } from './project.js';
+import { alreadyApplied, applyChanges, checkRepairPaths, matchesWrites, projectDirectory, recordWrites } from './project.js';
 import type { WorkbenchStore } from './store.js';
 import { performTurn } from './turn.js';
 import { advanceReview, checkpoint, decide, dispatchMessage, initialExecution, isReview, pendingMembers } from './workflow.js';
 import { runProjectScript } from './cli/process.js';
 import { ExecutionOutput } from './output.js';
-import { captureBaseline } from './versioning.js';
+import { prepareBaseline } from './versioning.js';
+import { beginRepair, checkLabel, confirmScripts, prepareChecks, projectStep } from './checks.js';
+import { profileDigest, runProfileCommand } from './profiles.js';
 import { cliLimits, defaultTimeouts } from '../shared/timeouts.js';
 import { agentKey } from '../shared/agents.js';
 import type { TeamChange } from './team.js';
@@ -71,6 +73,8 @@ export function prepareExecution(fields: Record<string, unknown>, savedRoot: str
             throw new Problem(400, '编译和测试需要指定项目目录。');
         }
     }
+
+    prepareChecks(state, fields, savedRoot);
 
     return state;
 }
@@ -135,6 +139,20 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
         if (['plan', 'plan_review', 'code', 'code_review'].includes(state.stage)) {
             state.settings.timeouts = env.store.readSettings().timeouts ?? defaultTimeouts;
         }
+    } else if (action === 'confirm_checks') {
+        state = checkpoint(task);
+
+        if (task.status !== 'execution_failed') {
+            throw new Problem(409, '仅暂停中的检查可重新确认脚本。');
+        }
+
+        if (!['build', 'test'].includes(state.stage)) {
+            throw new Problem(409, '当前步骤没有待确认的脚本。');
+        }
+
+        confirmScripts(state, env.savedRoot);
+        state.stage = state.bBuild ? 'build' : 'test';
+        messages.push({ role: 'user', text: '已核对脚本变更，本任务重新运行所选检查。' });
     } else if (action === 'regenerate') {
         state = checkpoint(task);
 
@@ -147,7 +165,11 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
         }
 
         state.stage = 'code';
-        delete state.gitBase;
+
+        if (!state.appliedFiles) {
+            delete state.gitBase;
+        }
+
         state.round = 1;
         state.authorSession = '';
         state.reviews = [];
@@ -187,7 +209,7 @@ export class TaskExecution implements Job {
 
     private wake = Promise.withResolvers<void>();
 
-    private readonly bRecoverWrite: boolean;
+    private bRecoverWrite: boolean;
 
     public readonly completion: Promise<void>;
 
@@ -296,6 +318,13 @@ export class TaskExecution implements Job {
         state.memberInstructions = previous.memberInstructions;
         state.bBuild = previous.bBuild;
         state.bTest = previous.bTest;
+        state.profile = previous.profile;
+        state.profileHash = previous.profileHash;
+        state.repairLimit = previous.repairLimit;
+        state.repairRound = previous.repairRound;
+        state.repairLog = previous.repairLog;
+        state.appliedFiles = previous.appliedFiles;
+        state.gitBase = previous.gitBase;
         const messages = [{ role: 'user', text: '追加需求\n' + text }, { role: 'system', text: '已停止旧版本派工，按最新要求重新制定方案。' }];
 
         // 先持久化新版本，再取消旧调用。旧调用退出前不会启动下一轮。
@@ -313,8 +342,8 @@ export class TaskExecution implements Job {
 
         if (status === 'running') {
             if (state.stage === 'apply') {
-                if (state.gitBase === undefined) {
-                    state.gitBase = captureBaseline(state.directory, state.changes, this.env.savedRoot);
+                if (!this.bRecoverWrite) {
+                    prepareBaseline(state, this.env.savedRoot);
                 }
             }
 
@@ -345,10 +374,17 @@ export class TaskExecution implements Job {
 
         if (this.bRecoverWrite) {
             bApplied = alreadyApplied(state.directory, state.changes, savedRoot);
+            this.bRecoverWrite = false;
         }
 
         if (!bApplied) {
+            this.requirePriorWrites(state);
+            checkRepairPaths(state);
             applyChanges(state.directory, state.changes, savedRoot);
+        }
+
+        if (state.repairLimit) {
+            recordWrites(state);
         }
 
         const count = state.changes.length;
@@ -378,38 +414,98 @@ export class TaskExecution implements Job {
         } else {
             state.stage = 'done';
             state.message = '项目执行完成，已写入 ' + state.changes.length + ' 项修改。';
+
+            if (state.repairRound) {
+                state.message = '项目执行完成，经过 ' + state.repairRound + ' 轮自动修复，所选检查均已通过。';
+            }
             status = 'completed';
         }
 
         this.commit({ state, status, messages });
     }
 
-    private async checkProject(state: Execution): Promise<void> {
+    private requirePriorWrites(state: Execution): void {
 
-        const name = state.stage === 'build' ? 'npm run build' : 'npm test';
-        const log = this.output.script(name);
-        projectDirectory(state.directory, this.env.savedRoot);
+        if (state.appliedFiles) {
+            if (!matchesWrites(state, this.env.savedRoot)) {
+                throw new Problem(409, '前一轮已写入的任务文件发生变化，请核对并恢复文件后再继续修复。');
+            }
+        }
+    }
 
-        if (!alreadyApplied(state.directory, state.changes, this.env.savedRoot)) {
-            throw new Problem(409, '任务文件与已采纳的版本不一致，已停止运行脚本。请先核对并恢复文件。');
+    private scriptsReady(state: Execution): boolean {
+
+        let bReady = true;
+
+        if (state.profile) {
+            const hash = profileDigest(state.directory, this.env.savedRoot, state.profile);
+
+            if (hash !== state.profileHash) {
+                bReady = false;
+                state.pendingHash = hash;
+                state.message = '构建或测试入口已变化，已暂停检查。请先在本机核对配置中的文件，再确认本次变更。';
+                this.commit({ state, status: 'execution_failed', messages: [] });
+            } else {
+                delete state.pendingHash;
+            }
         }
 
-        try {
-            await runProjectScript(state.stage, state.directory, this.signal, log.collect.bind(log));
-        } catch (error) {
-            this.signal.throwIfAborted();
-            const text = name + ' 失败，项目改动已保留。' + failureMessage(error) + '\n' + log.text;
+        return bReady;
+    }
 
-            throw new Problem(422, text);
-        }
+    private finishCheck(state: Execution, name: string, log: string, failure: string): void {
 
-        this.signal.throwIfAborted();
-
-        if (!alreadyApplied(state.directory, state.changes, this.env.savedRoot)) {
+        if (!matchesWrites(state, this.env.savedRoot)) {
             throw new Problem(409, '检查过程中任务文件发生了变化，请先核对项目。');
         }
 
-        this.nextCheck(state, [{ role: 'system', text: name + ' 通过。\n' + log.text }]);
+        if (this.scriptsReady(state)) {
+            if (!failure) {
+                this.nextCheck(state, [{ role: 'system', text: name + ' 通过。\n' + log }]);
+            } else {
+                const limit = state.repairLimit ?? 0;
+                const stage = state.stage === 'build' ? '构建' : '测试';
+                const text = ' 失败，项目改动已保留。' + failure + '\n' + log;
+
+                if ((state.repairRound ?? 0) < limit) {
+                    const message = beginRepair(state, stage + text);
+                    this.commit({ state, status: 'running', messages: [message] });
+                } else {
+                    const reason = limit ? '自动修复已达到 ' + limit + ' 轮上限。继续执行只重试失败的检查。\n' : '';
+                    throw new Problem(422, reason + name + text);
+                }
+            }
+        }
+    }
+
+    private async checkProject(state: Execution): Promise<void> {
+
+        const name = checkLabel(state);
+        const log = this.output.script(name);
+        projectDirectory(state.directory, this.env.savedRoot);
+
+        if (!matchesWrites(state, this.env.savedRoot)) {
+            throw new Problem(409, '任务文件与已采纳的版本不一致，已停止运行脚本。请先核对并恢复文件。');
+        }
+
+        if (this.scriptsReady(state)) {
+            let failure = '';
+            const output = log.collect.bind(log);
+
+            try {
+                if (state.profile) {
+                    const command = projectStep(state, state.stage);
+                    await runProfileCommand(command, state.directory, this.env.savedRoot, this.signal, output);
+                } else {
+                    await runProjectScript(state.stage, state.directory, this.signal, output);
+                }
+            } catch (error) {
+                failure = failureMessage(error);
+            }
+
+            this.signal.throwIfAborted();
+            this.finishCheck(state, name, log.text, failure);
+        }
     }
 
     private saveSession(signal: AbortSignal, id: string): void {
@@ -569,6 +665,7 @@ export class TaskExecution implements Job {
                    ||  state.stage === 'test') {
             await this.checkProject(state);
         } else {
+            this.requirePriorWrites(state);
             const revision = this.revision.signal;
             const signal = AbortSignal.any([this.signal, revision]);
 

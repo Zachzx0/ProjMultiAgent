@@ -232,6 +232,21 @@ async function chooseOptions(page, bManual) {
     }
 }
 
+async function configure(page, dialog, project) {
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await button(dialog, '配置构建与测试').click();
+    assert.equal(await button(dialog, '确认执行').isDisabled(), true);
+    await dialog.getByLabel('配置名称').fill('隔离构建配置');
+    assert.deepEqual(await page.evaluate(fitsViewport), []);
+    await button(dialog, '确认保存配置').click();
+    await dialog.getByText('已保存 · 隔离构建配置').waitFor();
+    await dialog.getByLabel('项目目录').fill('');
+    await dialog.getByText('已保存 · 隔离构建配置').waitFor({ state: 'hidden' });
+    await dialog.getByLabel('项目目录').fill(project);
+    await dialog.getByText('已保存 · 隔离构建配置').waitFor();
+}
+
 async function submit(page, project, bCheck, bManual, requirement = '创建 answer.txt 并写入 42。') {
 
     await page.getByLabel('任务名称').fill('隔离项目执行');
@@ -255,12 +270,20 @@ async function submit(page, project, bCheck, bManual, requirement = '创建 answ
     assert.equal(await test.count(), 0);
     await dialog.getByLabel('项目目录').fill(project);
     await dialog.getByText('将写入 ' + project).waitFor();
-    assert.equal(await build.isChecked(), false);
-    assert.equal(await test.isChecked(), false);
+    await button(dialog, '配置构建与测试').waitFor();
 
     if (bCheck) {
+        assert.equal(await build.isChecked(), false);
+        assert.equal(await test.isChecked(), false);
+        await configure(page, dialog, project);
         await build.check();
         await test.check();
+        const limit = dialog.getByLabel('自动修复上限');
+        assert.equal(await limit.inputValue(), '3');
+        await limit.selectOption('2');
+    } else {
+        assert.equal(await build.count(), 0);
+        assert.equal(await test.count(), 0);
     }
 
     await page.setViewportSize({ width: 375, height: 812 });
@@ -367,6 +390,8 @@ async function replan(page, gate, target) {
     const preview = page.locator('.live-output');
     const log = page.locator('.messages');
     await preview.getByText('初版正在起草').waitFor();
+    await page.locator('.execution').getByText('项目配置 · 隔离构建配置').waitFor();
+    await page.locator('.execution').getByText('自动修复 · 0 / 2 轮').waitFor();
     const timing = preview.locator('.run-timing');
     assert.match(await timing.innerText(), /已运行.*上次输出距今/s);
     assert.match(await timing.innerText(), /总时限 30 分钟.*无输出时限 10 分钟/s);

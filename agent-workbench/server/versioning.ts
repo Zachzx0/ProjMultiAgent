@@ -3,7 +3,7 @@ import { constants, copyFileSync, existsSync, lstatSync, renameSync, unlinkSync 
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { Execution, ProjectChange } from '../shared/contracts.js';
 import { Problem } from './problem.js';
-import { alreadyApplied, checkBaseline, projectDirectory } from './project.js';
+import { checkBaseline, matchesWrites, projectDirectory } from './project.js';
 
 function gitExecutable(): string {
 
@@ -170,6 +170,70 @@ export function captureBaseline(directory: string, changes: ProjectChange[], sav
     return base;
 }
 
+export function prepareBaseline(state: Execution, savedRoot: string): void {
+
+    if (state.appliedFiles === undefined) {
+        if (state.gitBase === undefined) {
+            state.gitBase = captureBaseline(state.directory, state.changes, savedRoot);
+        }
+    } else if (state.gitBase) {
+        // 前几轮写过的文件已有本任务的未提交修改。只核对新路径能否加入同一基线。
+        const known = new Set<string>();
+
+        for (const file of state.appliedFiles) {
+            known.add(file.path.toUpperCase());
+        }
+
+        const added = [];
+
+        for (const path of taskPaths(state.changes)) {
+            if (!known.has(path.toUpperCase())) {
+                added.push(path);
+            }
+        }
+
+        if (added.length) {
+            try {
+                checkBaseline(state.directory, state.changes, savedRoot);
+                const root = repository(state.directory, savedRoot);
+                checkPaths(root, added);
+                const dirty = git(root, ['status', '--porcelain', '--no-renames', '--ignored', '-uall', '--', ...added]);
+
+                if (dirty !== '') {
+                    state.gitBase = '';
+                } else if (head(root) !== state.gitBase) {
+                    state.gitBase = '';
+                }
+            } catch {
+                state.gitBase = '';
+            }
+        }
+    }
+}
+
+function changedPaths(state: Execution): string[] {
+
+    let paths: string[];
+
+    if (state.appliedFiles) {
+        paths = [];
+
+        for (const file of state.appliedFiles) {
+            if (file.original !== file.current) {
+                paths.push(file.path);
+            }
+        }
+
+        if (!paths.length) {
+            throw new Problem(409, '本次任务没有保留文件差异。');
+        }
+    } else {
+        paths = taskPaths(state.changes);
+    }
+
+    return paths;
+}
+
 function checkedRoot(state: Execution, savedRoot: string): string {
 
     if (!state.gitBase) {
@@ -180,7 +244,7 @@ function checkedRoot(state: Execution, savedRoot: string): string {
         throw new Problem(409, '本次提交已回滚。');
     }
 
-    if (!alreadyApplied(state.directory, state.changes, savedRoot)) {
+    if (!matchesWrites(state, savedRoot)) {
         throw new Problem(409, '任务文件已变化，请重新检查。');
     }
 
@@ -191,7 +255,7 @@ function checkedRoot(state: Execution, savedRoot: string): string {
         throw new Problem(409, 'Git HEAD 已变化。');
     }
 
-    const paths = taskPaths(state.changes);
+    const paths = changedPaths(state);
     checkPaths(root, paths);
 
     if (state.commitId) {
@@ -219,7 +283,7 @@ function samePaths(changed: string, paths: string[]): boolean {
 export function previewDiff(state: Execution, savedRoot: string): string {
 
     const root = checkedRoot(state, savedRoot);
-    const paths = taskPaths(state.changes);
+    const paths = changedPaths(state);
     const options = ['--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--stat', '--patch'];
     const parts = [git(root, ['diff', ...options, state.gitBase!, '--', ...paths])];
 
@@ -255,7 +319,7 @@ export function commitChanges(state: Execution, savedRoot: string, message: stri
     }
 
     const root = checkedRoot(state, savedRoot);
-    const paths = taskPaths(state.changes);
+    const paths = changedPaths(state);
     const index = join(root, '.git', 'index');
     const lock = index + '.lock';
     let bLocked = false;
@@ -275,7 +339,7 @@ export function commitChanges(state: Execution, savedRoot: string, message: stri
             throw new Problem(409, 'Git HEAD 已变化。');
         }
 
-        if (!alreadyApplied(root, state.changes, savedRoot)) {
+        if (!matchesWrites(state, savedRoot)) {
             throw new Problem(409, '任务文件已变化。');
         }
 
