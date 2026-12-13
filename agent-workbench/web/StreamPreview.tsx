@@ -1,9 +1,68 @@
 import { Component, type ReactElement } from 'react';
-import type { LiveOutput, OutputEntry, TaskSnapshot } from '../shared/contracts';
+import type { LiveOutput, OutputEntry, RunTiming, TaskSnapshot } from '../shared/contracts';
+
+function duration(ms: number): string {
+
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+
+    return Math.floor(seconds / 60) + '分' + String(seconds % 60).padStart(2, '0') + '秒';
+}
+
+class RunClock extends Component<{ timing: RunTiming }> {
+    private interval = 0;
+
+    public componentDidMount(): void {
+
+        this.syncTimer();
+    }
+
+    public componentDidUpdate(): void {
+
+        this.syncTimer();
+    }
+
+    private syncTimer(): void {
+
+        if (this.props.timing.finishedAt !== undefined) {
+            window.clearInterval(this.interval);
+            this.interval = 0;
+        } else if (!this.interval) {
+            this.interval = window.setInterval(this.forceUpdate.bind(this), 1000);
+        }
+    }
+
+    public componentWillUnmount(): void {
+
+        window.clearInterval(this.interval);
+    }
+
+    public render(): ReactElement {
+
+        const { startedAt, lastActivityAt, totalMs, idleMs, finishedAt } = this.props.timing;
+        const end = finishedAt ?? Date.now();
+        const bRunning = finishedAt === undefined;
+        let activity = bRunning ? '尚无标准输出' : '未收到标准输出';
+
+        if (lastActivityAt > 0) {
+            activity = (bRunning ? '上次输出距今 ' : '结束前无输出 ') + duration(end - lastActivityAt);
+        }
+
+        return <div className="run-timing">
+            <span>{bRunning ? '已运行 ' : '已结束 · 用时 '}{duration(end - startedAt)}</span>
+            <span>{activity}</span>
+            <span>总时限 {totalMs / 60000} 分钟</span>
+            <span>{idleMs ? '无输出时限 ' + idleMs / 60000 + ' 分钟' : '无输出超时已关闭'}</span>
+        </div>;
+    }
+}
 
 function preview(entry: OutputEntry, index: number): ReactElement {
 
-    return <div key={index}><strong>{entry.name}</strong><pre>{entry.text}</pre></div>;
+    return <div key={index}>
+        <strong>{entry.name}</strong>
+        {entry.timing && <RunClock timing={entry.timing} />}
+        {entry.text && <pre>{entry.text}</pre>}
+    </div>;
 }
 
 export class StreamPreview extends Component<{ task: TaskSnapshot }> {
@@ -74,7 +133,8 @@ export class StreamPreview extends Component<{ task: TaskSnapshot }> {
 
         return <section className="live-output" aria-label="实时输出">
             {bOffline && <p role="status">实时输出已断开，等待恢复…</p>}
-            {entries.length > 0 && <><p>实时输出 · 仅预览</p>{entries.map(preview)}</>}
+            {entries.length > 0 && this.props.task.status === 'running' && <p>实时输出 · 仅预览</p>}
+            {entries.map(preview)}
         </section>;
     }
 }

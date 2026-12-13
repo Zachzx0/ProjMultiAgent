@@ -11,6 +11,16 @@
 .instruction button { flex-shrink: 0; }
 .live-output { grid-column: 1 / -1; font-size: 13px; }
 .live-output:empty { display: none; }
+.live-output > div { margin-top: 6px; }
+.run-timing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    line-height: 1.6;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.run-timing span:first-child { color: var(--accent); }
 .live-output pre, .git-diff { max-height: 20dvh; overflow: auto; width: 100%; }
 .git-panel { min-width: 0; }
 .git-panel .error { width: 100%; }

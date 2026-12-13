@@ -1,5 +1,5 @@
 import { Component, type ChangeEvent, type ReactElement } from 'react';
-import type { Execution, Review } from '../shared/contracts';
+import { canRetryFresh, type Execution, type Review } from '../shared/contracts';
 import { errorText, executeTask, type LaunchOptions } from './api';
 import { GitPanel } from './GitPanel';
 import { StreamPreview } from './StreamPreview';
@@ -60,6 +60,13 @@ export class ExecutionPanel extends Component<ProgressProps> {
         }
     }
 
+    private retryFresh(): void {
+
+        if (window.confirm('新会话将放弃原会话上下文，重新执行当前步骤，可能产生额外费用。确定用新会话重试吗？')) {
+            void this.run('retry_fresh');
+        }
+    }
+
     private controls(state: Execution): ReactElement {
 
         const { task, bDisabled } = this.props;
@@ -74,7 +81,15 @@ export class ExecutionPanel extends Component<ProgressProps> {
                 onClick={this.run.bind(this, 'resume', undefined)}>继续执行</button>;
             controls = resume;
 
-            if (task.status === 'execution_failed') {
+            if (canRetryFresh(task)) {
+                controls = <div className="decision">
+                    <p>继续执行会尝试恢复原会话。若会话已失效，可用新会话重试当前步骤，可能再次计费。</p>
+                    <p className="session-id">会话 ID · {state.authorSession}</p>
+                    <button className="secondary" disabled={bDisabled}
+                        onClick={this.retryFresh.bind(this)}>用新会话重试</button>
+                    {resume}
+                </div>;
+            } else if (task.status === 'execution_failed') {
                 if (state.stage === 'apply') {
                     controls = <div className="decision">
                         <p>重新生成改动会让模型重新读取项目，生成新改动并在复审通过后写入。</p>

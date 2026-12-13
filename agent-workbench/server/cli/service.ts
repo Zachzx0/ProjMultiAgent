@@ -10,6 +10,9 @@ import { checkPair, failureMessage, verifyTarget, type Target } from './assessme
 import { assist } from './assist.js';
 import { CliRegistry } from './registry.js';
 import { probeCli } from './runner.js';
+import { cliLimits } from '../../shared/timeouts.js';
+import { WorkbenchStore } from '../store.js';
+import type { ExecutionOutput } from '../output.js';
 
 type Fields = Record<string, unknown>;
 
@@ -135,7 +138,7 @@ export class CliService {
 
     private readonly initial: CliConfig[] = [];
 
-    public constructor(savedRoot: string) {
+    public constructor(savedRoot: string, private readonly store = new WorkbenchStore(savedRoot)) {
 
         const bFirst = !existsSync(join(savedRoot, 'Core', 'cli-configs.json'));
         this.registry = new CliRegistry(savedRoot);
@@ -272,7 +275,10 @@ export class CliService {
         return this.overview();
     }
 
-    private async verify(choice: CliChoice, signal: AbortSignal): Promise<CliEntry> {
+    private async verify(
+        choice: CliChoice, signal: AbortSignal, limits = cliLimits('verification', this.store.readSettings().timeouts),
+        output?: ExecutionOutput
+    ): Promise<CliEntry> {
 
         const target = this.target(choice);
         const key = JSON.stringify(choice);
@@ -289,7 +295,7 @@ export class CliService {
             let result: Verification;
 
             if (entry.check.bReady) {
-                result = await verifyTarget(target, signal);
+                result = await verifyTarget(target, signal, limits, output);
             } else {
                 result = {
                     model: choice.model, provider: choice.provider, checkedAt: entry.check.checkedAt,
@@ -316,10 +322,13 @@ export class CliService {
         return entry;
     }
 
-    public async bindings(input: unknown, signal: AbortSignal, onProgress?: (results: CliBinding[]) => void): Promise<CliBinding[]> {
+    public async bindings(
+        input: unknown, signal: AbortSignal, onProgress?: (results: CliBinding[]) => void, output?: ExecutionOutput
+    ): Promise<CliBinding[]> {
 
         const choices = readChoices(input);
         const bindings: CliBinding[] = [];
+        const limits = cliLimits('verification', this.store.readSettings().timeouts);
 
         for (const choice of choices) {
             this.target(choice);
@@ -332,7 +341,7 @@ export class CliService {
             let verification = entry.verifications.find(matchingVerification.bind(null, choice));
 
             if (!verification || !verification.bPassed) {
-                entry = await this.verify(choice, signal);
+                entry = await this.verify(choice, signal, limits, output);
                 verification = entry.verifications.find(matchingVerification.bind(null, choice));
             }
 

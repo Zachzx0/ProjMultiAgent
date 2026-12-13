@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { agentName, describeAgent, type CliBinding } from '../shared/cli.js';
 import type { ChatMessage, DraftInput, Execution, Review } from '../shared/contracts.js';
 import { parseObject, requireModel } from './cli/assessment.js';
-import { runCli, type CliResult } from './cli/runner.js';
+import { runCli, type CliResult, type RunLimits } from './cli/runner.js';
 import type { OutputSink } from './cli/process.js';
 import { SampleDirectory } from './cli/workspace.js';
 import { Problem } from './problem.js';
@@ -21,6 +21,8 @@ interface Turn {
     member: number;
 
     onOutput: OutputSink;
+
+    limits: RunLimits;
 
     savedRoot: string;
 
@@ -118,7 +120,9 @@ async function requestTurn(turn: Turn, proof: string, signal: AbortSignal): Prom
     }
 
     signal.throwIfAborted();
-    const response = await runCli(config, verification, turn.cwd, prompt, session, signal, turn.onOutput);
+    const response = await runCli(
+        config, verification, turn.cwd, prompt, session, signal, turn.onOutput, turn.limits
+    );
     requireModel({ config, choice: verification }, response);
 
     if (    response.sessionId.length > 512

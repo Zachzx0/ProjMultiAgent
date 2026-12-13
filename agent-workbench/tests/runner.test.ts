@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { codexModel } from '../server/cli/codex.js';
 import { decodeOutput } from '../server/cli/decode.js';
-import { execute } from '../server/cli/process.js';
+import { execute, hasActivity } from '../server/cli/process.js';
 import { probeCli, runCli } from '../server/cli/runner.js';
 import type { CliConfig } from '../shared/cli.js';
 
@@ -25,6 +25,11 @@ const fixture = [
     "    console.log('usage');",
     "} else if (args[0] === 'hang') {",
     "    setInterval(console.log, 60000);",
+    "} else if (args[0] === 'pulse') {",
+    "    setInterval(console.log, 75, 'progress');",
+    "} else if (args[0] === 'noise') {",
+    "    setInterval(console.error, 75, 'secret credential');",
+    "    setInterval(console.log, 75, '   ');",
     "} else if (args[0] === 'tree') {",
     "    const child = require('node:child_process').spawn(process.execPath, [__filename, 'hang'], {",
     "        stdio: 'ignore', windowsHide: true",
@@ -155,11 +160,33 @@ async function boundRuns(): Promise<void> {
 
     await assert.rejects(execute(executable, ['fail'], root.path, '', signal, 5000), /^Error: CLI 执行失败（退出码 4）$/);
     await assert.rejects(execute(executable, ['flood'], root.path, '', signal, 5000), /大小/);
-    await assert.rejects(execute(executable, ['hang'], root.path, '', signal, 250), /超时/);
+    await assert.rejects(execute(executable, ['hang'], root.path, '', signal, 250), /CLI 运行超时（总时限 250 毫秒/);
     await assert.rejects(execute(executable, ['hang'], root.path, '', AbortSignal.abort(), 5000), /取消/);
 
     const output = await execute(executable, ['unauthorized'], root.path, '', signal, 5000);
     assert.throws(decodeOutput.bind(null, 'claude', output), /^Error: CLI 尚未登录或凭据无效$/);
+}
+
+async function verifyTimeouts(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    const limits = { totalMs: 2200, idleMs: 1100 };
+
+    assert.equal(hasActivity(Buffer.from('  进度\n'), false), true);
+    assert.equal(hasActivity(Buffer.from('  \t\r\n'), false), false);
+    assert.equal(hasActivity(Buffer.from('secret credential'), true), false);
+
+    config.runArgs[0] = 'pulse';
+    const active = runCli(config, model, root.path, 'a', '', signal, undefined, limits);
+    const noisyConfig = { ...config, runArgs: ['noise', ...config.runArgs.slice(1)] };
+    const noisy = runCli(noisyConfig, model, root.path, 'b', '', signal, undefined, limits);
+    const details = ' 毫秒，已运行 [0-9]+ 毫秒，连续无有效标准输出 [0-9]+ 毫秒）$';
+
+    await Promise.all([
+        assert.rejects(active, new RegExp('^Error: CLI 运行超时（总时限 2200' + details)),
+        assert.rejects(noisy, new RegExp('^Error: CLI 运行超时（空闲时限 1100' + details))
+    ]);
 }
 
 async function cancelTree(): Promise<void> {
@@ -168,7 +195,7 @@ async function cancelTree(): Promise<void> {
     const { executable } = prepare(root.path);
     const abort = AbortSignal.timeout(1500);
 
-    await assert.rejects(execute(executable, ['tree'], root.path, '', abort, 5000), /取消/);
+    await assert.rejects(execute(executable, ['tree'], root.path, '', abort, 5000, false, undefined, 3000), /取消/);
 
     const pid = Number(readFileSync(join(root.path, 'child.pid'), 'utf8'));
     assert.throws(process.kill.bind(process, pid, 0), { code: 'ESRCH' });
@@ -278,6 +305,7 @@ test('CLI 只探测版本和帮助，原样传参，两组任务并行独立续�
 test('拒绝续接串话、选项注入和无法识别的包装脚本', rejectBadInputs);
 test('仅按固定路径解释 DSH 包装的启动入口与配置', probeHarness);
 test('CLI 中断、超时、输出上限和脱敏诊断', boundRuns);
+test('有效标准输出仅刷新空闲时限，诊断和空白不能延长等待', verifyTimeouts);
 test('取消父进程时终止模拟 CLI 的子进程', cancelTree);
 test('解析各 CLI 的结构化结果，忽略正文中的模型声明', verifyOutput);
 test('CodeBuddy 仅采信终末结果及同会话助手的实际模型', verifyCodeBuddy);

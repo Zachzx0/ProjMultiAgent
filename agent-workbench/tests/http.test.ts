@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import type { TaskSnapshot } from '../shared/contracts.js';
+import { defaultTimeouts } from '../shared/timeouts.js';
 import { createWorkbenchServer } from '../server/http.js';
 
 const draft = { title: '  初稿 ', content: '保留排版\n  第二行' };
@@ -140,6 +141,39 @@ async function verifySettingsConflict(origin: string): Promise<void> {
     assert.deepEqual(await (await fetch(origin + path)).json(), winner);
 }
 
+async function verifyTimeoutSettings(origin: string): Promise<void> {
+
+    const path = '/api/settings';
+    const limits = { planReviewLimit: 1, codeReviewLimit: 20 };
+    const timeouts = { ...defaultTimeouts, code: 1440, idle: 0 };
+    const settings = { ...limits, timeouts };
+    const expectedSettings = { ...limits, timeouts: defaultTimeouts };
+
+    await write(origin, 'PUT', path, limits, 200);
+    assert.deepEqual(await write(origin, 'PUT', path, { ...settings, expectedSettings }, 200), settings);
+    await write(origin, 'PUT', path, { ...settings, expectedSettings: limits }, 409);
+    await write(origin, 'PUT', path, { ...expectedSettings, expectedSettings }, 409);
+
+    const invalid = [
+        null, [], { idle: 10 }, { ...timeouts, idle: -1 }, { ...timeouts, idle: 1441 },
+        { ...timeouts, code: 0 }, { ...timeouts, plan: 1441 }, { ...timeouts, verification: 1.5 },
+        { ...timeouts, plan_review: '3' }, { ...timeouts, code_review: false }, { ...timeouts, extra: 1 }
+    ];
+
+    for (const value of invalid) {
+        const bad = { ...limits, timeouts: value };
+        await write(origin, 'PUT', path, bad, 400);
+        await write(origin, 'PUT', path, { ...settings, expectedSettings: bad }, 400);
+    }
+
+    assert.deepEqual(await (await fetch(origin + path)).json(), settings);
+
+    const legacy = { ...limits, planReviewLimit: 2 };
+    await write(origin, 'PUT', path, { ...legacy, expectedSettings: limits }, 200);
+    assert.deepEqual(await (await fetch(origin + path)).json(), { ...legacy, timeouts });
+    assert.deepEqual(await write(origin, 'PUT', path, limits, 200), settings);
+}
+
 async function verifyRejections(origin: string): Promise<void> {
 
     const missingOrigin = await fetch(origin + '/api/tasks', {
@@ -209,6 +243,7 @@ async function runTray(bStopCommand: boolean): Promise<void> {
             await verifyRejections(origin);
             await verifySettingsConflict(origin);
             await verifyChanges(origin);
+            await verifyTimeoutSettings(origin);
             child.stdin.write('stop\r\n');
         } else {
             child.stdin.end();

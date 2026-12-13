@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { Problem } from '../server/problem.js';
 import { WorkbenchStore } from '../server/store.js';
 import type { TaskEvent } from '../shared/contracts.js';
+import { defaultTimeouts } from '../shared/timeouts.js';
 
 const temporaryPrefix = join(tmpdir(), 'workbench-store-');
 const draft = { title: '任务一', content: "原文 '草稿'\n第二行" };
@@ -191,6 +192,26 @@ function persistSettings(): void {
     assert.equal(readFileSync(path, 'utf8'), invalid);
 }
 
+function persistTimeouts(): void {
+
+    using temporary = mkdtempDisposableSync(temporaryPrefix);
+    const store = new WorkbenchStore(temporary.path);
+    const timeouts = { ...defaultTimeouts, verification: 1, plan_review: 1440, idle: 0 };
+    const settings = { planReviewLimit: 3, codeReviewLimit: 5, timeouts };
+    store.saveSettings(settings);
+    assert.deepEqual(new WorkbenchStore(temporary.path).readSettings(), settings);
+
+    const path = join(temporary.path, 'Core', 'settings.json');
+
+    for (const value of [null, { code: 1 }, { ...timeouts, verification: 0 }]) {
+        const invalid = JSON.stringify({ ...settings, timeouts: value });
+        writeFileSync(path, invalid);
+        assert.throws(store.readSettings.bind(store), /超时设置/);
+        assert.equal(readFileSync(path, 'utf8'), invalid);
+    }
+}
+
+test('重启保留各阶段超时和禁用的空闲超时，拒绝并保留损坏的超时设置', persistTimeouts);
 test('重建实例后保留草稿和有序事件，任务之间独立且按最近活动排序', persistIndependentTasks);
 test('过期的草稿和笔记均返回 409，已保存内容不变', rejectStaleChanges);
 test('事件写入失败时同时回滚正文和序号', rollBackFailedEvent);

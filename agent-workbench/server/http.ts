@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Execution, TaskSnapshot } from '../shared/contracts.js';
+import { sameTimeouts } from '../shared/timeouts.js';
 import { ChangeFeed } from './events.js';
 import { selectDirectory } from './directory.js';
 import { prepareExecution, recoverExecutions, TaskExecution, type Job } from './execution.js';
@@ -100,7 +101,7 @@ class WorkbenchApi {
         } else if (stream) {
             const job = this.jobs.get(stream[1]);
 
-            if (job instanceof TaskExecution) {
+            if (job) {
                 job.output.subscribe(response);
             } else {
                 response.writeHead(204);
@@ -149,18 +150,30 @@ class WorkbenchApi {
             sendJson(response, 200, result);
         } else if (route === 'PUT /api/settings') {
             const input = settingsInput(fields);
+            let expected;
 
             if (Object.hasOwn(fields, 'expectedSettings')) {
-                const expected = settingsInput(fields.expectedSettings);
-                const current = this.store.readSettings();
+                expected = settingsInput(fields.expectedSettings);
+            }
+
+            const current = this.store.readSettings();
+
+            if (expected !== undefined) {
+                const bCompareTimeouts = input.timeouts !== undefined || expected.timeouts !== undefined;
+                let bTimeoutConflict = false;
+
+                if (bCompareTimeouts) {
+                    bTimeoutConflict = !sameTimeouts(expected.timeouts, current.timeouts);
+                }
 
                 if (    expected.planReviewLimit !== current.planReviewLimit
-                    ||  expected.codeReviewLimit !== current.codeReviewLimit) {
+                    ||  expected.codeReviewLimit !== current.codeReviewLimit
+                    ||  bTimeoutConflict) {
                     throw new Problem(409, '设置已更新，请重新打开设置后再保存。');
                 }
             }
 
-            const settings = this.store.saveSettings(input);
+            const settings = this.store.saveSettings({ ...current, ...input });
             this.feed.settingsChanged();
             sendJson(response, 200, settings);
         } else if (autosave !== null) {
@@ -310,9 +323,7 @@ class WorkbenchApi {
         } catch {
             console.warn('无法推进后台任务，请检查存储和项目路径。', id);
         } finally {
-            if (job instanceof TaskExecution) {
-                job.output.finish();
-            }
+            job.output.finish();
 
             if (this.jobs.get(id) === job) {
                 this.jobs.delete(id);
@@ -352,7 +363,7 @@ class WorkbenchApi {
 export function createWorkbenchServer(savedRoot: string, webRoot: string): Server {
 
     const store = new WorkbenchStore(savedRoot);
-    const cli = new CliService(savedRoot);
+    const cli = new CliService(savedRoot, store);
     const lifetime = new AbortController();
     const api = new WorkbenchApi(store, webRoot, savedRoot, cli, lifetime.signal);
     const server = createServer({ requestTimeout: 30000 }, api.handle.bind(api));

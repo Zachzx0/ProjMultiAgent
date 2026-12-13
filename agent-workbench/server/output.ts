@@ -1,9 +1,10 @@
 import type { ServerResponse } from 'node:http';
 import { StringDecoder } from 'node:string_decoder';
 import { stripVTControlCharacters } from 'node:util';
-import type { LiveOutput } from '../shared/contracts.js';
+import type { LiveOutput, OutputEntry, RunTiming } from '../shared/contracts.js';
+import type { CliLimits } from '../shared/timeouts.js';
 import { describeAgent, type CliBinding } from '../shared/cli.js';
-import type { OutputSink } from './cli/process.js';
+import { codexSessionId } from './cli/codex.js';
 
 const previewSize = 6000;
 const scanLimit = 256 * 1024;
@@ -70,22 +71,35 @@ function visibleString(source: string, keys: string[]): string {
     return value;
 }
 
-function codexMessage(line: string): string {
+function codexMessage(line: string, saveSession?: (id: string) => void): string {
 
     let text = '';
+    let event;
 
     try {
-        const event = JSON.parse(line);
+        event = JSON.parse(line);
+    } catch {
+        // 预览忽略非 JSON 行，完整回执仍由解码器严格校验。
+    }
 
-        if (event.type === 'item.completed') {
-            if (event.item.type === 'agent_message') {
-                if (typeof event.item.text === 'string') {
-                    text = event.item.text;
+    if (event) {
+        if (event.type === 'thread.started') {
+            if (saveSession) {
+                if (typeof event.thread_id === 'string') {
+                    if (codexSessionId.test(event.thread_id)) {
+                        saveSession(event.thread_id);
+                    }
+                }
+            }
+        } else if (event.type === 'item.completed') {
+            if (event.item) {
+                if (event.item.type === 'agent_message') {
+                    if (typeof event.item.text === 'string') {
+                        text = event.item.text;
+                    }
                 }
             }
         }
-    } catch {
-        // 其他事件和诊断均不展示。
     }
 
     return text;
@@ -110,7 +124,9 @@ class ModelPreview {
 
     public constructor(
         private readonly format: string,
-        private readonly emit: (text: string) => void
+        private readonly timing: RunTiming,
+        private readonly emit: (text?: string) => void,
+        private readonly saveSession?: (id: string) => void
     ) {
 
     }
@@ -138,6 +154,18 @@ class ModelPreview {
         }
     }
 
+    public activity(): void {
+
+        this.timing.lastActivityAt = Date.now();
+        this.emit();
+    }
+
+    public [Symbol.dispose](): void {
+
+        this.timing.finishedAt = Date.now();
+        this.emit();
+    }
+
     private flush(): void {
 
         this.last = Date.now();
@@ -152,7 +180,7 @@ class ModelPreview {
         this.input = (lines.pop() ?? '').slice(0, scanLimit);
 
         for (const line of lines) {
-            this.publish(codexMessage(line));
+            this.publish(codexMessage(line, this.saveSession));
         }
     }
 
@@ -205,11 +233,9 @@ export class ScriptLog {
 export class ExecutionOutput {
     private readonly clients = new Set<ServerResponse>();
 
-    private readonly entries = new Map<number, { name: string; text: string }>();
+    private readonly entries = new Map<number, OutputEntry>();
 
     private sequence = 0;
-
-    private generation = 0;
 
     private last = 0;
 
@@ -235,27 +261,50 @@ export class ExecutionOutput {
         this.sequence = sequence;
 
         if (bClear) {
-            this.generation++;
             this.entries.clear();
         }
 
         this.publish();
     }
 
-    public model(member: number, binding: CliBinding, signal: AbortSignal): OutputSink {
+    public verification(limits: CliLimits): () => void {
+
+        const timing = { ...limits, startedAt: Date.now(), lastActivityAt: 0 };
+        this.entries.set(0, { name: '模型验证', text: '', timing });
+        this.schedule();
+
+        return this.activity.bind(this, timing);
+    }
+
+    private activity(timing: RunTiming): void {
+
+        timing.lastActivityAt = Date.now();
+        this.schedule();
+    }
+
+    public model(
+        member: number, binding: CliBinding, signal: AbortSignal, limits: CliLimits, saveSession?: (id: string) => void
+    ): ModelPreview {
 
         const { config, verification } = binding;
         const name = describeAgent(config, verification);
-        const preview = new ModelPreview(config.format, this.preview.bind(this, signal, this.generation, member, name));
+        const timing = { ...limits, startedAt: Date.now(), lastActivityAt: 0 };
+        const entry = { name, text: '', timing };
+        this.entries.set(member, entry);
+        this.schedule();
 
-        return preview.collect.bind(preview);
+        return new ModelPreview(config.format, timing, this.preview.bind(this, signal, member, entry), saveSession);
     }
 
-    private preview(signal: AbortSignal, generation: number, member: number, name: string, text: string): void {
+    private preview(signal: AbortSignal, member: number, entry: OutputEntry, text?: string): void {
 
         if (!signal.aborted) {
-            if (generation === this.generation) {
-                this.update(member, name, text);
+            if (this.entries.get(member) === entry) {
+                if (text !== undefined) {
+                    entry.text = text;
+                }
+
+                this.schedule();
             }
         }
     }
@@ -268,6 +317,11 @@ export class ExecutionOutput {
     private update(member: number, name: string, text: string): void {
 
         this.entries.set(member, { name, text });
+        this.schedule();
+    }
+
+    private schedule(): void {
+
         const now = Date.now();
 
         if (now - this.last >= 60) {
@@ -300,7 +354,7 @@ export class ExecutionOutput {
 
     public finish(): void {
 
-        this.generation++;
+        this.entries.clear();
         clearTimeout(this.pending);
 
         for (const client of this.clients) {

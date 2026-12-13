@@ -10,6 +10,7 @@ import { createWorkbenchServer } from '../server/http.js';
 import { WorkbenchStore } from '../server/store.js';
 import { chooseModel, type CliChoice } from '../shared/cli.js';
 import type { TaskSnapshot } from '../shared/contracts.js';
+import { cliLimits, defaultTimeouts } from '../shared/timeouts.js';
 
 const prefix = join(tmpdir(), 'workbench execution ');
 const draft = { title: '工作流', content: '按要求交付结果' };
@@ -18,10 +19,20 @@ const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const marker = join(__dirname, 'pause');
+const bStream = existsSync(join(__dirname, 'stream'));
+const authorId = '019abcde-0123-7456-8abc-123456789abc';
 
 function respond(model, sessionId, text) {
 
-    console.log(JSON.stringify({ model, sessionId, text }));
+    if (bStream) {
+        const thread = sessionId === 'alpha-plan' ? authorId : sessionId;
+        console.log(JSON.stringify({ type: 'thread.started', thread_id: thread, model }));
+        console.log(JSON.stringify({ type: 'turn.started' }));
+        console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text } }));
+        console.log(JSON.stringify({ type: 'turn.completed' }));
+    } else {
+        console.log(JSON.stringify({ model, sessionId, text }));
+    }
 }
 
 function perform(model, input) {
@@ -58,7 +69,20 @@ function perform(model, input) {
         }
     }
 
-    if (stage === 'code_review') {
+    let bPausePlan = false;
+
+    if (title === '断点续接') {
+        if (stage === 'plan') {
+            bPausePlan = existsSync(marker);
+        }
+    }
+
+    if (bPausePlan) {
+        console.error(JSON.stringify({ type: 'thread.started', thread_id: '019abcde-0123-7456-8abc-123456789aaa' }));
+        process.stdout.write('{"type":"thread.started","thread_id":"');
+        setTimeout(console.log, 60, authorId + '"}');
+        setTimeout(process.exit, 30000, 1);
+    } else if (stage === 'code_review') {
         if (model === 'gamma') {
             respond(model, session, JSON.stringify(reply));
         } else if (existsSync(marker)) {
@@ -126,7 +150,7 @@ class Fixture {
 
     private origin = '';
 
-    public constructor(root: string, bArgument = false) {
+    public constructor(root: string, bArgument = false, bStream = false) {
 
         this.saved = join(root, 'Saved');
         this.store = new WorkbenchStore(this.saved);
@@ -146,9 +170,14 @@ class Fixture {
         const path = join(this.saved, 'Core', 'cli-configs.json');
         writeFileSync(path, JSON.stringify({ schema: 1, entries: [] }));
         const prompt = bArgument ? ['{prompt}'] : [];
+        const format = bStream ? 'codex' : 'json';
+
+        if (bStream) {
+            writeFileSync(join(folder, 'stream'), '');
+        }
 
         const { config } = new CliRegistry(this.saved).save({
-            id: '', revision: 0, name: '模拟执行', template: 'custom', format: 'json', executable,
+            id: '', revision: 0, name: '模拟执行', template: 'custom', format, executable,
             versionArgs: ['--version'], helpArgs: ['--help'], runArgs: ['--model', '{model}', ...prompt],
             resumeArgs: ['--model', '{model}', '--resume', '{session}', ...prompt],
             models: [
@@ -330,6 +359,7 @@ async function interruptAndResume(): Promise<void> {
     const stopped = await fixture.post(base + '/interrupt', { ...data, confirmed: true });
     assert.equal(stopped.status, 'execution_interrupted');
     assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+    await fixture.post(base + '/execute', { expectedSequence: stopped.sequence, action: 'retry_fresh' }, 409);
 
     unlinkSync(fixture.pause);
     writeFileSync(fixture.file, 'user old');
@@ -491,6 +521,75 @@ async function resumeAfterRestart(): Promise<void> {
     assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
 }
 
+function stageLimits(): void {
+
+    assert.deepEqual(cliLimits('verification'), { totalMs: 180000, idleMs: 0 });
+    assert.deepEqual(cliLimits('plan'), { totalMs: 1800000, idleMs: 600000 });
+    assert.deepEqual(cliLimits('plan_review'), { totalMs: 900000, idleMs: 600000 });
+    assert.deepEqual(cliLimits('code'), { totalMs: 7200000, idleMs: 600000 });
+    assert.deepEqual(cliLimits('code_review'), { totalMs: 1800000, idleMs: 600000 });
+
+    const custom = { ...defaultTimeouts, verification: 7, code_review: 6, idle: 6 };
+    assert.deepEqual(cliLimits('verification', custom), { totalMs: 420000, idleMs: 360000 });
+    assert.deepEqual(cliLimits('code_review', custom), { totalMs: 360000, idleMs: 0 });
+    assert.equal(cliLimits('plan', { ...custom, idle: 0 }).idleMs, 0);
+    assert.throws(cliLimits.bind(null, 'idle'), /阶段/);
+    assert.throws(cliLimits.bind(null, 'unknown'), /阶段/);
+}
+
+async function resumeStreamingAuthor(bFresh: boolean): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path, false, true);
+    const session = '019abcde-0123-7456-8abc-123456789abc';
+    const server = await fixture.start();
+    let stopped: TaskSnapshot;
+
+    try {
+        writeFileSync(fixture.pause, '');
+        const pending = await fixture.submit('断点续接');
+        let task = await fixture.wait(pending.id, 'running', 1);
+        const deadline = Date.now() + 5000;
+        assert.ok(task.execution);
+
+        while (!task.execution.authorSession) {
+            assert.ok(Date.now() < deadline, '没有提前保存会话编号');
+            await delay(30);
+            task = fixture.store.get(pending.id);
+            assert.ok(task.execution);
+        }
+
+        assert.equal(task.execution.authorSession, session);
+        assert.equal(task.execution.plan, '');
+        assert.equal(task.execution.stage, 'plan');
+        stopped = await fixture.post('/' + task.id + '/interrupt', { expectedSequence: task.sequence, confirmed: true });
+        assert.equal(stopped.status, 'execution_interrupted');
+    } finally {
+        await server[Symbol.asyncDispose]();
+    }
+
+    unlinkSync(fixture.pause);
+    const timeouts = { ...defaultTimeouts, plan: 45, idle: 0 };
+    fixture.store.saveSettings({ planReviewLimit: 2, codeReviewLimit: 1, timeouts });
+    await using restarted = await fixture.start();
+    const resume = { action: bFresh ? 'retry_fresh' : 'resume', expectedSequence: stopped.sequence };
+    const task = await fixture.post('/' + stopped.id + '/execute', resume);
+    assert.ok(task.execution);
+    assert.deepEqual(task.execution.settings, { planReviewLimit: 3, codeReviewLimit: 3, timeouts });
+    await fixture.wait(task.id, 'completed');
+    const calls = fixture.calls();
+    assert.equal(calls.length, 7);
+    assert.deepEqual(calls[1].args.slice(2), bFresh ? [] : ['--resume', session]);
+    assert.deepEqual(calls[4].args.slice(2), ['--resume', session]);
+
+    for (const index of [2, 3, 5, 6]) {
+        assert.equal(calls[index].args.length, 2);
+    }
+}
+
+test('各阶段使用独立时限，空闲时限为零或达到总时限时关闭', stageLimits);
+test('首轮中断前持久化分块输出的 Codex 主办编号，重启后按新时限续接，复审保持独立', resumeStreamingAuthor.bind(null, false));
+test('用户明确选择新会话时重试同一主办步骤，后续步骤仍可续接', resumeStreamingAuthor.bind(null, true));
 test('多模型按轮复审方案和成果，退回意见交给原会话，通过后才修改项目', reviseBothStages);
 test('冻结复审上限，到限等待人工修改或采纳，过期指令不会重复执行', decideAtLimit);
 test('中断复审后只重试未完成的成员，文件冲突保留用户内容并重新生成', interruptAndResume);

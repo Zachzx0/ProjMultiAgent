@@ -219,6 +219,16 @@ dialog::backdrop { background: #080a0bb5; }
 .description { font-size: 13px; margin-bottom: 24px; }
 .setting-row { margin-top: 12px; }
 .setting-row input { width: 82px; padding: 7px 10px; }
+.workflow-settings { width: min(508px, calc(100% - 28px)); padding: clamp(14px, 4vw, 24px); }
+.workflow-settings .description, .workflow-settings .cli-link { margin-bottom: 10px; }
+.workflow-settings fieldset { min-width: 0; margin: 20px 0 0; border: 0; padding: 0; }
+.workflow-settings legend { padding: 0; font-weight: 600; }
+.timeout-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
+    gap: 8px 24px;
+}
+.timeout-fields .setting-row { margin: 0; }
 @media (max-width: 950px) {
     .page { width: calc(100% - 54px); margin-top: 24px; }
     .intro img { width: 162px; }

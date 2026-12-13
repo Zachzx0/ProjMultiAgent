@@ -6,6 +6,7 @@ import type { CliService } from './cli/service.js';
 import type { ChangeFeed } from './events.js';
 import { Problem } from './problem.js';
 import type { WorkbenchStore } from './store.js';
+import { ExecutionOutput } from './output.js';
 
 const interruption = '上次验证因工作台服务退出而中断。请确认后继续验证。';
 const userInterruption = '用户已中断模型验证。任务和当前进度已保存，可继续验证。';
@@ -70,6 +71,8 @@ function resultMessage(binding: CliBinding): string {
 }
 
 export class TaskPreparation {
+    public readonly output = new ExecutionOutput();
+
     private readonly controller = new AbortController();
 
     private completed: CliBinding[] = [];
@@ -92,6 +95,7 @@ export class TaskPreparation {
     ) {
 
         this.signal = AbortSignal.any([lifetime, this.controller.signal]);
+        this.output.advance(task.sequence, true);
         this.completion = setImmediate().then(this.verify.bind(this));
     }
 
@@ -117,6 +121,7 @@ export class TaskPreparation {
         const { id, sequence, choices } = this.task;
         const progress: Preparation = { completed: bindings.length, total: (choices ?? []).length, message };
         this.task = this.store.progress(id, sequence, status, progress, bindings);
+        this.output.advance(this.task.sequence, true);
         this.feed.taskChanged(this.task);
     }
 
@@ -142,7 +147,7 @@ export class TaskPreparation {
                 throw new Problem(409, '未找到原来的模型选择，请重新选择。');
             }
 
-            const bindings = await this.cli.bindings(choices, this.signal, this.advanced.bind(this));
+            const bindings = await this.cli.bindings(choices, this.signal, this.advanced.bind(this), this.output);
             this.signal.throwIfAborted();
 
             const failed = bindings.find(failedBinding);

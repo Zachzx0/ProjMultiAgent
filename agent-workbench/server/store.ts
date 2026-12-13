@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
+import { isCliTimeouts } from '../shared/timeouts.js';
 import { isReviewLimit } from '../shared/contracts.js';
 import type {
     ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, Settings, TaskSnapshot, TaskSummary
@@ -109,7 +110,20 @@ function parseSettings(text: string): Settings {
         throw new Error('设置文件中的代码审查次数超出范围。');
     }
 
-    return { planReviewLimit: Number(data.planReviewLimit), codeReviewLimit: Number(data.codeReviewLimit) };
+    const settings: Settings = {
+        planReviewLimit: Number(data.planReviewLimit),
+        codeReviewLimit: Number(data.codeReviewLimit)
+    };
+
+    if ('timeouts' in data) {
+        if (!isCliTimeouts(data.timeouts)) {
+            throw new Error('设置文件中的超时设置无效。');
+        }
+
+        settings.timeouts = data.timeouts;
+    }
+
+    return settings;
 }
 
 export class WorkbenchStore {

@@ -2,7 +2,7 @@ import { glob, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const codexSessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const maxTailBytes = 2 * 1024 * 1024;
 
 function rolloutDays(id: string, start: number): Set<string> {
@@ -81,7 +81,7 @@ export async function codexModel(id: string, start: number): Promise<string> {
     let model = '';
 
     try {
-        if (uuid.test(id)) {
+        if (codexSessionId.test(id)) {
             if (isAbsolute(home)) {
                 const pattern = 'rollout-????-??-??T??-??-??-' + id + '.jsonl';
 

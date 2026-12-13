@@ -302,6 +302,8 @@ async function interruptVerification(page, id, calls) {
     const heading = page.getByRole('heading', { name: /正在验证模型/ });
     await heading.waitFor();
     await page.getByRole('progressbar', { name: '模型验证进度' }).waitFor();
+    await page.locator('.preparation .run-timing').getByText('总时限 3 分钟').waitFor();
+    assert.equal(await page.locator('.preparation .live-output pre').count(), 0);
     await verifySingleTask(page, id, 'preparing');
 
     const requests = [];

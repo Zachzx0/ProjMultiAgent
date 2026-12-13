@@ -4,6 +4,7 @@ import type { CliChoice } from '../shared/cli';
 import type { TaskSnapshot, TaskSummary } from '../shared/contracts';
 import { errorText, interruptTask, request } from './api';
 import { ModelPicker } from './ModelPicker';
+import { StreamPreview } from './StreamPreview';
 import './progress.css';
 
 export function statusLabel(task: TaskSummary): string {
@@ -178,6 +179,7 @@ export class TaskProgress extends Component<ProgressProps> {
                 <p>{bRunning ? '需求已保存。关闭网页后，后台会继续验证。' : message}</p>
             </div>
             {bRunning && <StopTask {...this.props} />}
+            {bRunning && <StreamPreview task={task} />}
             {!bRunning && <div>
                 <p>需求已保留。继续时将复用仍然有效的验证结果，其余调用可能消耗模型额度。验证通过后可手动开始执行。</p>
                 {bSelecting && <ModelPicker choices={choices} bDisabled={bDisabled} change={this.change.bind(this)} />}

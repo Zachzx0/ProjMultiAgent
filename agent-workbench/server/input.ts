@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { isReviewLimit, type DraftInput, type DraftUpdate, type NoteInput, type Settings } from '../shared/contracts.js';
+import { isCliTimeouts } from '../shared/timeouts.js';
 import { Problem } from './problem.js';
 
 type Fields = Record<string, unknown>;
@@ -166,8 +167,18 @@ export function settingsInput(value: unknown): Settings {
 
     const fields = requireObject(value);
 
-    return {
+    const settings: Settings = {
         planReviewLimit: reviewLimit(fields.planReviewLimit),
         codeReviewLimit: reviewLimit(fields.codeReviewLimit)
     };
+
+    if (Object.hasOwn(fields, 'timeouts')) {
+        if (!isCliTimeouts(fields.timeouts)) {
+            throw new Problem(400, '请完整填写超时设置。各阶段为 1 到 1440 的整数分钟，空闲超时允许为 0。');
+        }
+
+        settings.timeouts = fields.timeouts;
+    }
+
+    return settings;
 }

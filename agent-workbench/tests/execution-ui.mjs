@@ -324,9 +324,13 @@ async function replan(page, gate, target) {
     const preview = page.locator('.live-output');
     const log = page.locator('.messages');
     await preview.getByText('初版正在起草').waitFor();
+    const timing = preview.locator('.run-timing');
+    assert.match(await timing.innerText(), /已运行.*上次输出距今/s);
+    assert.match(await timing.innerText(), /总时限 30 分钟.*无输出时限 10 分钟/s);
     assert.doesNotMatch(await log.innerText(), /初版正在起草/);
     await page.reload();
     await preview.getByText('初版正在起草').waitFor();
+    assert.match(await timing.innerText(), /已运行.*上次输出距今/s);
     await page.getByLabel('追加需求', { exact: true }).fill('改写为 43。');
     page.once('dialog', acceptInstruction);
     await button(page, '追加需求').click();

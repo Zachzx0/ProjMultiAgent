@@ -1,10 +1,15 @@
 import type { CliConfig, CliModel } from '../../shared/cli.js';
+import { cliLimits, type CliLimits } from '../../shared/timeouts.js';
 import { codexModel } from './codex.js';
 import { validateConfig } from './config.js';
 import { decodeOutput, type CliResult } from './decode.js';
 import { execute, type OutputSink } from './process.js';
 
 export type { CliResult } from './decode.js';
+
+export interface RunLimits extends CliLimits {
+    onActivity?: () => void;
+}
 
 interface Probe {
     version: string;
@@ -36,7 +41,7 @@ function expandArgs(args: string[], model: CliModel, prompt: string, sessionId: 
 
 export async function runCli(
     source: CliConfig, model: CliModel, cwd: string, prompt: string, sessionId: string, signal: AbortSignal,
-    onOutput?: OutputSink
+    onOutput?: OutputSink, limits: RunLimits = cliLimits('verification')
 ): Promise<CliResult> {
 
     const config = validateConfig(source);
@@ -54,7 +59,9 @@ export async function runCli(
 
     const expanded = expandArgs(args, model, prompt, sessionId);
     const start = Date.now();
-    const output = await execute(config.executable, expanded, cwd, input, signal, 180000, false, onOutput);
+    const output = await execute(
+        config.executable, expanded, cwd, input, signal, limits.totalMs, false, onOutput, limits.idleMs, limits.onActivity
+    );
     const result = decodeOutput(config.format, output);
 
     if (sessionId) {

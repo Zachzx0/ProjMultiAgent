@@ -15,7 +15,35 @@ interface Command {
 
 const maxBytes = 4 * 1024 * 1024;
 
+function timeLabel(ms: number): string {
+
+    let label = ms + ' 毫秒';
+
+    if (ms >= 60000) {
+        const minutes = Math.floor(ms / 60000);
+        const seconds = Math.floor(ms % 60000 / 1000);
+        label = minutes + ' 分钟';
+
+        if (seconds) {
+            label += ' ' + seconds + ' 秒';
+        }
+    }
+
+    return label;
+}
+
 export type OutputSink = (chunk: Buffer, bDiagnostic: boolean) => void;
+
+export function hasActivity(chunk: Buffer, bDiagnostic: boolean): boolean {
+
+    let bActive = false;
+
+    if (!bDiagnostic) {
+        bActive = /\S/.test(chunk.toString('utf8'));
+    }
+
+    return bActive;
+}
 
 function npmCommand(path: string, source: string, args: string[]): Command {
 
@@ -123,6 +151,12 @@ class Execution {
 
     private readonly timer: NodeJS.Timeout;
 
+    private readonly idleTimer?: NodeJS.Timeout;
+
+    private readonly started = performance.now();
+
+    private lastActivity = this.started;
+
     private bytes = 0;
 
     private bStopping = false;
@@ -137,10 +171,17 @@ class Execution {
         private readonly bProbe: boolean,
         timeout: number,
         private readonly output?: OutputSink,
-        private readonly limit = maxBytes
+        private readonly limit = maxBytes,
+        idleMs = 0,
+        private readonly onActivity?: () => void
     ) {
 
-        this.timer = setTimeout(this.stop.bind(this, 'CLI 运行超时'), timeout);
+        this.timer = setTimeout(this.timedOut.bind(this, '总时限', timeout), timeout);
+
+        if (idleMs > 0 && idleMs < timeout) {
+            this.idleTimer = setTimeout(this.timedOut.bind(this, '空闲时限', idleMs), idleMs);
+        }
+
         signal.addEventListener('abort', this.cancel, { once: true });
 
         child.once('error', this.launchFailed.bind(this));
@@ -179,11 +220,33 @@ class Execution {
             this.stop('CLI 输出超出大小限制');
         } else {
             destination.push(chunk);
+            const bDiagnostic = destination === this.stderr;
+
+            if (hasActivity(chunk, bDiagnostic)) {
+                this.lastActivity = performance.now();
+
+                if (this.idleTimer) {
+                    this.idleTimer.refresh();
+                }
+
+                if (this.onActivity) {
+                    this.onActivity();
+                }
+            }
 
             if (this.output) {
-                this.output(chunk, destination === this.stderr);
+                this.output(chunk, bDiagnostic);
             }
         }
+    }
+
+    private timedOut(reason: string, limitMs: number): void {
+
+        const now = performance.now();
+        const elapsed = Math.round(now - this.started);
+        const idle = Math.round(now - this.lastActivity);
+
+        this.stop(`CLI 运行超时（${reason} ${timeLabel(limitMs)}，已运行 ${timeLabel(elapsed)}，连续无有效标准输出 ${timeLabel(idle)}）`);
     }
 
     private stop(message: string): void {
@@ -240,6 +303,7 @@ class Execution {
     private async closed(code: unknown): Promise<void> {
 
         clearTimeout(this.timer);
+        clearTimeout(this.idleTimer);
         this.signal.removeEventListener('abort', this.cancel);
 
         const output = Buffer.concat(this.stdout).toString('utf8');
@@ -265,7 +329,7 @@ class Execution {
 
 async function launch(
     command: Command, cwd: string, input: string, signal: AbortSignal, timeout: number, bProbe: boolean,
-    output?: OutputSink, limit = maxBytes
+    output?: OutputSink, limit = maxBytes, idleMs = 0, onActivity?: () => void
 ): Promise<string> {
 
     if (signal.aborted) {
@@ -282,14 +346,14 @@ async function launch(
         throw new Error('CLI 启动失败，请检查路径和参数');
     }
 
-    const execution = new Execution(child, signal, bProbe, timeout, output, limit);
+    const execution = new Execution(child, signal, bProbe, timeout, output, limit, idleMs, onActivity);
 
     return execution.run(input);
 }
 
 export async function execute(
     executable: string, args: string[], cwd: string, input: string, signal: AbortSignal, timeout: number,
-    bProbe = false, output?: OutputSink
+    bProbe = false, output?: OutputSink, idleMs = 0, onActivity?: () => void
 ): Promise<string> {
 
     if (signal.aborted) {
@@ -299,7 +363,7 @@ export async function execute(
     const command = resolveCommand(executable, args);
     const limit = output ? 32 * 1024 * 1024 : maxBytes;
 
-    return launch(command, cwd, input, signal, timeout, bProbe, output, limit);
+    return launch(command, cwd, input, signal, timeout, bProbe, output, limit, idleMs, onActivity);
 }
 
 export async function runProjectScript(

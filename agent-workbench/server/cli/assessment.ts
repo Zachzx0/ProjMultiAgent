@@ -4,7 +4,9 @@ import { SampleDirectory } from './workspace.js';
 import { join } from 'node:path';
 import { agentName, type CliConfig, type CliModel, type CliReceipt, type Verification } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
-import { runCli, type CliResult } from './runner.js';
+import { runCli, type CliResult, type RunLimits } from './runner.js';
+import { cliLimits } from '../../shared/timeouts.js';
+import type { ExecutionOutput } from '../output.js';
 
 export interface Target {
     config: CliConfig;
@@ -82,7 +84,9 @@ export function assertCanRun(config: CliConfig): void {
     }
 }
 
-export async function verifyTarget(target: Target, signal: AbortSignal): Promise<Verification> {
+export async function verifyTarget(
+    target: Target, signal: AbortSignal, limits = cliLimits('verification'), output?: ExecutionOutput
+): Promise<Verification> {
 
     const verification: Verification = {
         provider: target.choice.provider, model: target.choice.model, bPassed: false,
@@ -94,7 +98,14 @@ export async function verifyTarget(target: Target, signal: AbortSignal): Promise
         await using folder = new SampleDirectory('check');
         const marker = randomUUID();
         const prompt = 'Output exactly this token as plain text without quotes, tools or commentary: ' + marker;
-        const result = await runCli(target.config, target.choice, folder.path, prompt, '', signal);
+        const monitoring: RunLimits = { ...limits };
+
+        if (output) {
+            // 验证只推送时间，不展示校验码或其他 CLI 输出。
+            monitoring.onActivity = output.verification(limits);
+        }
+
+        const result = await runCli(target.config, target.choice, folder.path, prompt, '', signal, undefined, monitoring);
 
         verification.actualModel = result.actualModel;
         verification.bSession = result.sessionId.length > 0;

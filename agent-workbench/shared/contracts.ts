@@ -1,4 +1,5 @@
 import type { CliBinding, CliChoice } from './cli.js';
+import type { CliTimeouts } from './timeouts.js';
 
 export interface DraftInput {
     title: string;
@@ -88,6 +89,8 @@ export interface Settings {
     planReviewLimit: number;
 
     codeReviewLimit: number;
+
+    timeouts?: CliTimeouts;
 }
 
 export interface ProjectChange {
@@ -162,6 +165,40 @@ export interface OutputEntry {
     name: string;
 
     text: string;
+
+    timing?: RunTiming;
+}
+
+export interface RunTiming {
+    startedAt: number;
+
+    lastActivityAt: number;
+
+    totalMs: number;
+
+    idleMs: number;
+
+    finishedAt?: number;
+}
+
+export function canRetryFresh(task: TaskSnapshot): boolean {
+
+    const { execution, bindings = [] } = task;
+    let bEligible = false;
+
+    if (execution) {
+        if (['plan', 'code'].includes(execution.stage)) {
+            if (execution.directory) {
+                if (execution.authorSession) {
+                    if (bindings.length > 0) {
+                        bEligible = bindings[0].config.resumeArgs.includes('{session}');
+                    }
+                }
+            }
+        }
+    }
+
+    return bEligible;
 }
 
 export function isReviewLimit(value: unknown): boolean {

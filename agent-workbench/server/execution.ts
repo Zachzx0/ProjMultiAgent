@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
 import type { CliBinding } from '../shared/cli.js';
-import type { ChatMessage, Execution, TaskSnapshot } from '../shared/contracts.js';
+import { canRetryFresh, type ChatMessage, type Execution, type TaskSnapshot } from '../shared/contracts.js';
 import { failureMessage } from './cli/assessment.js';
 import type { CliService } from './cli/service.js';
 import { SampleDirectory } from './cli/workspace.js';
@@ -13,6 +13,7 @@ import { advanceReview, checkpoint, decide, dispatchMessage, initialExecution, i
 import { runProjectScript } from './cli/process.js';
 import { ExecutionOutput } from './output.js';
 import { captureBaseline } from './versioning.js';
+import { cliLimits, defaultTimeouts } from '../shared/timeouts.js';
 
 interface Environment {
     store: WorkbenchStore;
@@ -35,6 +36,8 @@ interface Step {
 }
 
 export interface Job {
+    readonly output: ExecutionOutput;
+
     completion: Promise<void>;
 
     interrupt(sequence: number): Promise<TaskSnapshot>;
@@ -103,13 +106,28 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
         state = prepared ?? prepareExecution(fields, env.savedRoot, env.store);
         const scope = state.directory ? '经复审或人工采纳后写入 ' + state.directory : '本次仅在会话中交付成果。';
         messages.push({ role: 'dispatch', text: '启动任务。' + scope });
-    } else if (action === 'resume') {
+    } else if (    action === 'resume'
+               ||  action === 'retry_fresh') {
         if (    task.status !== 'execution_failed'
             &&  task.status !== 'execution_interrupted') {
             throw new Problem(409, '当前任务无需继续。');
         }
 
         state = checkpoint(task);
+
+        if (action === 'retry_fresh') {
+            if (!canRetryFresh(task)) {
+                throw new Problem(409, '只能为已保存会话的项目主办步骤新开会话。');
+            }
+
+            state.authorSession = '';
+            messages.push({ role: 'user', text: '用新会话重试当前主办步骤。' });
+        }
+
+        // 继续时允许调高失败步骤的时限，保留原作业的轮次、复审上限和回执。
+        if (['plan', 'plan_review', 'code', 'code_review'].includes(state.stage)) {
+            state.settings.timeouts = env.store.readSettings().timeouts ?? defaultTimeouts;
+        }
     } else if (action === 'regenerate') {
         state = checkpoint(task);
 
@@ -352,6 +370,28 @@ export class TaskExecution implements Job {
         this.nextCheck(state, [{ role: 'system', text: name + ' 通过。\n' + log.text }]);
     }
 
+    private saveSession(signal: AbortSignal, id: string): void {
+
+        if (!signal.aborted) {
+            const state = checkpoint(this.task);
+
+            if (!state.authorSession) {
+                state.authorSession = id;
+                const message = { role: 'system', text: '已保存主办会话编号，中断后可续接。', sessionId: id };
+
+                // 标准输出在流事件回调中到达，存储异常不能逃逸到 Node 事件循环。
+                try {
+                    const { store, feed } = this.env;
+                    this.task = store.execution(this.task.id, this.task.sequence, 'running', state, [message]);
+                    this.output.advance(this.task.sequence, false);
+                    feed.taskChanged(this.task);
+                } catch {
+                    console.warn('未能提前保存主办会话编号。', this.task.id);
+                }
+            }
+        }
+    }
+
     private async memberTurn(member: number, cwd: string, signal: AbortSignal): Promise<void> {
 
         const { cli, savedRoot } = this.env;
@@ -359,9 +399,22 @@ export class TaskExecution implements Job {
         const state = checkpoint(this.task);
         cli.checkBinding(binding);
 
-        const onOutput = this.output.model(member, binding, signal);
+        const limits = cliLimits(state.stage, state.settings.timeouts);
+        let saveSession;
+
+        if (!isReview(state)) {
+            if (state.directory) {
+                if (binding.config.resumeArgs.includes('{session}')) {
+                    saveSession = this.saveSession.bind(this, signal);
+                }
+            }
+        }
+
+        using preview = this.output.model(member, binding, signal, limits, saveSession);
+        const onOutput = preview.collect.bind(preview);
+        const monitoring = { ...limits, onActivity: preview.activity.bind(preview) };
         const result = await performTurn({
-            state, requirement: this.task, binding, member, onOutput, savedRoot, cwd
+            state, requirement: this.task, binding, member, onOutput, savedRoot, cwd, limits: monitoring
         }, signal);
         signal.throwIfAborted();
         cli.checkBinding(binding);
