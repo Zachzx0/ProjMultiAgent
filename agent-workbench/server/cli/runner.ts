@@ -2,7 +2,7 @@ import type { CliConfig, CliModel } from '../../shared/cli.js';
 import { codexModel } from './codex.js';
 import { validateConfig } from './config.js';
 import { decodeOutput, type CliResult } from './decode.js';
-import { execute } from './process.js';
+import { execute, type OutputSink } from './process.js';
 
 export type { CliResult } from './decode.js';
 
@@ -35,7 +35,8 @@ function expandArgs(args: string[], model: CliModel, prompt: string, sessionId: 
 }
 
 export async function runCli(
-    source: CliConfig, model: CliModel, cwd: string, prompt: string, sessionId: string, signal: AbortSignal
+    source: CliConfig, model: CliModel, cwd: string, prompt: string, sessionId: string, signal: AbortSignal,
+    onOutput?: OutputSink
 ): Promise<CliResult> {
 
     const config = validateConfig(source);
@@ -53,7 +54,7 @@ export async function runCli(
 
     const expanded = expandArgs(args, model, prompt, sessionId);
     const start = Date.now();
-    const output = await execute(config.executable, expanded, cwd, input, signal, 180000);
+    const output = await execute(config.executable, expanded, cwd, input, signal, 180000, false, onOutput);
     const result = decodeOutput(config.format, output);
 
     if (sessionId) {

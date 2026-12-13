@@ -1,11 +1,13 @@
 import { Component, createRef, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChevronRight, PanelLeft, RotateCw } from 'lucide-react';
+import { PanelLeft, PencilLine, RotateCw } from 'lucide-react';
 import type { TaskSnapshot } from '../shared/contracts';
 import { errorText, loadTask, loadTasks } from './api';
-import { Editor } from './Editor';
+import { Editor, isNewTask } from './Editor';
+import { recoverDrafts, saveSeparateDraft } from './DraftBackup';
 import { Sidebar } from './Sidebar';
-import { Details } from './Details';
+import { Details, Members } from './Details';
+import { statusLabel } from './TaskProgress';
 import { SettingsDialog } from './SettingsDialog';
 import './style.css';
 import { CliManager } from './cli/CliManager';
@@ -20,6 +22,8 @@ class Workbench extends Component {
 
     private readonly main = createRef<HTMLElement>();
 
+    private readonly recovery = recoverDrafts();
+
     private bDirty = false;
 
     private bBusy = false;
@@ -32,6 +36,8 @@ class Workbench extends Component {
 
     public state = {
         tasks: [] as Awaited<ReturnType<typeof loadTasks>>,
+        remaining: [] as Awaited<ReturnType<typeof recoverDrafts>>,
+        bCopying: false,
         task: emptyTask(),
         error: '',
         bEditing: false,
@@ -107,6 +113,7 @@ class Workbench extends Component {
         const revision = ++this.revision;
 
         try {
+            const remaining = await this.recovery;
             const tasks = await loadTasks();
             let target = this.selection;
 
@@ -125,15 +132,49 @@ class Workbench extends Component {
 
             // SSE 通知和用户操作可能交错，只有最新一次读取能替换画面。
             if (revision === this.revision) {
+                if (!this.bInitialized) {
+                    this.setState({ remaining });
+                }
+
                 this.bInitialized = true;
                 this.selection = target;
-                this.setState({ tasks, task, error: '', bReady: true });
+                let bEditing = this.state.bEditing;
+
+                // 另一页可能已把同一份草稿提交。保留本页仍在填写的编辑器。
+                if (this.bDirty) {
+                    if (this.state.task.status === 'draft' && task.status !== 'draft') {
+                        bEditing = true;
+                    }
+                }
+
+                this.setState({ tasks, task, bEditing, error: '', bReady: true });
             }
         } catch (error) {
 
             if (revision === this.revision) {
                 this.setState({ error: errorText(error) });
             }
+        }
+    }
+
+    private async restoreCopy(): Promise<void> {
+
+        const [draft, ...remaining] = this.state.remaining;
+        this.setState({ bCopying: true });
+
+        try {
+            const task = await saveSeparateDraft(draft);
+            this.setState({ remaining });
+
+            if (this.bDirty || this.bBusy) {
+                void this.refresh();
+            } else {
+                this.choose(task.id);
+            }
+        } catch (error) {
+            this.setState({ error: errorText(error) });
+        } finally {
+            this.setState({ bCopying: false });
         }
     }
 
@@ -206,6 +247,19 @@ class Workbench extends Component {
         void this.refresh();
     }
 
+    private autosaved(task: TaskSnapshot): void {
+
+        if (this.state.bReady) {
+            if (this.selection === '' || this.selection === task.id) {
+                this.revision++;
+                this.selection = task.id;
+                this.bInitialized = true;
+                this.setState({ task });
+                void this.refresh();
+            }
+        }
+    }
+
     private toggleEdit(): void {
 
         if (this.mayNavigate()) {
@@ -254,7 +308,7 @@ class Workbench extends Component {
         let bDisplay = this.state.bEditing;
 
         if (!bDisplay) {
-            bDisplay = this.state.task.id === '';
+            bDisplay = isNewTask(this.state.task);
         }
 
         return bDisplay;
@@ -274,18 +328,44 @@ class Workbench extends Component {
         if (bReady) {
 
             if (this.isEditor()) {
-                view = <Editor key={task.id} {...actions} onCancel={this.toggleEdit.bind(this)} />;
+                view = <Editor {...actions} onCancel={this.toggleEdit.bind(this)}
+                    onAutosaved={this.autosaved.bind(this)} />;
             } else {
-                view = <Details key={task.id} {...actions} onEdit={this.toggleEdit.bind(this)} />;
+                view = <Details key={task.id} {...actions} />;
             }
         }
 
         return view;
     }
 
+    private heading(): ReactElement {
+
+        const { task, bReady } = this.state;
+        let heading = <strong>Agent Workbench</strong>;
+
+        if (bReady) {
+            if (!this.isEditor()) {
+                heading = <>
+                    <h1 title={task.title}>{task.title}</h1>
+                    <span className={'stage ' + task.status}>{statusLabel(task)}</span>
+                    <div className="tools">
+                        <Members key={task.id} bindings={task.bindings ?? []} />
+                        <button type="button" className="icon" title="编辑任务" aria-label="编辑任务"
+                            disabled={task.status === 'preparing' || task.status === 'running'} onClick={this.toggleEdit.bind(this)}>
+                            <PencilLine size={17} />
+                        </button>
+                    </div>
+                </>;
+            }
+        }
+
+        return heading;
+    }
+
     public render(): ReactElement {
 
         const { bSidebar, bSettings, bOnline, tasks, task, error } = this.state;
+        const [backup] = this.state.remaining;
 
         return <div className={bSidebar ? 'app expanded' : 'app'}>
             <Sidebar tasks={tasks} activeId={task.id} choose={this.choose.bind(this)}
@@ -297,14 +377,17 @@ class Workbench extends Component {
                     <button className="icon" aria-label="切换侧栏" aria-expanded={bSidebar} onClick={this.toggleSidebar.bind(this)}>
                         <PanelLeft size={18} />
                     </button>
-                    <span className="crumb">工作台</span>
-                    <ChevronRight size={14} />
-                    <strong>任务会话</strong>
+                    {this.heading()}
                     <span className={bOnline ? 'status online' : 'status'} role="status">
-                        <i />{bOnline ? '本地服务在线' : '正在连接'}
+                        <i /><span>{bOnline ? '本地服务在线' : '正在连接'}</span>
                     </span>
                 </header>
-                <main ref={this.main}>
+                <main ref={this.main} className={this.isEditor() ? '' : 'conversation'}>
+                    {backup && <div className="global recovery" role="status">
+                        <span>关页前的「{backup.form.title || '未命名需求'}」与当前版本不同，已保留本地副本。</span>
+                        <button className="secondary" disabled={this.state.bCopying}
+                            onClick={this.restoreCopy.bind(this)}>另存为新草稿</button>
+                    </div>}
                     {error && <div role="alert" className="error global">{error}
                         <button className="secondary" onClick={this.refresh.bind(this)}><RotateCw size={15} />重试</button>
                     </div>}

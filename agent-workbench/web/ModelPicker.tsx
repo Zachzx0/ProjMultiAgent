@@ -28,7 +28,7 @@ function indexConfigs(overview: CliOverview): Map<string, CliConfig> {
     return configs;
 }
 
-function retainChoices(choices: CliChoice[], previous: CliOverview, current: CliOverview): CliChoice[] {
+function reconcileChoices(choices: CliChoice[], previous: CliOverview, current: CliOverview): CliChoice[] {
 
     const earlier = indexConfigs(previous);
     const latest = indexConfigs(current);
@@ -36,22 +36,21 @@ function retainChoices(choices: CliChoice[], previous: CliOverview, current: Cli
 
     for (const choice of choices) {
         const config = latest.get(choice.id);
+        let selection = choice;
 
-        if (!config) {
-            continue;
-        }
-
-        if (config.revision === choice.revision) {
-            retained.push(choice);
-        } else {
+        if (config) {
             const old = earlier.get(choice.id);
 
             if (old) {
-                if (sameExecution(old, config)) {
-                    retained.push(chooseModel(config, choice));
+                if (old.revision === choice.revision) {
+                    if (sameExecution(old, config)) {
+                        selection = chooseModel(config, choice);
+                    }
                 }
             }
         }
+
+        retained.push(selection);
     }
 
     return retained;
@@ -64,14 +63,29 @@ export class ModelPicker extends Component<PickerProps> {
 
     private readonly refreshPanel = this.refresh.bind(this);
 
+    private requestId = 0;
+
     public componentDidMount(): void {
 
         window.addEventListener('cli-change', this.refreshPanel);
+        void this.refresh();
+    }
+
+    public componentDidUpdate(previous: PickerProps): void {
+
+        if (previous.choices.length === 0) {
+            if (this.props.choices.length > 0) {
+                if (this.state.bLoading) {
+                    void this.refresh();
+                }
+            }
+        }
     }
 
     public componentWillUnmount(): void {
 
         window.removeEventListener('cli-change', this.refreshPanel);
+        this.requestId++;
     }
 
     private async refresh(): Promise<void> {
@@ -86,25 +100,28 @@ export class ModelPicker extends Component<PickerProps> {
         }
 
         if (bNeeded) {
+            const requestId = ++this.requestId;
             this.setState({ bLoading: true, error: '' });
 
             try {
                 const overview = await request<CliOverview>('/api/cli', { cache: 'no-store' });
-                const retained = retainChoices(this.props.choices, this.state.overview, overview);
 
-                if (retained.length !== this.props.choices.length) {
-                    this.setState({ error: '有配置已更新，请重新选择对应模型。' });
+                if (requestId === this.requestId) {
+                    const retained = reconcileChoices(this.props.choices, this.state.overview, overview);
+
+                    if (!this.props.bDisabled) {
+                        if (JSON.stringify(retained) !== JSON.stringify(this.props.choices)) {
+                            this.props.change(retained);
+                        }
+                    }
+
+                    this.setState({ overview, bLoading: false });
                 }
-
-                if (this.props.choices.length > 0) {
-                    this.props.change(retained);
-                }
-
-                this.setState({ overview });
             } catch (error) {
-                this.setState({ error: errorText(error) });
-            } finally {
-                this.setState({ bLoading: false });
+
+                if (requestId === this.requestId) {
+                    this.setState({ error: errorText(error), bLoading: false });
+                }
             }
         }
     }
@@ -128,15 +145,15 @@ export class ModelPicker extends Component<PickerProps> {
         this.props.change(Array.from(selected.values()));
     }
 
-    private options(): ReactElement[] {
+    private options(missing: Set<string>): ReactElement[] {
 
         const items: ReactElement[] = [];
-        const selected = new Set(this.props.choices.map(keyOf));
 
         for (const { config, verifications } of this.state.overview.entries) {
             for (const model of config.models) {
                 const choice = chooseModel(config, model);
                 const key = keyOf(choice);
+                const bSelected = missing.delete(key);
                 let status = '待验证';
 
                 for (const result of verifications) {
@@ -146,10 +163,23 @@ export class ModelPicker extends Component<PickerProps> {
                 }
 
                 items.push(<label key={key}>
-                    <input type="checkbox" checked={selected.has(key)} disabled={this.props.bDisabled}
+                    <input type="checkbox" checked={bSelected} disabled={this.props.bDisabled}
                         onChange={this.toggle.bind(this, choice)} />
                     <span>{describeAgent(config, model)}</span>
                     <small>{status}</small>
+                </label>);
+            }
+        }
+
+        for (const choice of this.props.choices) {
+            const key = keyOf(choice);
+
+            if (missing.has(key)) {
+                items.push(<label key={key}>
+                    <input type="checkbox" checked disabled={this.props.bDisabled}
+                        onChange={this.toggle.bind(this, choice)} />
+                    <span>{choice.provider} / {choice.model} · 原配置 v{choice.revision}</span>
+                    <small>取消勾选可移除</small>
                 </label>);
             }
         }
@@ -159,24 +189,34 @@ export class ModelPicker extends Component<PickerProps> {
 
     public render(): ReactElement {
 
-        const items = this.options();
+        const missing = new Set(this.props.choices.map(keyOf));
+        const items = this.options(missing);
         const { bLoading, error } = this.state;
         const count = this.props.choices.length;
         let hint = '尚无可选模型，请从侧栏的 CLI 管理添加。';
+        let summary = count ? '已选 ' + count + ' 项 · 手动提交时按需验证' : '可选';
+        let warning = error;
 
         if (bLoading) {
             hint = '正在读取本地配置…';
+        } else if (error) {
+            hint = '请关闭后重新展开模型列表以重试。';
+            summary = '配置读取失败，请展开查看';
+        } else if (missing.size > 0) {
+            hint = '自动保存会保留尚未确认的选择。';
+            summary = missing.size + ' 项配置已变更，请重新选择';
+            warning = '请取消勾选原配置，再选择可用模型。';
         } else if (items.length > 0) {
-            hint = '保存时只对所选的未通过组合发起真实调用，可能消耗额度。仅使用临时样例，不发送任务正文。';
+            hint = '自动保存不会调用模型。保存草稿或继续验证仅按需发送验证样例，可能消耗额度。执行时，首选模型主办，其余按勾选顺序复审。';
         }
 
         return <details className="picker" ref={this.panel} onToggle={this.refreshPanel}>
             <summary><Cpu size={16} />关联 CLI 模型
-                <span>{count ? '已选 ' + count + ' 项 · 保存时按需验证' : '可选'}</span>
+                <span>{summary}</span>
                 <ChevronDown size={16} />
             </summary>
             <p>{hint}</p>
-            {error && <p role="alert">{error}</p>}
+            {warning && <p role="alert">{warning}</p>}
             <div>{items}</div>
         </details>;
     }

@@ -1,6 +1,18 @@
 import type { DraftInput, Settings, TaskSnapshot, TaskSummary } from '../shared/contracts';
 import type { CliChoice } from '../shared/cli';
 
+export interface DraftForm extends DraftInput {
+    choices: CliChoice[];
+}
+
+export interface LaunchOptions {
+    directory: string;
+
+    bBuild: boolean;
+
+    bTest: boolean;
+}
+
 export async function request<T>(url: string, options: RequestInit): Promise<T> {
 
     const response = await fetch(url, options);
@@ -13,13 +25,16 @@ export async function request<T>(url: string, options: RequestInit): Promise<T> 
     return data;
 }
 
-function submit<T>(url: string, method: string, data: object): Promise<T> {
+function submit<T>(url: string, method: string, data: object, bKeepAlive = false): Promise<T> {
 
-    return request<T>(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-    });
+    const body = JSON.stringify(data);
+
+    // 超过浏览器保活请求的字节限额时仍可正常保存大型表单。
+    if (bKeepAlive) {
+        bKeepAlive = new Blob([body]).size <= 65536;
+    }
+
+    return request<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body, keepalive: bKeepAlive });
 }
 
 export function loadTasks(): Promise<TaskSummary[]> {
@@ -32,22 +47,78 @@ export function loadTask(id: string): Promise<TaskSnapshot> {
     return request('/api/tasks/' + encodeURIComponent(id), { cache: 'no-store' });
 }
 
-export function saveDraft(task: TaskSnapshot, input: DraftInput, choices: CliChoice[]): Promise<TaskSnapshot> {
+export function autosaveDraft(draftId: string, input: DraftForm, expectedSequence: number): Promise<TaskSnapshot> {
+
+    return submit('/api/drafts/' + encodeURIComponent(draftId), 'PUT', { ...input, expectedSequence }, true);
+}
+
+export function saveDraft(draftId: string, input: DraftForm, expectedSequence: number,
+    bNew: boolean, options?: LaunchOptions): Promise<TaskSnapshot> {
 
     let result: Promise<TaskSnapshot>;
+    const { title, content, choices } = input;
 
-    if (task.id === '') {
-        result = submit('/api/tasks', 'POST', { ...input, choices });
+    if (options !== undefined) {
+        result = submit('/api/tasks', 'POST', {
+            title, content, choices, draftId, expectedSequence, bExecute: true, ...options
+        });
+    } else if (bNew) {
+        result = submit('/api/tasks', 'POST', { title, content, choices, draftId, expectedSequence }, true);
     } else {
-        result = submit('/api/tasks/' + task.id, 'PUT', { ...input, expectedSequence: task.sequence });
+        result = submit('/api/tasks/' + encodeURIComponent(draftId), 'PUT', { title, content, expectedSequence }, true);
     }
 
     return result;
 }
 
+export async function executionEnabled(): Promise<boolean> {
+
+    const response = await fetch('/api/execution', { cache: 'no-store' });
+    let bEnabled = false;
+
+    if (response.ok) {
+        const data = await response.json();
+
+        if (data.workflowVersion === 2) {
+            bEnabled = data.bEnabled === true;
+        }
+    }
+
+    return bEnabled;
+}
+
+export function chooseDirectory(): Promise<{ directory: string }> {
+
+    return submit('/api/directory', 'POST', {});
+}
+
+export function executeTask(task: TaskSnapshot, action: string, options?: LaunchOptions, feedback?: string): Promise<TaskSnapshot> {
+
+    return submit('/api/tasks/' + task.id + '/execute', 'POST', {
+        expectedSequence: task.sequence, action, ...options, feedback
+    });
+}
+
+export function instruct(task: TaskSnapshot, text: string): Promise<TaskSnapshot> {
+
+    return submit('/api/tasks/' + task.id + '/instruct', 'POST', { text, expectedSequence: task.sequence });
+}
+
+export function gitAction<T>(task: TaskSnapshot, action: string, message: string): Promise<T> {
+
+    return submit('/api/tasks/' + task.id + '/git', 'POST', {
+        expectedSequence: task.sequence, action, message, confirmed: true
+    });
+}
+
 export function recordNote(task: TaskSnapshot, text: string): Promise<TaskSnapshot> {
 
     return submit('/api/tasks/' + task.id + '/notes', 'POST', { text, expectedSequence: task.sequence });
+}
+
+export function interruptTask(task: TaskSnapshot): Promise<TaskSnapshot> {
+
+    return submit('/api/tasks/' + task.id + '/interrupt', 'POST', { expectedSequence: task.sequence, confirmed: true });
 }
 
 export function loadSettings(): Promise<Settings> {

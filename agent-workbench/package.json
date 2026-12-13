@@ -12,8 +12,9 @@
     "build:tray": "node tray/build.mjs",
     "build": "npm run build:server && npm run build:web && npm run build:tray",
     "start": "node dist/server/main.js",
+    "manual:project": "node tests/manual-project.mjs",
     "test": "npm run build:server && node --test \"dist/tests/*.test.js\"",
-    "test:ui": "node tests/ui.mjs && node tests/cli-ui.mjs"
+    "test:ui": "node tests/ui.mjs && node tests/cli-ui.mjs && node tests/execution-ui.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

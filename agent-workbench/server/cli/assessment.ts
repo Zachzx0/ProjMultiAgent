@@ -42,7 +42,7 @@ export function canonical(name: string): string {
     return id === 'hy4flash-free' ? 'hy4-flash-free' : id;
 }
 
-function requireModel(target: Target, result: CliResult): void {
+export function requireModel(target: Target, result: CliResult): void {
 
     if (!result.actualModel) {
         throw new Problem(422, '调用有响应，但 CLI 未返回可核实的实际模型。');

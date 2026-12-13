@@ -1,0 +1,452 @@
+import { setImmediate } from 'node:timers/promises';
+import type { CliBinding } from '../shared/cli.js';
+import type { ChatMessage, Execution, TaskSnapshot } from '../shared/contracts.js';
+import { failureMessage } from './cli/assessment.js';
+import type { CliService } from './cli/service.js';
+import { SampleDirectory } from './cli/workspace.js';
+import type { ChangeFeed } from './events.js';
+import { Problem } from './problem.js';
+import { alreadyApplied, applyChanges, projectDirectory } from './project.js';
+import type { WorkbenchStore } from './store.js';
+import { performTurn } from './turn.js';
+import { advanceReview, checkpoint, decide, dispatchMessage, initialExecution, isReview, pendingMembers } from './workflow.js';
+import { runProjectScript } from './cli/process.js';
+import { ExecutionOutput } from './output.js';
+import { captureBaseline } from './versioning.js';
+
+interface Environment {
+    store: WorkbenchStore;
+
+    cli: CliService;
+
+    feed: ChangeFeed;
+
+    lifetime: AbortSignal;
+
+    savedRoot: string;
+}
+
+interface Step {
+    state: Execution;
+
+    status: string;
+
+    messages: ChatMessage[];
+}
+
+export interface Job {
+    completion: Promise<void>;
+
+    interrupt(sequence: number): Promise<TaskSnapshot>;
+}
+
+export function prepareExecution(fields: Record<string, unknown>, savedRoot: string, store: WorkbenchStore): Execution {
+
+    const { directory } = fields;
+    let path = '';
+
+    if (directory !== undefined) {
+        if (directory !== '') {
+            path = projectDirectory(directory, savedRoot);
+        }
+    }
+
+    const state = initialExecution(path, store.readSettings());
+    state.bBuild = fields.bBuild === true;
+    state.bTest = fields.bTest === true;
+
+    if (!path) {
+        if (    state.bBuild
+            ||  state.bTest) {
+            throw new Problem(400, '编译和测试需要指定项目目录。');
+        }
+    }
+
+    return state;
+}
+
+export function recoverExecutions(store: WorkbenchStore): void {
+
+    for (const summary of store.list()) {
+        if (summary.status !== 'running') {
+            continue;
+        }
+
+        try {
+            const task = store.get(summary.id);
+            const state = checkpoint(task);
+            state.message = '服务退出时任务尚未结束，请检查进度后继续。';
+
+            if (state.stage === 'apply') {
+                state.message = '写入时服务退出。请先核对项目文件，继续时会重新核对原文版本。';
+            }
+
+            store.execution(task.id, task.sequence, 'execution_interrupted', state, [{ role: 'system', text: state.message }]);
+        } catch {
+            console.warn('无法恢复执行进度，已保留原始数据。', summary.id);
+        }
+    }
+}
+
+function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: Environment, prepared?: Execution): Step {
+
+    const { action, feedback } = fields;
+    const messages: ChatMessage[] = [];
+    let state: Execution;
+    let status = 'running';
+
+    if (action === 'start') {
+        if (task.status !== 'ready') {
+            throw new Problem(409, '仅已完成验证且尚未执行的任务可开始。');
+        }
+
+        state = prepared ?? prepareExecution(fields, env.savedRoot, env.store);
+        const scope = state.directory ? '经复审或人工采纳后写入 ' + state.directory : '本次仅在会话中交付成果。';
+        messages.push({ role: 'dispatch', text: '启动任务。' + scope });
+    } else if (action === 'resume') {
+        if (    task.status !== 'execution_failed'
+            &&  task.status !== 'execution_interrupted') {
+            throw new Problem(409, '当前任务无需继续。');
+        }
+
+        state = checkpoint(task);
+    } else if (action === 'regenerate') {
+        state = checkpoint(task);
+
+        if (task.status !== 'execution_failed') {
+            throw new Problem(409, '仅在写入失败后可重新生成改动。');
+        }
+
+        if (state.stage !== 'apply') {
+            throw new Problem(409, '当前步骤无需重新生成改动。');
+        }
+
+        state.stage = 'code';
+        delete state.gitBase;
+        state.round = 1;
+        state.authorSession = '';
+        state.reviews = [];
+        state.changes = [];
+        state.result = '';
+        state.feedback = '上次文件写入失败，请重新读取磁盘原文，保留用户的最新修改并生成新的候选。';
+        messages.push({ role: 'user', text: '根据项目现状重新生成改动并复审。' });
+    } else if (task.status === 'awaiting_review') {
+        state = checkpoint(task);
+        status = decide(state, action, feedback, messages);
+    } else {
+        throw new Problem(409, '当前任务无法执行此操作。');
+    }
+
+    // 无项目时每个作业使用独立临时目录，跨作业用完整材料恢复上下文。
+    if (!state.directory) {
+        state.authorSession = '';
+    }
+
+    return { state, status, messages };
+}
+
+export class TaskExecution implements Job {
+    public readonly output = new ExecutionOutput();
+
+    private revision = new AbortController();
+
+    private readonly controller = new AbortController();
+
+    private readonly signal: AbortSignal;
+
+    private readonly team: CliBinding[];
+
+    private readonly bRecoverWrite: boolean;
+
+    public readonly completion: Promise<void>;
+
+    public constructor(
+        private task: TaskSnapshot,
+        private readonly env: Environment,
+        command: Record<string, unknown>,
+        prepared?: Execution
+    ) {
+
+        this.signal = AbortSignal.any([this.controller.signal, env.lifetime]);
+        this.team = task.bindings ?? [];
+
+        const step = commandStep(task, command, env, prepared);
+        this.bRecoverWrite = false;
+
+        if (command.action === 'resume') {
+            this.bRecoverWrite = step.state.stage === 'apply';
+        }
+
+        this.commit(step);
+        if (step.status === 'running') {
+            this.completion = setImmediate().then(this.run.bind(this));
+        } else {
+            this.completion = Promise.resolve();
+        }
+    }
+
+    public get snapshot(): TaskSnapshot {
+
+        return this.task;
+    }
+
+    public async interrupt(sequence: number): Promise<TaskSnapshot> {
+
+        if (this.task.sequence !== sequence) {
+            throw new Problem(409, '执行进度已更新，请刷新后重试。');
+        }
+
+        if (this.signal.aborted) {
+            throw new Problem(409, '正在中断，请稍后刷新。');
+        }
+
+        this.controller.abort();
+        await this.completion;
+
+        return this.task;
+    }
+
+    public instruct(sequence: number, text: string): TaskSnapshot {
+
+        if (sequence !== this.task.sequence) {
+            throw new Problem(409, '任务进度已更新，请刷新后再追加。');
+        }
+
+        if (this.signal.aborted) {
+            throw new Problem(409, '任务正在中断。');
+        }
+
+        const previous = checkpoint(this.task);
+
+        if (this.task.status !== 'running') {
+            throw new Problem(409, '任务已停止。');
+        }
+
+        if (!['plan', 'plan_review', 'code', 'code_review'].includes(previous.stage)) {
+            throw new Problem(409, '项目已进入写入或检查阶段，不能追加需求。');
+        }
+
+        const instructions = [...(previous.instructions ?? []), text];
+
+        if (instructions.join('\n').length > 50000) {
+            throw new Problem(400, '追加需求累计超过 50,000 字，请整理后重新提交。');
+        }
+
+        const state = initialExecution(previous.directory, previous.settings);
+        state.instructions = instructions;
+        state.bBuild = previous.bBuild;
+        state.bTest = previous.bTest;
+        const messages = [{ role: 'user', text: '追加需求\n' + text }, { role: 'system', text: '已停止旧版本派工，按最新要求重新制定方案。' }];
+
+        // 先持久化新版本，再取消旧调用。旧调用退出前不会启动下一轮。
+        this.commit({ state, status: 'running', messages });
+        this.revision.abort();
+        this.revision = new AbortController();
+
+        return this.task;
+    }
+
+    private commit(step: Step): void {
+
+        const { state, status, messages } = step;
+        let role = 'system';
+
+        if (status === 'running') {
+            if (state.stage === 'apply') {
+                if (state.gitBase === undefined) {
+                    state.gitBase = captureBaseline(state.directory, state.changes, this.env.savedRoot);
+                }
+            }
+
+            state.message = dispatchMessage(state, this.team);
+            role = 'dispatch';
+        }
+
+        messages.push({ role, text: state.message });
+
+        const { id, sequence, execution } = this.task;
+        let bClear = true;
+
+        if (execution) {
+            if (isReview(state)) {
+                bClear = execution.stage !== state.stage;
+            }
+        }
+
+        this.task = this.env.store.execution(id, sequence, status, state, messages);
+        this.output.advance(this.task.sequence, bClear);
+        this.env.feed.taskChanged(this.task);
+    }
+
+    private writeProject(state: Execution): void {
+
+        const { savedRoot } = this.env;
+        let bApplied = false;
+
+        if (this.bRecoverWrite) {
+            bApplied = alreadyApplied(state.directory, state.changes, savedRoot);
+        }
+
+        if (!bApplied) {
+            applyChanges(state.directory, state.changes, savedRoot);
+        }
+
+        const count = state.changes.length;
+        state.message = bApplied ? '项目内容已与复审版本一致。' : '已向项目写入 ' + count + ' 项修改。';
+        const messages = [{ role: 'system', text: state.message }];
+        this.nextCheck(state, messages);
+    }
+
+    private nextCheck(state: Execution, messages: ChatMessage[]): void {
+
+        let status = 'running';
+        let bBuild = false;
+        let bTest = false;
+
+        if (state.stage === 'apply') {
+            bBuild = state.bBuild === true;
+        }
+
+        if (state.stage !== 'test') {
+            bTest = state.bTest === true;
+        }
+
+        if (bBuild) {
+            state.stage = 'build';
+        } else if (bTest) {
+            state.stage = 'test';
+        } else {
+            state.stage = 'done';
+            state.message = '项目执行完成，已写入 ' + state.changes.length + ' 项修改。';
+            status = 'completed';
+        }
+
+        this.commit({ state, status, messages });
+    }
+
+    private async checkProject(state: Execution): Promise<void> {
+
+        const name = state.stage === 'build' ? 'npm run build' : 'npm test';
+        const log = this.output.script(name);
+        projectDirectory(state.directory, this.env.savedRoot);
+
+        if (!alreadyApplied(state.directory, state.changes, this.env.savedRoot)) {
+            throw new Problem(409, '任务文件与已采纳的版本不一致，已停止运行脚本。请先核对并恢复文件。');
+        }
+
+        try {
+            await runProjectScript(state.stage, state.directory, this.signal, log.collect.bind(log));
+        } catch (error) {
+            this.signal.throwIfAborted();
+            const text = name + ' 失败，项目改动已保留。' + failureMessage(error) + '\n' + log.text;
+
+            throw new Problem(422, text);
+        }
+
+        this.signal.throwIfAborted();
+
+        if (!alreadyApplied(state.directory, state.changes, this.env.savedRoot)) {
+            throw new Problem(409, '检查过程中任务文件发生了变化，请先核对项目。');
+        }
+
+        this.nextCheck(state, [{ role: 'system', text: name + ' 通过。\n' + log.text }]);
+    }
+
+    private async memberTurn(member: number, cwd: string, signal: AbortSignal): Promise<void> {
+
+        const { cli, savedRoot } = this.env;
+        const binding = this.team[member];
+        const state = checkpoint(this.task);
+        cli.checkBinding(binding);
+
+        const onOutput = this.output.model(member, binding, signal);
+        const result = await performTurn({
+            state, requirement: this.task, binding, member, onOutput, savedRoot, cwd
+        }, signal);
+        signal.throwIfAborted();
+        cli.checkBinding(binding);
+
+        if (result.review) {
+            // 同一版本并发读取。回执合并到最近提交的快照，不能用派工时的副本覆盖其他成员。
+            const latest = checkpoint(this.task);
+            const status = advanceReview(latest, result.review, this.team.length);
+            this.commit({ state: latest, status, messages: [result.message] });
+        } else {
+            this.commit({ state, status: 'running', messages: [result.message] });
+        }
+    }
+
+    private async dispatch(state: Execution, cwd: string, signal: AbortSignal): Promise<void> {
+
+        if (isReview(state)) {
+            const members = pendingMembers(state, this.team.length).slice(0, 4);
+
+            if (!members.length) {
+                throw new Problem(409, '没有可复审当前版本的成员。');
+            }
+
+            const calls = [];
+
+            for (const member of members) {
+                calls.push(this.memberTurn(member, cwd, signal));
+            }
+
+            const results = await Promise.allSettled(calls);
+
+            for (const result of results) {
+                if (result.status === 'rejected') {
+                    throw result.reason;
+                }
+            }
+        } else {
+            await this.memberTurn(0, cwd, signal);
+        }
+    }
+
+    private async step(cwd: string): Promise<void> {
+
+        const state = checkpoint(this.task);
+
+        if (state.stage === 'apply') {
+            this.writeProject(state);
+        } else if (    state.stage === 'build'
+                   ||  state.stage === 'test') {
+            await this.checkProject(state);
+        } else {
+            const revision = this.revision.signal;
+            const signal = AbortSignal.any([this.signal, revision]);
+
+            try {
+                await this.dispatch(state, cwd, signal);
+            } catch (error) {
+                if (!revision.aborted) {
+                    throw error;
+                }
+            }
+        }
+    }
+
+    private async run(): Promise<void> {
+
+        try {
+            await using folder = new SampleDirectory('execution');
+            const cwd = checkpoint(this.task).directory || folder.path;
+
+            while (this.task.status === 'running') {
+                this.signal.throwIfAborted();
+                await this.step(cwd);
+            }
+        } catch (error) {
+            const state = checkpoint(this.task);
+            let status = 'execution_failed';
+            state.message = failureMessage(error);
+
+            if (this.signal.aborted) {
+                status = 'execution_interrupted';
+                state.message = this.controller.signal.aborted ? '用户已中断执行。' : '服务退出，执行已中断。';
+            }
+
+            this.commit({ state, status, messages: [] });
+        }
+    }
+}

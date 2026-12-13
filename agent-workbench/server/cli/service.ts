@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { SampleDirectory } from './workspace.js';
+import { sameExecution, type CliModel } from '../../shared/cli.js';
 import type { CliBinding, CliCheck, CliChoice, CliConfig, CliEntry, CliOverview, CliReceipt, Verification } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
 import { checkPair, failureMessage, verifyTarget, type Target } from './assessment.js';
@@ -27,7 +29,30 @@ function choiceFields(value: unknown): CliChoice {
         throw new Problem(400, '请指定模型服务商和模型。');
     }
 
+    if (!Number.isSafeInteger(data.revision) || data.revision < 1) {
+        throw new Problem(400, '请指定正确的 CLI 配置版本。');
+    }
+
     return { id: data.id, revision: data.revision, provider: data.provider, model: data.model };
+}
+
+// 自动保存只记录选择。即使全局配置刚刚更新，也要保留正在填写的正文。
+export function readChoices(input: unknown): CliChoice[] {
+
+    const choices = new Map<string, CliChoice>();
+
+    if (input !== undefined) {
+        if (!Array.isArray(input)) {
+            throw new Problem(400, '模型选择必须为列表。');
+        }
+
+        for (const item of input) {
+            const choice = choiceFields(item);
+            choices.set(JSON.stringify(choice), choice);
+        }
+    }
+
+    return Array.from(choices.values());
 }
 
 function searchText(data: Fields): string {
@@ -45,7 +70,7 @@ function searchText(data: Fields): string {
     return query;
 }
 
-function matchingVerification(choice: CliChoice, item: Verification): boolean {
+function matchingVerification(choice: CliModel, item: Verification): boolean {
 
     return item.provider === choice.provider && item.model === choice.model;
 }
@@ -143,6 +168,31 @@ export class CliService {
     public overview(): CliOverview {
 
         return this.registry.overview();
+    }
+
+    public checkBinding(binding: CliBinding): void {
+
+        const { config, verification } = binding;
+        const entry = this.registry.get(config.id);
+
+        if (!sameExecution(config, entry.config)) {
+            throw new Problem(409, 'CLI 调用配置已更改，请用当前配置重新提交需求。');
+        }
+
+        const current = entry.verifications.find(matchingVerification.bind(null, verification));
+
+        if (!current) {
+            throw new Problem(409, '模型验证已失效，请在 CLI 管理中重新验证。');
+        }
+
+        if (    !current.bPassed
+            ||  !verification.bPassed) {
+            throw new Problem(409, '模型未通过验证，无法执行。');
+        }
+
+        if (current.actualModel !== verification.actualModel) {
+            throw new Problem(409, '实际模型已改变，请重新提交需求。');
+        }
     }
 
     public receipt(): unknown {
@@ -266,44 +316,45 @@ export class CliService {
         return entry;
     }
 
-    public async bindings(input: unknown, signal: AbortSignal): Promise<CliBinding[]> {
+    public async bindings(input: unknown, signal: AbortSignal, onProgress?: (results: CliBinding[]) => void): Promise<CliBinding[]> {
 
-        const choices = new Map<string, CliChoice>();
+        const choices = readChoices(input);
         const bindings: CliBinding[] = [];
 
-        if (input !== undefined) {
-            if (!Array.isArray(input)) {
-                throw new Problem(400, '模型选择必须为列表。');
-            }
-
-            for (const item of input) {
-                const choice = choiceFields(item);
-                this.target(choice);
-                choices.set(JSON.stringify(choice), choice);
-            }
+        for (const choice of choices) {
+            this.target(choice);
         }
 
-        for (const choice of choices.values()) {
+        for (const choice of choices) {
             signal.throwIfAborted();
 
-            const entry = this.get(choice.id, choice.revision);
-            const verification = entry.verifications.find(matchingVerification.bind(null, choice));
+            let entry = this.get(choice.id, choice.revision);
+            let verification = entry.verifications.find(matchingVerification.bind(null, choice));
 
             if (!verification || !verification.bPassed) {
-                await this.verify(choice, signal);
+                entry = await this.verify(choice, signal);
+                verification = entry.verifications.find(matchingVerification.bind(null, choice));
             }
-        }
-
-        // A later probe can invalidate all earlier results for the same executable.
-        for (const choice of choices.values()) {
-            const entry = this.get(choice.id, choice.revision);
-            const verification = entry.verifications.find(matchingVerification.bind(null, choice));
 
             if (!verification) {
                 throw new Problem(409, '验证状态已改变，请重新选择模型。');
             }
 
             bindings.push({ config: entry.config, verification });
+
+            if (onProgress) {
+                onProgress(structuredClone(bindings));
+            }
+        }
+
+        // 版本探测或并发复验可能清空或替换旧回执，不能用新结果覆盖本轮记录。
+        for (const [index, choice] of choices.entries()) {
+            const entry = this.get(choice.id, choice.revision);
+            const verification = entry.verifications.find(matchingVerification.bind(null, choice));
+
+            if (!isDeepStrictEqual(verification, bindings[index].verification)) {
+                throw new Problem(409, '验证状态已改变，请重新选择模型。');
+            }
         }
 
         return bindings;

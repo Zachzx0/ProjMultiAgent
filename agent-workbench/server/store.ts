@@ -2,10 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { isReviewLimit } from '../shared/contracts.js';
-import type { DraftInput, DraftUpdate, NoteInput, Settings, TaskSnapshot, TaskSummary } from '../shared/contracts.js';
+import type {
+    ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, Settings, TaskSnapshot, TaskSummary
+} from '../shared/contracts.js';
 import { Problem } from './problem.js';
-import type { CliBinding } from '../shared/cli.js';
-import { appendNote, initializeTask, readListEntry, readSnapshot, transact, updateDraft } from './storage/tasks.js';
+import type { CliBinding, CliChoice } from '../shared/cli.js';
+import {
+    appendNote, initializeTask, readListEntry, readSnapshot, reviseDraft, saveExecution, saveProgress, transact, updateDraft
+} from './storage/tasks.js';
 
 const taskId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -169,16 +173,85 @@ export class WorkbenchStore {
 
     public create(input: DraftInput, bindings: CliBinding[] = []): TaskSnapshot {
 
-        const id = randomUUID();
+        return this.createTask(randomUUID(), input, 'ready', [], bindings);
+    }
+
+    private createTask(id: string, input: DraftInput, status: string, choices: CliChoice[], bindings: CliBinding[]): TaskSnapshot {
+
+        if (!taskId.test(id)) {
+            throw new Problem(400, '任务编号无效。');
+        }
+
         const directory = join(this.conversations, id);
-        mkdirSync(directory);
+
+        // 原子占用首次写入的编号，绝不复用已有目录或链接。
+        try {
+            mkdirSync(directory);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+                throw new Problem(409, '任务编号已存在，请刷新后重试。');
+            }
+
+            throw error;
+        }
 
         // 先关闭已提交的数据库，再让任务列表看见它。
         const pending = join(directory, 'pending.sqlite');
-        const snapshot = transact(pending, true, initializeTask.bind(null, id, input, bindings));
+        const initialize = initializeTask.bind(null, id, input, status, choices, bindings);
+        const snapshot = transact(pending, true, initialize);
         renameSync(pending, join(directory, 'task.sqlite'));
 
         return snapshot;
+    }
+
+    public autosave(id: string, input: DraftUpdate, choices: CliChoice[]): TaskSnapshot {
+
+        return this.saveDraft(id, input, 'draft', choices);
+    }
+
+    public submit(id: string, input: DraftUpdate, choices: CliChoice[]): TaskSnapshot {
+
+        const status = choices.length === 0 ? 'ready' : 'preparing';
+        let task = id;
+
+        if (task === '') {
+            task = randomUUID();
+        }
+
+        return this.saveDraft(task, input, status, choices);
+    }
+
+    private saveDraft(id: string, input: DraftUpdate, status: string, choices: CliChoice[]): TaskSnapshot {
+
+        let snapshot: TaskSnapshot;
+
+        if (input.expectedSequence === 0) {
+            snapshot = this.createTask(id, input, status, choices, []);
+        } else {
+            const revise = reviseDraft.bind(null, id, input, status, choices);
+            snapshot = transact(this.databasePath(id), true, revise);
+        }
+
+        return snapshot;
+    }
+
+    public progress(
+        id: string, expectedSequence: number, status: string, preparation: Preparation,
+        bindings: CliBinding[], choices?: CliChoice[]
+    ): TaskSnapshot {
+
+        const save = saveProgress.bind(null, id, expectedSequence, { status, preparation, bindings, choices });
+
+        return transact(this.databasePath(id), true, save);
+    }
+
+    public execution(
+        id: string, expectedSequence: number, status: string, execution: Execution, messages: ChatMessage[]
+    ): TaskSnapshot {
+
+        const save = saveExecution.bind(null, id, expectedSequence, status, execution, messages);
+
+        return transact(this.databasePath(id), true, save);
     }
 
     public update(id: string, input: DraftUpdate): TaskSnapshot {

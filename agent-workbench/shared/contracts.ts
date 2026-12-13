@@ -1,4 +1,4 @@
-import type { CliBinding } from './cli.js';
+import type { CliBinding, CliChoice } from './cli.js';
 
 export interface DraftInput {
     title: string;
@@ -16,6 +16,24 @@ export interface NoteInput {
     expectedSequence: number;
 }
 
+export interface ChatMessage {
+    role: string;
+
+    text: string;
+
+    name?: string;
+
+    model?: string;
+
+    sessionId?: string;
+
+    stage?: string;
+
+    round?: number;
+
+    changes?: ProjectChange[];
+}
+
 export interface TaskEvent {
     sequence: number;
 
@@ -24,6 +42,8 @@ export interface TaskEvent {
     text: string;
 
     createdAt: string;
+
+    messages?: ChatMessage[];
 }
 
 export interface TaskSummary {
@@ -36,6 +56,18 @@ export interface TaskSummary {
     updatedAt: string;
 
     sequence: number;
+
+    status?: string;
+
+    preview?: string;
+}
+
+export interface Preparation {
+    completed: number;
+
+    total: number;
+
+    message: string;
 }
 
 export interface TaskSnapshot extends TaskSummary {
@@ -44,12 +76,92 @@ export interface TaskSnapshot extends TaskSummary {
     events: TaskEvent[];
 
     bindings?: CliBinding[];
+
+    choices?: CliChoice[];
+
+    preparation?: Preparation;
+
+    execution?: Execution;
 }
 
 export interface Settings {
     planReviewLimit: number;
 
     codeReviewLimit: number;
+}
+
+export interface ProjectChange {
+    operation?: string;
+
+    destination?: string;
+
+    path: string;
+
+    before: string;
+
+    after: string;
+
+    digest: string;
+
+    outputDigest?: string;
+}
+
+export interface Review {
+    member?: number;
+
+    reviewer: string;
+
+    verdict: string;
+
+    reason: string;
+}
+
+export interface Execution {
+    bBuild?: boolean;
+
+    bTest?: boolean;
+
+    gitBase?: string;
+
+    commitId?: string;
+
+    revertId?: string;
+
+    instructions?: string[];
+
+    stage: string;
+
+    round: number;
+
+    message: string;
+
+    directory: string;
+
+    settings: Settings;
+
+    plan: string;
+
+    result: string;
+
+    changes: ProjectChange[];
+
+    reviews: Review[];
+
+    feedback: string;
+
+    authorSession: string;
+}
+
+export interface LiveOutput {
+    sequence: number;
+
+    entries: OutputEntry[];
+}
+
+export interface OutputEntry {
+    name: string;
+
+    text: string;
 }
 
 export function isReviewLimit(value: unknown): boolean {

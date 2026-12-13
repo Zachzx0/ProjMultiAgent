@@ -63,7 +63,7 @@ async function saveDraft(page) {
 
     await page.getByRole('button', { name: '保存草稿' }).click();
     await page.getByRole('heading', { name: '订单筛选' }).waitFor();
-    await page.getByText(/验收标准/).waitFor();
+    await page.locator('.requirement').getByText(/验收标准/).waitFor();
 
     await page.getByRole('button', { name: '编辑任务' }).click();
     await page.getByLabel('任务名称').fill(title);
@@ -76,10 +76,14 @@ async function saveDraft(page) {
 async function verifyHistory(page) {
 
     await page.getByRole('heading', { name: title }).waitFor();
-    await page.getByText(note, { exact: true }).waitFor();
+    await page.locator('.messages').getByText(note, { exact: true }).waitFor();
     assert.equal(await page.locator('.requirement p').textContent(), content);
-    assert.deepEqual(await page.locator('ol li p').allTextContents(), [note]);
-    assert.equal(await page.locator('ol li').count(), 3);
+    const history = page.getByRole('log', { name: '会话记录' });
+    const texts = await history.locator('.msg-user p').allTextContents();
+    assert.equal(texts.length, 3);
+    assert.match(texts[0], /验收标准/);
+    assert.deepEqual(texts.slice(1), [content, note]);
+    assert.equal(await history.locator('.msg-agent, .msg-dispatch').count(), 0);
 }
 
 async function receivedNote(response) {
@@ -134,13 +138,14 @@ async function syncNote(page, url) {
     const unsaved = '本页尚未保存的修改';
     await observer.getByLabel('需求内容').fill(unsaved);
 
-    await page.getByLabel('任务笔记').fill(note);
+    await page.getByLabel('会话消息').fill(note);
     await Promise.all([
         observer.waitForResponse(receivedNote),
-        page.getByRole('button', { name: '添加笔记' }).click()
+        page.getByRole('button', { name: '发送', exact: true }).click()
     ]);
 
     await verifyHistory(page);
+    await page.locator('.session[aria-current=true] small').filter({ hasText: note }).waitFor();
     await verifyStaleDraft(observer, unsaved);
 
     await observer.close();
@@ -212,6 +217,97 @@ async function verifyReopened(context, url) {
     await page.close();
 }
 
+async function verifyEditRecovery(context, url) {
+
+    const unsaved = '已自动保存的本地编辑内容';
+    const editor = await context.newPage();
+    await openWorkspace(editor, url);
+    await editor.getByRole('button', { name: '编辑任务' }).click();
+    await editor.getByLabel('需求内容').fill(unsaved);
+    await editor.getByText('已自动保存本地副本', { exact: true }).waitFor();
+    await editor.close();
+
+    const reopened = await context.newPage();
+    await openWorkspace(reopened, url);
+    await verifyHistory(reopened);
+    await reopened.getByRole('button', { name: '编辑任务' }).click();
+    await reopened.getByText('已恢复本地副本', { exact: true }).waitFor();
+    assert.equal(await reopened.getByLabel('需求内容').inputValue(), unsaved);
+    reopened.once('dialog', discardChanges);
+    await reopened.getByRole('button', { name: '取消' }).click();
+    await reopened.getByRole('button', { name: '编辑任务' }).click();
+    assert.equal(await reopened.getByLabel('需求内容').inputValue(), content);
+    await reopened.close();
+}
+
+async function withholdReceipt(gate, route) {
+
+    // 服务已落盘，但关页前不会收到 PUT 回执。
+    await route.fetch();
+    await gate.promise;
+    await route.abort();
+}
+
+async function verifyPendingInput(context, url) {
+
+    const editor = await context.newPage();
+    const gate = Promise.withResolvers();
+    const lastText = '尾部修改'.repeat(7000);
+    await editor.route('**/api/drafts/*', withholdReceipt.bind(null, gate));
+    await openWorkspace(editor, url);
+    await editor.getByRole('button', { name: '新建任务' }).click();
+    await editor.getByLabel('任务名称').fill('关页恢复测试');
+    await editor.getByLabel('需求内容').fill('首批输入');
+    await editor.getByRole('navigation').getByText('关页恢复测试').waitFor();
+    await editor.getByLabel('需求内容').fill(lastText);
+    editor.once('dialog', discardChanges);
+    await editor.goto('about:blank');
+    gate.resolve();
+    await editor.close();
+
+    const reopened = await context.newPage();
+    await openWorkspace(reopened, url);
+    assert.equal(await reopened.getByLabel('需求内容').inputValue(), lastText);
+    await reopened.getByText('已自动保存', { exact: true }).waitFor();
+    const response = await reopened.request.get(url + 'api/tasks');
+    const tasks = await response.json();
+    assert.equal(tasks.length, 2);
+    assert.equal(tasks[0].sequence, 2);
+    assert.equal(tasks[0].status, 'draft');
+    await reopened.close();
+}
+
+async function switchConversations(context, url) {
+
+    const page = await context.newPage();
+    await openWorkspace(page, url);
+    await page.getByLabel('需求内容').waitFor();
+    const second = '批量导出订单';
+    await page.getByRole('button', { name: '新建任务' }).click();
+    await page.getByLabel('任务名称').fill(second);
+    await page.getByLabel('需求内容').fill('表头保留' + '长文本'.repeat(500));
+    await page.getByRole('button', { name: '保存草稿' }).click();
+    const messages = page.getByRole('log', { name: '会话记录' });
+    await messages.locator('.requirement').waitFor();
+    const input = page.getByLabel('会话消息');
+    await input.fill('第一行');
+    await input.press('Shift+Enter');
+    await input.pressSequentially('CSV');
+    assert.equal(await input.inputValue(), '第一行\nCSV');
+    await input.press('Enter');
+    await messages.getByText('第一行 CSV', { exact: true }).waitFor();
+    assert.equal(await messages.locator('p').last().textContent(), '第一行\nCSV');
+
+    const list = page.getByRole('navigation', { name: '任务会话' });
+    await list.getByRole('button', { name: new RegExp(title) }).click();
+    await verifyHistory(page);
+    await list.getByRole('button', { name: new RegExp(second) }).click();
+    await messages.getByText('第一行 CSV', { exact: true }).waitFor();
+    assert.equal(await messages.locator('.msg-user').count(), 2);
+    assert.deepEqual(await page.evaluate(horizontalOverflow), []);
+    await page.close();
+}
+
 async function exerciseWorkspace(context, url) {
 
     const page = await context.newPage();
@@ -223,6 +319,7 @@ async function exerciseWorkspace(context, url) {
     await page.close();
 
     await verifyReopened(context, url);
+    await verifyEditRecovery(context, url);
 }
 
 async function runServer(context, saved, scenario) {
@@ -268,6 +365,8 @@ async function run() {
 
         await runServer(context, saved.path, exerciseWorkspace);
         await runServer(context, saved.path, verifyReopened);
+        await runServer(context, saved.path, verifyPendingInput);
+        await runServer(context, saved.path, switchConversations);
         await context.close();
         assert.deepEqual(errors, []);
     } finally {

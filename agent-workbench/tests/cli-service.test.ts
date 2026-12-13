@@ -4,8 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { PairAssessment } from '../server/cli/assessment.js';
+import { CliRegistry } from '../server/cli/registry.js';
 import { CliService } from '../server/cli/service.js';
-import { chooseModel, type CliChoice, type CliEntry, type CliProposal } from '../shared/cli.js';
+import { ChangeFeed } from '../server/events.js';
+import { TaskPreparation } from '../server/preparation.js';
+import { WorkbenchStore } from '../server/store.js';
+import { chooseModel, type CliBinding, type CliChoice, type CliEntry, type CliProposal } from '../shared/cli.js';
 
 const prefix = join(tmpdir(), 'cli service ');
 const signal = new AbortController().signal;
@@ -290,6 +294,50 @@ async function rejectMixedVersions(): Promise<void> {
     assert.equal(entry.verifications.length, 1);
     assert.equal(entry.verifications[0].actualModel, second.model);
     assert.equal(entry.verifications[0].bPassed, true);
+
+    // 复现同一升级过程，核对后台任务在汇总失败时保存的最后一份回执。
+    writeFileSync(join(root.path, 'node_modules', 'draft', 'version'), 'v1.2.3');
+    const store = new WorkbenchStore(root.path);
+    const draft = { title: '验证', content: '版本变化', expectedSequence: 0 };
+    const task = store.submit('', draft, [first, second]);
+    const job = new TaskPreparation(task, store, service, new ChangeFeed(), signal);
+    await job.completion;
+
+    const failed = store.get(task.id);
+    assert.equal(failed.status, 'failed');
+    assert.ok(failed.preparation);
+    assert.equal(failed.preparation.completed, 2);
+    assert.match(failed.preparation.message, /验证状态已改变/);
+    assert.ok(failed.bindings);
+    assert.equal(failed.bindings[0].verification.actualModel, first.model);
+    assert.equal(failed.bindings[1].verification.actualModel, second.model);
+    const event = failed.events.at(-1);
+    assert.ok(event);
+    assert.ok(event.messages);
+    assert.equal(event.messages[0].role, 'agent');
+    assert.equal(event.messages[0].model, 'fixture / beta');
+}
+
+function replaceFirstReceipt(registry: CliRegistry, results: CliBinding[]): void {
+
+    const { config, verification } = results[0];
+    assert.equal(verification.bPassed, true);
+
+    if (results.length === 1) {
+        const replacement = { ...verification, bPassed: false, message: '另一轮复验失败。' };
+        registry.verified(config.id, config.revision, replacement);
+    }
+}
+
+async function rejectReplacedVerification(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const service = createService(root.path);
+    const first = await register(service, root.path, 'draft', 'alpha');
+    const second = await register(service, root.path, 'review', 'beta');
+    const replace = replaceFirstReceipt.bind(null, new CliRegistry(root.path));
+
+    await assert.rejects(service.bindings([first, second], signal, replace), { status: 409, message: /验证状态已改变/ });
 }
 
 test('双向交接仅传路径，原会话续接后保存脱敏回执，绑定时复用双方验证', verifyHandoff);
@@ -299,3 +347,4 @@ test('拒绝未恢复首轮校验码的回应', rejectHandoff.bind(null, 'forget
 test('配置助手隔离探测目录，限定建议为原路径的安全草稿', verifyAssist);
 test('版本不变保留验证，主版本升级后清除旧验证', invalidateVerification);
 test('同一 CLI 验证两个模型期间升级，拒绝绑定不同版本的验证结果', rejectMixedVersions);
+test('并发复验替换了已显示的回执时，拒绝绑定另一轮的结果', rejectReplacedVerification);

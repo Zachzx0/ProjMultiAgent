@@ -1,0 +1,148 @@
+import { Component, type ChangeEvent, type ReactElement } from 'react';
+import type { Execution, Review } from '../shared/contracts';
+import { errorText, executeTask, type LaunchOptions } from './api';
+import { GitPanel } from './GitPanel';
+import { StreamPreview } from './StreamPreview';
+import { Launch } from './Launch';
+import { Changes } from './Changes';
+import { StopTask, type ProgressProps } from './TaskProgress';
+
+const stages = new Map([
+    ['plan', '制定方案'], ['plan_review', '方案复审'], ['code', '执行方案'],
+    ['code_review', '成果复审'], ['apply', '写入项目'], ['build', '构建项目'], ['test', '运行测试'], ['done', '完成']
+]);
+
+function conclusion(review: Review, index: number): ReactElement {
+
+    return <p key={index}><strong>{review.reviewer} · {review.verdict === 'accept' ? '通过' : '要求修改'}</strong>
+        <br />{review.reason}</p>;
+}
+
+function output(state: Execution): ReactElement {
+
+    const bDone = state.stage === 'done';
+
+    return <div className="execution-output">
+        {state.plan && <details><summary>方案</summary><pre>{state.plan}</pre></details>}
+        {state.result && <details key={state.stage} open={bDone}>
+            <summary>{bDone ? '执行结果' : '候选成果'}</summary><pre>{state.result}</pre>
+        </details>}
+        <Changes items={state.changes} />
+        {state.reviews.length > 0 && <details>
+            <summary>复审结论（{state.reviews.length}）</summary>{state.reviews.map(conclusion)}
+        </details>}
+    </div>;
+}
+
+export class ExecutionPanel extends Component<ProgressProps> {
+    public state = { feedback: '', error: '' };
+
+    private change(event: ChangeEvent<HTMLTextAreaElement>): void {
+
+        this.setState({ feedback: event.target.value });
+    }
+
+    private async run(action: string, options?: LaunchOptions): Promise<void> {
+
+        const { task, onBusy, onSaved } = this.props;
+        const feedback = action === 'revise' ? this.state.feedback : undefined;
+        onBusy(true);
+        this.setState({ error: '' });
+
+        try {
+            const next = await executeTask(task, action, options, feedback);
+            this.setState({ feedback: '' });
+            onSaved(next);
+        } catch (error) {
+            this.setState({ error: errorText(error) });
+        } finally {
+            onBusy(false);
+        }
+    }
+
+    private controls(state: Execution): ReactElement {
+
+        const { task, bDisabled } = this.props;
+        const { feedback } = this.state;
+        let controls = <></>;
+
+        if (task.status === 'running') {
+            controls = <StopTask {...this.props} />;
+        } else if (    task.status === 'execution_failed'
+                   ||  task.status === 'execution_interrupted') {
+            const resume = <button className="primary" disabled={bDisabled}
+                onClick={this.run.bind(this, 'resume', undefined)}>继续执行</button>;
+            controls = resume;
+
+            if (task.status === 'execution_failed') {
+                if (state.stage === 'apply') {
+                    controls = <div className="decision">
+                        <p>重新生成改动会让模型重新读取项目，生成新改动并在复审通过后写入。</p>
+                        <button className="secondary" disabled={bDisabled}
+                            onClick={this.run.bind(this, 'regenerate', undefined)}>重新生成改动</button>
+                        {resume}
+                    </div>;
+                }
+            }
+        } else if (task.status === 'awaiting_review') {
+            let warning = '采纳后将按此方案继续执行。';
+
+            if (state.stage === 'code_review') {
+                warning = state.directory ? '采纳后会将候选改动写入项目。' : '采纳后将完成任务。';
+            }
+
+            let bReviseDisabled = bDisabled;
+
+            if (!bReviseDisabled) {
+                bReviseDisabled = !feedback.trim();
+            }
+
+            controls = <div className="decision">
+                <p>{warning}</p>
+                <textarea aria-label="修改意见" maxLength={4000} disabled={bDisabled} value={feedback}
+                    placeholder="如需修改，请写下意见并提交给主办模型" onChange={this.change.bind(this)} />
+                <button className="secondary" disabled={bDisabled} onClick={this.run.bind(this, 'accept', undefined)}>人工采纳</button>
+                <button className="primary" disabled={bReviseDisabled}
+                    onClick={this.run.bind(this, 'revise', undefined)}>提交修改意见</button>
+            </div>;
+        }
+
+        return controls;
+    }
+
+    public render(): ReactElement {
+
+        const { task, bDisabled } = this.props;
+        const { execution, bindings = [] } = task;
+        const { error } = this.state;
+        let panel = <></>;
+
+        if (execution) {
+            panel = <section className="execution">
+                <div role="status">
+                    <h2>{stages.get(execution.stage)} · 第 {execution.round} 轮</h2>
+                    <p>{execution.message}</p>
+                    <p>{execution.directory || '仅在会话中交付'}</p>
+                    {execution.bBuild && <p>写入后构建 · npm run build</p>}
+                    {execution.bTest && <p>写入后测试 · npm test</p>}
+                </div>
+                {error && <div role="alert" className="error">{error}</div>}
+                {this.controls(execution)}
+                {task.status === 'running' && <StreamPreview task={task} />}
+                {task.status === 'completed' && <GitPanel {...this.props} execution={execution} />}
+                {output(execution)}
+            </section>;
+        } else if (task.status === 'ready') {
+            if (bindings.length > 0) {
+                panel = <section className="execution">
+                    <h2>模型已就绪</h2>
+                    <Launch key={task.sequence} bindings={bindings} label="开始执行" bDisabled={bDisabled}
+                        launch={this.run.bind(this, 'start')} />
+                    {error && <div role="alert" className="error">{error}</div>}
+                </section>;
+            }
+        }
+
+        return panel;
+    }
+}

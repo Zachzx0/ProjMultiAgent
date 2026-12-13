@@ -58,7 +58,7 @@ function requireObject(fields: unknown): Fields {
     return fields as Fields;
 }
 
-function readText(value: unknown, label: string, max: number, bTrim: boolean): string {
+function readText(value: unknown, label: string, max: number, bTrim: boolean, bAllowEmpty = false): string {
 
     if (typeof value !== 'string') {
         throw new Problem(400, label + '必须是文本。');
@@ -67,8 +67,10 @@ function readText(value: unknown, label: string, max: number, bTrim: boolean): s
     const trimmed = value.trim();
     const text = bTrim ? trimmed : value;
 
-    if (trimmed.length === 0) {
-        throw new Problem(400, label + '不能为空。');
+    if (!bAllowEmpty) {
+        if (trimmed.length === 0) {
+            throw new Problem(400, label + '不能为空。');
+        }
     }
 
     if (text.length > max) {
@@ -82,7 +84,7 @@ function readText(value: unknown, label: string, max: number, bTrim: boolean): s
     return text;
 }
 
-function expectedSequence(value: unknown): number {
+export function expectedSequence(value: unknown): number {
 
     if (typeof value !== 'number') {
         throw new Problem(400, '请提供任务版本号。');
@@ -93,6 +95,41 @@ function expectedSequence(value: unknown): number {
     }
 
     return value;
+}
+
+function draftSequence(value: unknown): number {
+
+    let sequence = 0;
+
+    if (value !== 0) {
+        sequence = expectedSequence(value);
+    }
+
+    return sequence;
+}
+
+export function autosaveInput(fields: Fields): DraftUpdate {
+
+    return {
+        title: readText(fields.title, '标题', 120, false, true),
+        content: readText(fields.content, '任务内容', 50000, false, true),
+        expectedSequence: draftSequence(fields.expectedSequence)
+    };
+}
+
+export function submission(fields: Fields): { id: string; input: DraftUpdate } {
+
+    let id = '';
+    let sequence = 0;
+
+    if (fields.draftId !== undefined) {
+        id = readText(fields.draftId, '草稿编号', 36, false);
+        sequence = draftSequence(fields.expectedSequence);
+    } else if (fields.expectedSequence !== undefined) {
+        throw new Problem(400, '缺少草稿编号。');
+    }
+
+    return { id, input: { ...draftInput(fields), expectedSequence: sequence } };
 }
 
 export function draftInput(fields: Fields): DraftInput {

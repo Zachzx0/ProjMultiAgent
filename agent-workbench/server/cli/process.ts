@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { executablePath, isLocalPath } from './config.js';
@@ -14,6 +14,8 @@ interface Command {
 }
 
 const maxBytes = 4 * 1024 * 1024;
+
+export type OutputSink = (chunk: Buffer, bDiagnostic: boolean) => void;
 
 function npmCommand(path: string, source: string, args: string[]): Command {
 
@@ -133,7 +135,9 @@ class Execution {
         private readonly child: ChildProcessWithoutNullStreams,
         private readonly signal: AbortSignal,
         private readonly bProbe: boolean,
-        timeout: number
+        timeout: number,
+        private readonly output?: OutputSink,
+        private readonly limit = maxBytes
     ) {
 
         this.timer = setTimeout(this.stop.bind(this, 'CLI 运行超时'), timeout);
@@ -171,10 +175,14 @@ class Execution {
 
         this.bytes += chunk.length;
 
-        if (this.bytes > maxBytes) {
+        if (this.bytes > this.limit) {
             this.stop('CLI 输出超出大小限制');
         } else {
             destination.push(chunk);
+
+            if (this.output) {
+                this.output(chunk, destination === this.stderr);
+            }
         }
     }
 
@@ -255,15 +263,15 @@ class Execution {
     }
 }
 
-export async function execute(
-    executable: string, args: string[], cwd: string, input: string, signal: AbortSignal, timeout: number, bProbe = false
+async function launch(
+    command: Command, cwd: string, input: string, signal: AbortSignal, timeout: number, bProbe: boolean,
+    output?: OutputSink, limit = maxBytes
 ): Promise<string> {
 
     if (signal.aborted) {
         throw new Error('CLI 已取消');
     }
 
-    const command = resolveCommand(executable, args);
     let child: ChildProcessWithoutNullStreams;
 
     try {
@@ -274,7 +282,62 @@ export async function execute(
         throw new Error('CLI 启动失败，请检查路径和参数');
     }
 
-    const execution = new Execution(child, signal, bProbe, timeout);
+    const execution = new Execution(child, signal, bProbe, timeout, output, limit);
 
     return execution.run(input);
+}
+
+export async function execute(
+    executable: string, args: string[], cwd: string, input: string, signal: AbortSignal, timeout: number,
+    bProbe = false, output?: OutputSink
+): Promise<string> {
+
+    if (signal.aborted) {
+        throw new Error('CLI 已取消');
+    }
+
+    const command = resolveCommand(executable, args);
+    const limit = output ? 32 * 1024 * 1024 : maxBytes;
+
+    return launch(command, cwd, input, signal, timeout, bProbe, output, limit);
+}
+
+export async function runProjectScript(
+    stage: string, cwd: string, signal: AbortSignal, output: OutputSink
+): Promise<void> {
+
+    if (!['build', 'test'].includes(stage)) {
+        throw new Error('CLI 项目检查步骤无效');
+    }
+
+    // 显式限定项目根目录，防止 npm 在缺少 package.json 时改用上级项目。
+    const manifest = lstatSync(join(cwd, 'package.json'), { throwIfNoEntry: false });
+
+    if (manifest === undefined) {
+        throw new Error('CLI 所选项目根目录缺少 package.json');
+    }
+
+    if (!manifest.isFile()) {
+        throw new Error('CLI 项目 package.json 必须是普通文件');
+    }
+
+    const npm = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    const args = [npm, '--prefix', cwd, '--workspaces=false'];
+
+    if (stage === 'build') {
+        args.push('run', 'build');
+    } else {
+        args.push('test');
+    }
+
+    const env: NodeJS.ProcessEnv = { CI: 'true', NO_COLOR: '1', npm_config_update_notifier: 'false' };
+
+    for (const key of ['PATH', 'PATHEXT', 'SystemRoot', 'ComSpec', 'HOME', 'USERPROFILE', 'TEMP', 'TMP',
+        'APPDATA', 'LOCALAPPDATA', 'ProgramFiles', 'LANG']) {
+        env[key] = process.env[key];
+    }
+
+    const command = { file: process.execPath, args, env };
+
+    await launch(command, cwd, '', signal, 600000, false, output, 16 * 1024 * 1024);
 }

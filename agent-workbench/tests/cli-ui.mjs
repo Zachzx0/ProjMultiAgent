@@ -5,12 +5,16 @@ import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 
 const main = resolve(import.meta.dirname, '../dist/server/main.js');
+const draftTitle = '隔离验证 · 持续编辑';
+const draftContent = '此任务正文不会交给模型。\n  保留本行缩进。';
+const reviewer = /方案审核员 · 团队入口 · local \/ beta/;
 const shim = '"%_prog%" "%dp0%\\node_modules\\fixture\\index.cjs" %*';
 const fixture = [
-    "const { appendFileSync, readFileSync } = require('node:fs');",
+    "const { appendFileSync, existsSync, readFileSync } = require('node:fs');",
     "const args = process.argv.slice(2);",
     "if (args[0] === '--version') {",
     "    console.log('fixture 1.2.3');",
@@ -21,6 +25,19 @@ const fixture = [
     "    const token = /[0-9a-f-]{36}$/.exec(prompt);",
     "    const model = args[args.indexOf('--model') + 1];",
     "    appendFileSync(process.env.CALLS, model + '\\n');",
+    "    if (model === 'beta') {",
+    "        const signal = new Int32Array(new SharedArrayBuffer(4));",
+    "        const deadline = Date.now() + 15000;",
+    "",
+    "        while (!existsSync(process.env.CALLS + '.release')) {",
+    "            if (Date.now() >= deadline) {",
+    "                throw new Error('等待重开工作台超时');",
+    "            }",
+    "",
+    "            Atomics.wait(signal, 0, 0, 20);",
+    "        }",
+    "    }",
+    "",
     "    console.log(JSON.stringify({ result: token[0], model, session_id: 'fixture-id' }));",
     "}"
 ].join('\n');
@@ -159,19 +176,230 @@ async function selectAgent(page) {
     await page.getByRole('checkbox', { name: /方案审核员 · 测试入口 · local \/ beta/ }).check();
 }
 
-async function saveBinding(page, calls) {
+function recordAutosave(writes, request) {
+
+    if (request.method() === 'PUT') {
+        const path = new URL(request.url()).pathname;
+
+        if (path.startsWith('/api/drafts/')) {
+            writes.push(path);
+        }
+    }
+}
+
+async function editForFiveSeconds(page, writes, content) {
+
+    const previous = writes.length;
+    const field = page.getByLabel('需求内容');
+
+    await field.fill(content.slice(0, -4));
+
+    for (let second = 1; second <= 4; second++) {
+        await page.clock.runFor(1000);
+        await field.fill(content.slice(0, content.length - 4 + second));
+    }
+
+    await page.clock.runFor(999);
+    assert.equal(writes.length, previous);
+    const [response] = await Promise.all([
+        page.waitForResponse(/\/api\/drafts\/[\da-f-]{36}$/),
+        page.clock.runFor(1)
+    ]);
+
+    assert.equal(response.status(), 200);
+    const draft = await response.json();
+    assert.equal(draft.status, 'draft');
+    assert.equal(draft.content, content);
+    assert.equal(writes.length, previous + 1);
+    await page.getByText(/已自动保存/).waitFor();
+
+    return draft;
+}
+
+async function verifyAutosave(page, calls, writes) {
 
     await button(page, '关闭侧栏').click();
     await page.getByRole('checkbox', { name: /方案设计师 · 团队入口 · local \/ alpha.*已验证/ }).waitFor();
-    const selected = page.getByRole('checkbox', { name: /方案审核员 · 团队入口 · local \/ beta/ });
+    const selected = page.getByRole('checkbox', { name: reviewer });
     assert.equal(await selected.isChecked(), true);
-    await button(page, '保存草稿').click();
 
-    await page.getByRole('heading', { name: '创建时的 CLI 配置' }).waitFor();
-    await page.locator('.bindings').getByText('已验证').waitFor();
-    await page.locator('.bindings').getByText('方案审核员 · 团队入口 · local / beta').waitFor();
-    assert.equal(await page.locator('.bindings li').count(), 1);
+    const first = await editForFiveSeconds(page, writes, '此任务正文不会交给模型。');
+    await page.getByLabel('任务名称').fill(draftTitle);
+    const latest = await editForFiveSeconds(page, writes, draftContent);
+    assert.equal(latest.id, first.id);
+    assert.equal(latest.title, draftTitle);
+    assert.equal(latest.choices.length, 1);
+    assert.equal(latest.choices[0].model, 'beta');
+
+    await page.clock.runFor(10000);
+    assert.deepEqual(writes, ['/api/drafts/' + first.id, '/api/drafts/' + first.id]);
+    assert.equal(readFileSync(calls, 'utf8'), 'alpha\n');
+
+    return first.id;
+}
+
+async function verifySingleTask(page, id, status) {
+
+    const response = await page.request.get(new URL('/api/tasks', page.url()).href);
+    assert.equal(response.status(), 200);
+    const tasks = await response.json();
+    assert.equal(tasks.length, 1);
+    assert.equal(tasks[0].id, id);
+    assert.equal(tasks[0].status, status);
+}
+
+function isSubmission(response) {
+
+    let bSubmission = false;
+
+    if (response.request().method() === 'POST') {
+        bSubmission = new URL(response.url()).pathname === '/api/tasks';
+    }
+
+    return bSubmission;
+}
+
+async function submitRestoredDraft(page, id, calls) {
+
+    await verifySingleTask(page, id, 'draft');
+    assert.equal(await page.getByLabel('任务名称').inputValue(), draftTitle);
+    assert.equal(await page.getByLabel('需求内容').inputValue(), draftContent);
+    await page.getByText(/关联 CLI 模型/).click();
+    assert.equal(await page.getByRole('checkbox', { name: reviewer }).isChecked(), true);
+    assert.equal(readFileSync(calls, 'utf8'), 'alpha\n');
+
+    const [response] = await Promise.all([
+        page.waitForResponse(isSubmission),
+        button(page, '保存草稿').click()
+    ]);
+
+    assert.equal(response.status(), 201);
+    const task = await response.json();
+    assert.equal(task.id, id);
+    assert.equal(task.status, 'preparing');
+    await page.getByRole('heading', { name: /正在验证模型/ }).waitFor();
+
+    // 等模拟 CLI 确实开始调用再关页。重开并读取进度前，CLI 不会返回。
+    const deadline = Date.now() + 5000;
+
+    while (readFileSync(calls, 'utf8') === 'alpha\n') {
+        assert.ok(Date.now() < deadline, '后台验证未启动');
+        await delay(20);
+    }
+
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\n');
+}
+
+function recordInterrupt(requests, request) {
+
+    if (new URL(request.url()).pathname.endsWith('/interrupt')) {
+        requests.push(request);
+    }
+}
+
+async function interruptVerification(page, id, calls) {
+
+    const heading = page.getByRole('heading', { name: /正在验证模型/ });
+    await heading.waitFor();
+    await page.getByRole('progressbar', { name: '模型验证进度' }).waitFor();
+    await verifySingleTask(page, id, 'preparing');
+
+    const requests = [];
+    page.on('request', recordInterrupt.bind(null, requests));
+    const interrupt = button(page, '中断任务');
+    const dialog = page.locator('dialog[open]').filter({ hasText: '确认中断任务？' });
+    await interrupt.click();
+    await button(dialog, '取消').click();
+    await dialog.waitFor({ state: 'hidden' });
+    await heading.waitFor();
+    await verifySingleTask(page, id, 'preparing');
+    assert.equal(requests.length, 0);
+
+    await interrupt.click();
+    await dialog.waitFor();
+    assert.equal(requests.length, 0);
+    await button(dialog, '确认中断').click();
+    await page.locator('.preparation').getByText('验证已中断').waitFor();
+    assert.equal(requests.length, 1);
+    const request = requests[0];
+    assert.equal(new URL(request.url()).pathname, '/api/tasks/' + id + '/interrupt');
+    assert.equal(request.method(), 'POST');
+    const payload = request.postDataJSON();
+    assert.equal(payload.confirmed, true);
+    assert.ok(Number.isInteger(payload.expectedSequence));
+    assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\n');
+}
+
+async function verifySnapshot(page) {
+
+    const summary = page.locator('.bindings summary');
+    await summary.waitFor();
+
+    const bCollapsed = await page.locator('.bindings:not([open])').isVisible();
+
+    if (bCollapsed) {
+        await summary.click();
+    }
+
+    const binding = page.locator('.bindings li');
+    await binding.getByText('方案审核员 · 团队入口 · local / beta').waitFor();
+    assert.equal(await binding.count(), 1);
+}
+
+async function interruptedMessages(page, id) {
+
+    await page.locator('.preparation').getByText('验证已中断').waitFor();
+    await verifySingleTask(page, id, 'interrupted');
+    const log = page.locator('.messages[role="log"]');
+    await log.locator('.msg-user').first().waitFor();
+    await log.locator('.msg-dispatch').filter({ hasText: '核对 local / beta' }).first().waitFor();
+    await log.locator('.system-line').filter({ hasText: '中断' }).last().waitFor();
+    assert.equal(await log.locator('.requirement p').textContent(), draftContent);
+
+    return log.locator('.msg-user, .msg-dispatch, .system-line').allInnerTexts();
+}
+
+function conversationOrder(elements) {
+
+    const roles = [];
+
+    for (const element of elements) {
+        if (element.matches('.msg-user')) {
+            roles.push('user');
+        } else if (element.matches('.msg-dispatch')) {
+            roles.push('dispatch');
+        } else {
+            roles.push('agent');
+        }
+    }
+
+    return roles;
+}
+
+async function verifyConversation(page) {
+
+    const log = page.locator('.messages[role="log"]');
+    const agent = log.locator('.msg-agent').filter({ hasText: '方案审核员' });
+    await agent.waitFor();
+    assert.match(await agent.innerText(), /local \/ beta/);
+    assert.match(await agent.locator('p').innerText(), /^验证通过。/);
+
+    const messages = log.locator('.msg-user, .msg-dispatch, .msg-agent');
+    const roles = await messages.evaluateAll(conversationOrder);
+    assert.deepEqual(roles, ['user', 'dispatch', 'user', 'dispatch', 'dispatch', 'agent', 'dispatch']);
+    await log.locator('.msg-dispatch').last().getByText('已通过全部模型验证。').waitFor();
+}
+
+async function verifyBinding(page, id, calls) {
+
+    writeFileSync(calls + '.release', '');
+    await button(page, '继续验证').click();
+    await verifyConversation(page);
+    await verifySnapshot(page);
+    await page.locator('.bindings li').getByText('已验证').waitFor();
+    await verifySingleTask(page, id, 'ready');
+    assert.equal(await page.locator('.requirement p').textContent(), draftContent);
+    assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\nbeta\nbeta\n');
     assert.deepEqual(await page.evaluate(fitsViewport), []);
 }
 
@@ -192,7 +420,7 @@ async function renameAfterSave(page, dialog) {
     await button(dialog, '关闭 CLI 管理').click();
 
     await page.reload();
-    await page.locator('.bindings').getByText('方案审核员 · 团队入口 · local / beta').waitFor();
+    await verifySnapshot(page);
 }
 
 async function deleteConfig(page, dialog) {
@@ -205,10 +433,10 @@ async function deleteConfig(page, dialog) {
     await entry.waitFor({ state: 'detached' });
     await button(dialog, '关闭 CLI 管理').click();
     await page.reload();
-    await page.locator('.bindings').getByText('方案审核员 · 团队入口 · local / beta').waitFor();
+    await verifySnapshot(page);
 }
 
-async function exercise(page, url, root, calls) {
+async function prepareEditor(page, url, root, calls) {
 
     await page.goto(url);
     await page.getByLabel('任务名称').fill('隔离验证');
@@ -226,11 +454,91 @@ async function exercise(page, url, root, calls) {
     await page.setViewportSize({ width: 375, height: 812 });
     assert.deepEqual(await page.evaluate(fitsViewport), []);
     await button(dialog, '关闭 CLI 管理').click();
+}
 
-    await saveBinding(page, calls);
+async function reopen(context, url) {
+
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(url);
+    await page.getByText('本地服务在线').waitFor();
+
+    return page;
+}
+
+async function interruptFromAnotherTab(page, url, calls) {
+
+    const other = await reopen(page.context(), url);
+    const local = page.getByLabel('会话消息');
+    await button(page, '调整模型').click();
+    await page.locator('.picker summary').click();
+    const choice = page.getByRole('checkbox', { name: reviewer });
+    await choice.uncheck();
+    await other.getByLabel('会话消息').fill('从另一页补充需求。');
+    await button(other, '发送').click();
+    await page.locator('.messages').getByText('从另一页补充需求。').waitFor();
+    assert.equal(await choice.isChecked(), false);
+
+    await local.fill('尚未发送的补充。');
+    await button(other, '继续验证').click();
+    const stop = button(page, '中断任务');
+    await stop.click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    const deadline = Date.now() + 5000;
+
+    while (readFileSync(calls, 'utf8') !== 'alpha\nbeta\nbeta\n') {
+        assert.ok(Date.now() < deadline, '第二次验证未启动');
+        await delay(20);
+    }
+
+    await stop.click();
+    await button(page.getByRole('dialog'), '确认中断').click();
+    await other.locator('.preparation').getByText('验证已中断').waitFor();
+    await page.locator('.preparation').getByText('验证已中断').waitFor();
+    assert.equal(await local.inputValue(), '尚未发送的补充。');
+    await local.fill('');
+    await other.close();
+}
+
+async function exercise(context, url, root, calls) {
+
+    const writes = [];
+    context.on('request', recordAutosave.bind(null, writes));
+    const editor = await context.newPage();
+    const start = Date.now();
+    await editor.clock.install({ time: start });
+    await editor.clock.pauseAt(start + 60000);
+    await prepareEditor(editor, url, root, calls);
+    const id = await verifyAutosave(editor, calls, writes);
+    await editor.close();
+    await context.clock.resume();
+
+    const restored = await reopen(context, url);
+    await submitRestoredDraft(restored, id, calls);
+    await restored.close();
+
+    const running = await reopen(context, url);
+    await interruptVerification(running, id, calls);
+    const history = await interruptedMessages(running, id);
+    await running.close();
+
+    const page = await reopen(context, url);
+    assert.deepEqual(await interruptedMessages(page, id), history);
+    await interruptFromAnotherTab(page, url, calls);
+    await verifyBinding(page, id, calls);
+
+    const dialog = page.getByRole('dialog', { name: 'CLI 管理' });
     await renameAfterSave(page, dialog);
     await deleteConfig(page, dialog);
-    assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\n');
+    await verifyConversation(page);
+    assert.equal(writes.length, 2);
+    assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\nbeta\nbeta\n');
+}
+
+function collectError(errors, event) {
+
+    errors.push(event.error().message);
 }
 
 async function run() {
@@ -247,17 +555,21 @@ async function run() {
         const lines = createInterface({ input: child.stdout });
         const first = await lines[Symbol.asyncIterator]().next();
         assert.match(first.value, /^http:\/\/127\.0\.0\.1:\d+\/$/);
-        const page = await browser.newPage();
-        page.setDefaultTimeout(8000);
+        const context = await browser.newContext();
+        context.setDefaultTimeout(8000);
         const errors = [];
-        page.on('pageerror', errors.push.bind(errors));
+        context.on('weberror', collectError.bind(null, errors));
 
         try {
-            await exercise(page, first.value, root.path, env.CALLS);
+            await exercise(context, first.value, root.path, env.CALLS);
         } catch (error) {
-            console.error(await page.locator('body').innerText(), errors);
+            for (const page of context.pages()) {
+                console.error(await page.locator('body').innerText(), errors);
+            }
+
             throw error;
         }
+
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
@@ -271,4 +583,4 @@ async function run() {
 }
 
 await run();
-console.log('CLI 浏览器验收通过，已隔离扫描、配置、检查、选择性验证及任务快照。');
+console.log('CLI 浏览器验收通过，已覆盖隔离扫描、配置、选择性验证、定时自动保存、重开恢复、中断确认、继续验证和会话记录。');

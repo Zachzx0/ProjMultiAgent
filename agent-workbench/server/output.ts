@@ -1,0 +1,312 @@
+import type { ServerResponse } from 'node:http';
+import { StringDecoder } from 'node:string_decoder';
+import { stripVTControlCharacters } from 'node:util';
+import type { LiveOutput } from '../shared/contracts.js';
+import { describeAgent, type CliBinding } from '../shared/cli.js';
+import type { OutputSink } from './cli/process.js';
+
+const previewSize = 6000;
+const scanLimit = 256 * 1024;
+
+// 只读取顶层、明确指定的字符串值。尾部可能正好截断在 JSON 转义或字符中间。
+function visibleString(source: string, keys: string[]): string {
+
+    const text = source.trimStart();
+    let value = '';
+    let depth = 0;
+    let bKey = false;
+    let bWanted = false;
+
+    if (text.startsWith('{')) {
+        for (let index = 0; index < text.length; index++) {
+            const ch = text[index];
+
+            if (ch === '"') {
+                const start = index;
+
+                while (++index < text.length) {
+                    if (text[index] === '\\') {
+                        index++;
+                    } else if (text[index] === '"') {
+                        break;
+                    }
+                }
+
+                if (depth === 1) {
+                    if (bKey) {
+                        bWanted = keys.includes(text.slice(start + 1, index));
+                        bKey = false;
+                    } else if (bWanted) {
+                        const raw = text.slice(start, index).replace(/\\(?:u[\da-f]{0,3})?$/i, '');
+
+                        try {
+                            value = JSON.parse(raw + '"');
+                        } catch {
+                            // 下一次数据到达时再解码。
+                        }
+
+                        break;
+                    }
+                }
+            } else if (    ch === '{'
+                       ||  ch === '[') {
+                depth++;
+                bKey = depth === 1;
+                bWanted = false;
+            } else if (    ch === '}'
+                       ||  ch === ']') {
+                depth--;
+
+                if (depth === 0) {
+                    break;
+                }
+            } else if (ch === ',') {
+                bKey = depth === 1;
+                bWanted = false;
+            }
+        }
+    }
+
+    return value;
+}
+
+function codexMessage(line: string): string {
+
+    let text = '';
+
+    try {
+        const event = JSON.parse(line);
+
+        if (event.type === 'item.completed') {
+            if (event.item.type === 'agent_message') {
+                if (typeof event.item.text === 'string') {
+                    text = event.item.text;
+                }
+            }
+        }
+    } catch {
+        // 其他事件和诊断均不展示。
+    }
+
+    return text;
+}
+
+function cleanLog(text: string): string {
+
+    return stripVTControlCharacters(text)
+        .replace(/(token|password|api[_-]?key|secret|bearer|authorization)(["'\s:=]+)[^\r\n]*/ig, '$1$2***')
+        .replace(/(?:sk-|ghp_|npm_)[a-z\d_-]{10,}/ig, '***')
+        .slice(-previewSize);
+}
+
+class ModelPreview {
+    private readonly decoder = new StringDecoder('utf8');
+
+    private input = '';
+
+    private last = 0;
+
+    private bQueued = false;
+
+    public constructor(
+        private readonly format: string,
+        private readonly emit: (text: string) => void
+    ) {
+
+    }
+
+    public collect(chunk: Buffer, bDiagnostic: boolean): void {
+
+        if (!bDiagnostic) {
+            const part = this.decoder.write(chunk);
+
+            if (this.format === 'codex') {
+                this.readLines(part);
+            } else if (this.input.length < scanLimit) {
+                this.input += part.slice(0, scanLimit - this.input.length);
+                const now = Date.now();
+
+                if (!this.bQueued) {
+                    if (now - this.last > 60) {
+                        this.flush();
+                    } else {
+                        this.bQueued = true;
+                        setTimeout(this.flush.bind(this), 60).unref();
+                    }
+                }
+            }
+        }
+    }
+
+    private flush(): void {
+
+        this.last = Date.now();
+        this.bQueued = false;
+        const message = visibleString(this.input, ['result', 'text', 'response']);
+        this.publish(message);
+    }
+
+    private readLines(part: string): void {
+
+        const lines = (this.input + part).split('\n');
+        this.input = (lines.pop() ?? '').slice(0, scanLimit);
+
+        for (const line of lines) {
+            this.publish(codexMessage(line));
+        }
+    }
+
+    private publish(message: string): void {
+
+        const body = message.replace(/^\s*\x60{3}(?:json)?\s*/i, '');
+        const text = visibleString(body, ['result', 'reason', 'plan']);
+
+        if (text) {
+            this.emit(text.slice(-previewSize));
+        }
+    }
+}
+
+export class ScriptLog {
+    private readonly stdout = new StringDecoder('utf8');
+
+    private readonly stderr = new StringDecoder('utf8');
+
+    private readonly tails = ['', ''];
+
+    private lines = '';
+
+    public constructor(private readonly emit: (text: string) => void) {
+
+    }
+
+    public collect(chunk: Buffer, bDiagnostic: boolean): void {
+
+        const decoder = bDiagnostic ? this.stderr : this.stdout;
+        const channel = bDiagnostic ? 1 : 0;
+        const data = this.tails[channel] + decoder.write(chunk);
+        const end = data.lastIndexOf('\n') + 1;
+
+        // 密钥和它的标签可能分属两个数据块。未结束的行暂不推送。
+        if (end > 0) {
+            this.lines = (this.lines + cleanLog(data.slice(0, end))).slice(-previewSize);
+            this.emit(this.lines);
+        }
+
+        this.tails[channel] = data.slice(end, end + previewSize);
+    }
+
+    public get text(): string {
+
+        return (this.lines + cleanLog(this.tails.join('\n'))).slice(-previewSize).trimEnd();
+    }
+}
+
+export class ExecutionOutput {
+    private readonly clients = new Set<ServerResponse>();
+
+    private readonly entries = new Map<number, { name: string; text: string }>();
+
+    private sequence = 0;
+
+    private generation = 0;
+
+    private last = 0;
+
+    private pending?: NodeJS.Timeout;
+
+    public subscribe(response: ServerResponse): void {
+
+        response.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-store, no-transform'
+        });
+        this.clients.add(response);
+        response.once('close', this.clients.delete.bind(this.clients, response));
+        this.send(response);
+    }
+
+    public advance(sequence: number, bClear: boolean): void {
+
+        if (this.pending) {
+            this.publish();
+        }
+
+        this.sequence = sequence;
+
+        if (bClear) {
+            this.generation++;
+            this.entries.clear();
+        }
+
+        this.publish();
+    }
+
+    public model(member: number, binding: CliBinding, signal: AbortSignal): OutputSink {
+
+        const { config, verification } = binding;
+        const name = describeAgent(config, verification);
+        const preview = new ModelPreview(config.format, this.preview.bind(this, signal, this.generation, member, name));
+
+        return preview.collect.bind(preview);
+    }
+
+    private preview(signal: AbortSignal, generation: number, member: number, name: string, text: string): void {
+
+        if (!signal.aborted) {
+            if (generation === this.generation) {
+                this.update(member, name, text);
+            }
+        }
+    }
+
+    public script(name: string): ScriptLog {
+
+        return new ScriptLog(this.update.bind(this, 0, name));
+    }
+
+    private update(member: number, name: string, text: string): void {
+
+        this.entries.set(member, { name, text });
+        const now = Date.now();
+
+        if (now - this.last >= 60) {
+            this.publish();
+        } else if (!this.pending) {
+            this.pending = setTimeout(this.publish.bind(this), 60);
+            this.pending.unref();
+        }
+    }
+
+    private publish(): void {
+
+        clearTimeout(this.pending);
+        this.pending = undefined;
+        this.last = Date.now();
+
+        for (const client of this.clients) {
+            this.send(client);
+        }
+    }
+
+    private send(client: ServerResponse): void {
+
+        const data: LiveOutput = { sequence: this.sequence, entries: [...this.entries.values()] };
+
+        if (!client.write('event: output\ndata: ' + JSON.stringify(data) + '\n\n')) {
+            client.destroy();
+        }
+    }
+
+    public finish(): void {
+
+        this.generation++;
+        clearTimeout(this.pending);
+
+        for (const client of this.clients) {
+            client.end();
+        }
+
+        this.clients.clear();
+    }
+}

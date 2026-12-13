@@ -1,7 +1,11 @@
 import { Component, type ChangeEvent, type ReactElement } from 'react';
-import { FileText, Inbox, Plus, Search, Settings2, SquareTerminal, X } from 'lucide-react';
+import {
+    Blocks, Box, CodeXml, Compass, Feather, Inbox, Layers, MessagesSquare, Orbit, Plus,
+    Search, Settings2, SquareTerminal, Workflow, X
+} from 'lucide-react';
 import type { TaskSummary } from '../shared/contracts';
 import { formatTime } from './api';
+import { statusLabel } from './TaskProgress';
 
 interface SidebarProps {
     tasks: TaskSummary[];
@@ -17,6 +21,22 @@ interface SidebarProps {
     onClose: () => void;
 }
 
+const symbols = [Layers, Box, Compass, Orbit, CodeXml, Feather, Workflow, Blocks];
+
+function sessionTime(iso: string): string {
+
+    const date = new Date(iso);
+    const now = new Date();
+    let label = formatTime(iso);
+
+    if (date.toDateString() !== now.toDateString()) {
+        now.setDate(now.getDate() - 1);
+        label = date.toDateString() === now.toDateString() ? '昨天' : (date.getMonth() + 1) + '/' + date.getDate();
+    }
+
+    return label;
+}
+
 export class Sidebar extends Component<SidebarProps> {
     public state = { query: '' };
 
@@ -27,19 +47,31 @@ export class Sidebar extends Component<SidebarProps> {
 
     private matches(task: TaskSummary): boolean {
 
-        return task.title.toLowerCase().includes(this.state.query.trim().toLowerCase());
+        const title = task.title.trim() || '未命名需求';
+
+        return title.toLowerCase().includes(this.state.query.trim().toLowerCase());
     }
 
     private item(task: TaskSummary): ReactElement {
 
         const bActive = task.id === this.props.activeId;
+        const title = task.title.trim() || '未命名需求';
+        const index = parseInt(task.id.slice(0, 4), 16) % symbols.length;
+        const SymbolIcon = symbols[index];
+        const status = statusLabel(task);
+        const preview = task.preview || status;
+        const bShowStatus = task.status !== 'ready' && task.status !== undefined;
 
         return <li key={task.id}>
             <button className="session" aria-current={bActive} onClick={this.props.choose.bind(null, task.id)}>
-                <FileText size={17} />
-                <span>
-                    <strong title={task.title}>{task.title}</strong>
-                    <small>草稿 · {formatTime(task.updatedAt)}</small>
+                <span className={'session-icon tone-' + index}><SymbolIcon size={23} strokeWidth={1.8} /></span>
+                <span className="session-line">
+                    <strong title={title}>{title}</strong>
+                    <time dateTime={task.updatedAt} title={formatTime(task.updatedAt)}>{sessionTime(task.updatedAt)}</time>
+                    <small>
+                        {bShowStatus && preview !== status && <span className={'stage ' + task.status}>{status} · </span>}
+                        {preview}
+                    </small>
                 </span>
             </button>
         </li>;
@@ -58,16 +90,18 @@ export class Sidebar extends Component<SidebarProps> {
 
         return <aside>
             <div className="brand">
-                <img src="/assets/mark.svg" width="35" height="35" alt="" /> Agent Workbench
+                <MessagesSquare size={21} /> 任务会话
+                <small>{visible.length}</small>
+                <button className="new-task" onClick={this.start.bind(this)} title="新建任务" aria-label="新建任务">
+                    <Plus size={19} />
+                </button>
                 <button className="icon mobile" aria-label="关闭侧栏" onClick={this.props.onClose}><X size={18} /></button>
             </div>
-            <button className="primary new-task" onClick={this.start.bind(this)}><Plus size={18} />新建任务</button>
             <div className="search">
                 <Search size={16} />
-                <input aria-label="搜索任务" type="search" placeholder="搜索任务" value={this.state.query}
+                <input aria-label="搜索任务" type="search" placeholder="搜索会话" value={this.state.query}
                     onChange={this.search.bind(this)} />
             </div>
-            <div className="caption">任务会话 <small>{visible.length}</small></div>
             <nav aria-label="任务会话">
                 {visible.length === 0 && <div className="empty">
                     <Inbox size={29} strokeWidth={1.4} />
