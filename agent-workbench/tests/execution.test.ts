@@ -39,7 +39,7 @@ function perform(model, input) {
 
     const { stage, round, proof, title, reviews, feedback } = input;
     const session = args[3] ?? model + '-' + stage;
-    const record = { stage, round, model, args, cwd: process.cwd(), reviews, feedback };
+    const record = { stage, round, model, args, cwd: process.cwd(), reviews, feedback, memberInstructions: input.memberInstructions };
     appendFileSync(join(__dirname, 'calls'), JSON.stringify(record) + '\n');
 
     const reply = { proof };
@@ -77,7 +77,9 @@ function perform(model, input) {
         }
     }
 
-    if (bPausePlan) {
+    if (typeof input.question === 'string') {
+        respond(model, model + '-chat', input.member + ' / ' + input.question);
+    } else if (bPausePlan) {
         console.error(JSON.stringify({ type: 'thread.started', thread_id: '019abcde-0123-7456-8abc-123456789aaa' }));
         process.stdout.write('{"type":"thread.started","thread_id":"');
         setTimeout(console.log, 60, authorId + '"}');
@@ -120,6 +122,8 @@ if (args[0] === '--version') {
 `;
 
 interface Call {
+    memberInstructions?: string[];
+
     stage: string;
 
     model: string;
@@ -378,6 +382,157 @@ async function interruptAndResume(): Promise<void> {
     assertRounds(fixture.calls().slice(7), ['code']);
 }
 
+async function waitForPeer(fixture: Fixture): Promise<TaskSnapshot> {
+
+    writeFileSync(fixture.pause, '');
+    const pending = await fixture.submit('调整团队');
+    let task = await fixture.wait(pending.id, 'running', 6);
+    const deadline = Date.now() + 10000;
+    assert.ok(task.execution);
+
+    while (task.execution.reviews.length === 0) {
+        assert.ok(Date.now() < deadline, '未收到 gamma 复审结果');
+        await delay(30);
+        task = fixture.store.get(pending.id);
+        assert.ok(task.execution);
+    }
+
+    assert.equal(task.execution.stage, 'code_review');
+    assert.equal(task.execution.reviews[0].member, 2);
+
+    return task;
+}
+
+async function replaceReviewer(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const task = await waitForPeer(fixture);
+    const path = '/' + task.id + '/agents';
+    const command = {
+        expectedSequence: task.sequence, action: 'replace', member: 1, choice: fixture.choices[0], confirmed: true,
+        verifiedOnly: true
+    };
+
+    await fixture.post(path, { ...command, confirmed: false }, 400);
+    assert.deepEqual(fixture.store.get(task.id), task);
+    unlinkSync(fixture.pause);
+    const changed = await fixture.post(path, command);
+    assert.ok(changed.bindings);
+    assert.equal(changed.bindings[1].verification.model, 'alpha');
+    assert.equal(changed.bindings[2].verification.model, 'gamma');
+    assert.ok(changed.bindings[1].agentId);
+    assert.notEqual(changed.bindings[1].agentId, changed.bindings[0].agentId);
+    assert.equal(changed.events[task.events.length].kind, 'team');
+    await fixture.post(path, command, 409);
+
+    const done = await fixture.wait(task.id, 'completed');
+    const calls = fixture.calls().slice(6);
+    assert.deepEqual(calls.map(identify), ['alpha/code_review']);
+    assert.deepEqual(calls[0].args, ['--model', 'alpha']);
+    assert.match(JSON.stringify(done.events), /alpha-code_review/);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'new1');
+}
+
+async function chatDuringReview(fixture: Fixture, task: TaskSnapshot): Promise<TaskSnapshot> {
+
+    const path = '/' + task.id + '/agents';
+    const command = { expectedSequence: task.sequence, action: 'chat', member: 1, text: '进度如何？', confirmed: true };
+    const sent = await fixture.post(path, command);
+    const question = sent.events.at(-1);
+    assert.ok(question);
+    assert.equal(question.kind, 'agent_chat');
+    assert.ok(question.messages);
+    const requestId = question.messages[0].requestId;
+    assert.ok(requestId);
+
+    let reply = sent;
+    const deadline = Date.now() + 10000;
+
+    while (reply.sequence === sent.sequence) {
+        assert.ok(Date.now() < deadline, '未收到对话回复');
+        await delay(30);
+        reply = fixture.store.get(task.id);
+    }
+
+    const answer = reply.events.at(-1);
+    assert.ok(answer);
+    assert.equal(answer.kind, 'agent_chat');
+    assert.ok(answer.messages);
+    assert.equal(answer.messages[0].role, 'agent');
+    assert.equal(answer.messages[0].requestId, requestId);
+    assert.equal(answer.messages[0].text, '1 / 进度如何？');
+    assert.equal(reply.status, 'running');
+    assert.deepEqual(reply.execution, task.execution);
+
+    return reply;
+}
+
+async function directReviewer(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const task = await waitForPeer(fixture);
+    const reply = await chatDuringReview(fixture, task);
+    const command = {
+        expectedSequence: reply.sequence, action: 'instruct', member: 1, text: '核查编码格式', confirmed: true
+    };
+
+    unlinkSync(fixture.pause);
+    await fixture.post('/' + task.id + '/agents', command);
+    await fixture.wait(task.id, 'completed');
+    const calls = fixture.calls();
+    assert.equal(calls.length, 8);
+    assert.equal(calls[6].model, 'beta');
+    assert.notEqual(calls[6].cwd, fixture.directory);
+    assert.equal(identify(calls[7]), 'beta/code_review');
+    assert.deepEqual(calls[7].memberInstructions, [command.text]);
+}
+
+async function removeLastPending(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const task = await waitForPeer(fixture);
+    const base = '/' + task.id;
+    const paused = await fixture.post(base + '/interrupt', { expectedSequence: task.sequence, confirmed: true });
+    const command = { expectedSequence: paused.sequence, action: 'remove', member: 1, confirmed: true };
+    const edited = await fixture.post(base + '/agents', command);
+    assert.equal(edited.status, 'awaiting_review');
+    assert.ok(edited.execution);
+    assert.equal(edited.execution.stage, 'code_review');
+    assert.equal(edited.execution.reviews.length, 1);
+    assert.equal(edited.execution.reviews[0].member, 1);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+    assert.equal(fixture.calls().length, 6);
+}
+
+async function removePausedReviewer(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const task = await waitForPeer(fixture);
+    const base = '/' + task.id;
+    const paused = await fixture.post(base + '/interrupt', { expectedSequence: task.sequence, confirmed: true });
+    const command = { expectedSequence: paused.sequence, action: 'remove', member: 2, confirmed: true };
+    const edited = await fixture.post(base + '/agents', command);
+    assert.equal(edited.status, 'execution_interrupted');
+    assert.ok(edited.bindings);
+    assert.equal(edited.bindings.length, 2);
+    assert.ok(edited.execution);
+    assert.deepEqual(edited.execution.reviews, []);
+    assert.equal(fixture.calls().length, 6);
+
+    unlinkSync(fixture.pause);
+    await fixture.post(base + '/execute', { expectedSequence: edited.sequence, action: 'resume' });
+    await fixture.wait(task.id, 'completed');
+    assert.deepEqual(fixture.calls().slice(6).map(identify), ['beta/code_review']);
+}
+
 async function confirmFileOperations(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
@@ -593,6 +748,10 @@ test('用户明确选择新会话时重试同一主办步骤，后续步骤仍�
 test('多模型按轮复审方案和成果，退回意见交给原会话，通过后才修改项目', reviseBothStages);
 test('冻结复审上限，到限等待人工修改或采纳，过期指令不会重复执行', decideAtLimit);
 test('中断复审后只重试未完成的成员，文件冲突保留用户内容并重新生成', interruptAndResume);
+test('复审期间替换阻塞成员为主办同款模型，独立新会话保留其他成员回执并拒绝过期操作', replaceReviewer);
+test('运行中定向对话不改变复审状态，指令只重发给指定成员', directReviewer);
+test('暂停中移除最后一名待审成员仅等待用户采纳，不自动写入', removeLastPending);
+test('暂停时移除已完成成员同时移除当轮回执，手动恢复后只调用剩余成员', removePausedReviewer);
 test('删除与改名必须在复审后由用户确认', confirmFileOperations);
 test('按授权构建和测试，失败仅重试未通过的脚本并保留改动和脱敏日志', resumeChecks);
 test('执行前校验模型选择和项目，拒绝错误模型与错版回执', validateReceipts);

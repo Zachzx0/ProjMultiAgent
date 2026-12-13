@@ -124,6 +124,7 @@ async function configure(dialog, root) {
     const original = dialog.getByRole('article', { name: '手工入口' });
     await original.getByText(/尚未绑定模型/).waitFor();
     await button(original, '编辑').click();
+    await dialog.getByLabel('内置模板').selectOption('claude');
     await dialog.getByLabel('CLI 名称').fill('测试入口');
 
     for (const [index, model] of ['alpha', 'beta', 'unused'].entries()) {
@@ -168,12 +169,27 @@ async function renameVerifiedAgent(dialog, calls) {
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\n');
 }
 
+async function oldOverview(route) {
+
+    const response = await route.fetch();
+    const data = await response.json();
+    delete data.bSupportsTaskOptions;
+    await route.fulfill({ json: data });
+}
+
 async function selectAgent(page) {
 
     assert.equal(await page.getByLabel('任务名称').inputValue(), '隔离验证');
     await page.getByLabel('需求内容').fill('此任务正文不会交给模型。');
+    await page.route('**/api/cli', oldOverview, { times: 1 });
     await page.getByText(/关联 CLI 模型/).click();
+    await page.getByText(/当前后台仅支持选择模型/).waitFor();
     await page.getByRole('checkbox', { name: /方案审核员 · 测试入口 · local \/ beta/ }).check();
+    assert.equal(await page.locator('.member-options').count(), 0);
+    await page.locator('.picker summary').click();
+    await page.locator('.picker summary').click();
+    await page.getByRole('combobox', { name: '能力等级' }).selectOption('xhigh');
+    await page.getByRole('combobox', { name: 'Fast 模式' }).selectOption('true');
 }
 
 function recordAutosave(writes, request) {
@@ -222,8 +238,15 @@ async function verifyAutosave(page, calls, writes) {
     await page.getByRole('checkbox', { name: /方案设计师 · 团队入口 · local \/ alpha.*已验证/ }).waitFor();
     const selected = page.getByRole('checkbox', { name: reviewer });
     assert.equal(await selected.isChecked(), true);
+    const fast = page.getByRole('combobox', { name: 'Fast 模式' });
+    const effort = page.getByRole('combobox', { name: '能力等级' });
+    assert.equal(await fast.inputValue(), 'true');
+    assert.equal(await effort.inputValue(), 'xhigh');
+    assert.deepEqual(await page.evaluate(fitsViewport), []);
 
     const first = await editForFiveSeconds(page, writes, '此任务正文不会交给模型。');
+    assert.equal(first.choices[0].bFast, true);
+    assert.equal(first.choices[0].effort, 'xhigh');
     await page.getByLabel('任务名称').fill(draftTitle);
     const latest = await editForFiveSeconds(page, writes, draftContent);
     assert.equal(latest.id, first.id);
@@ -231,8 +254,17 @@ async function verifyAutosave(page, calls, writes) {
     assert.equal(latest.choices.length, 1);
     assert.equal(latest.choices[0].model, 'beta');
 
+    await fast.selectOption('false');
+    const [response] = await Promise.all([
+        page.waitForResponse(/\/api\/drafts\/[\da-f-]{36}$/),
+        page.clock.runFor(5000)
+    ]);
+    const updated = await response.json();
+    assert.equal(updated.choices[0].bFast, false);
+    assert.equal(updated.choices[0].effort, 'xhigh');
+    await page.getByText(/已自动保存/).waitFor();
     await page.clock.runFor(10000);
-    assert.deepEqual(writes, ['/api/drafts/' + first.id, '/api/drafts/' + first.id]);
+    assert.deepEqual(writes, Array(3).fill('/api/drafts/' + first.id));
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\n');
 
     return first.id;
@@ -266,6 +298,8 @@ async function submitRestoredDraft(page, id, calls) {
     assert.equal(await page.getByLabel('需求内容').inputValue(), draftContent);
     await page.getByText(/关联 CLI 模型/).click();
     assert.equal(await page.getByRole('checkbox', { name: reviewer }).isChecked(), true);
+    assert.equal(await page.getByRole('combobox', { name: 'Fast 模式' }).inputValue(), 'false');
+    assert.equal(await page.getByRole('combobox', { name: '能力等级' }).inputValue(), 'xhigh');
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\n');
 
     const [response] = await Promise.all([
@@ -346,6 +380,7 @@ async function verifySnapshot(page) {
     const binding = page.locator('.bindings li');
     await binding.getByText('方案审核员 · 团队入口 · local / beta').waitFor();
     assert.equal(await binding.count(), 1);
+    assert.match(await binding.innerText(), /Fast 关闭 · 能力等级 Extra High/);
 }
 
 async function interruptedMessages(page, id) {
@@ -399,6 +434,11 @@ async function verifyBinding(page, id, calls) {
     await verifyConversation(page);
     await verifySnapshot(page);
     await page.locator('.bindings li').getByText('已验证').waitFor();
+    await page.locator('.bindings summary').click();
+    await button(page, '开始执行').click();
+    const dialog = page.getByRole('dialog', { name: '确认执行范围' });
+    await dialog.getByText(/方案审核员.*Fast 关闭 · 能力等级 Extra High/).waitFor();
+    await button(dialog, '取消').click();
     await verifySingleTask(page, id, 'ready');
     assert.equal(await page.locator('.requirement p').textContent(), draftContent);
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\nbeta\nbeta\n');
@@ -475,6 +515,7 @@ async function interruptFromAnotherTab(page, url, calls) {
     await button(page, '调整模型').click();
     await page.locator('.picker summary').click();
     const choice = page.getByRole('checkbox', { name: reviewer });
+    assert.equal(await page.getByRole('combobox', { name: '能力等级' }).inputValue(), 'xhigh');
     await choice.uncheck();
     await other.getByLabel('会话消息').fill('从另一页补充需求。');
     await button(other, '发送').click();
@@ -534,7 +575,7 @@ async function exercise(context, url, root, calls) {
     await renameAfterSave(page, dialog);
     await deleteConfig(page, dialog);
     await verifyConversation(page);
-    assert.equal(writes.length, 2);
+    assert.equal(writes.length, 3);
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\nbeta\nbeta\n');
 }
 

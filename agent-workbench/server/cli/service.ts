@@ -1,18 +1,22 @@
 import { randomUUID } from 'node:crypto';
+import { addAbortListener } from 'node:events';
 import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { SampleDirectory } from './workspace.js';
-import { sameExecution, type CliModel } from '../../shared/cli.js';
+import { choiceKey, chooseModel, sameExecution, taskOptions, type CliModel } from '../../shared/cli.js';
 import type { CliBinding, CliCheck, CliChoice, CliConfig, CliEntry, CliOverview, CliReceipt, Verification } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
 import { checkPair, failureMessage, verifyTarget, type Target } from './assessment.js';
 import { assist } from './assist.js';
+import { readOptions, validateOptions } from './options.js';
 import { CliRegistry } from './registry.js';
 import { probeCli } from './runner.js';
+import { cliTemplates } from './templates.js';
 import { cliLimits } from '../../shared/timeouts.js';
 import { WorkbenchStore } from '../store.js';
 import type { ExecutionOutput } from '../output.js';
+import { movedDesktopPath, signedCodex } from './desktop.js';
 
 type Fields = Record<string, unknown>;
 
@@ -36,7 +40,10 @@ function choiceFields(value: unknown): CliChoice {
         throw new Problem(400, '请指定正确的 CLI 配置版本。');
     }
 
-    return { id: data.id, revision: data.revision, provider: data.provider, model: data.model };
+    return {
+        id: data.id, revision: data.revision, provider: data.provider, model: data.model,
+        ...readOptions(data)
+    };
 }
 
 // 自动保存只记录选择。即使全局配置刚刚更新，也要保留正在填写的正文。
@@ -51,7 +58,16 @@ export function readChoices(input: unknown): CliChoice[] {
 
         for (const item of input) {
             const choice = choiceFields(item);
-            choices.set(JSON.stringify(choice), choice);
+            const key = choiceKey(choice);
+            const previous = choices.get(key);
+
+            if (previous) {
+                if (!isDeepStrictEqual(previous, choice)) {
+                    throw new Problem(400, '同一 CLI 模型只能选择一组运行设置。');
+                }
+            }
+
+            choices.set(key, choice);
         }
     }
 
@@ -136,9 +152,14 @@ export class CliService {
 
     private readonly verifying = new Set<string>();
 
+    private readonly rechecks = new Map<string, Promise<CliEntry>>();
+
     private readonly initial: CliConfig[] = [];
 
-    public constructor(savedRoot: string, private readonly store = new WorkbenchStore(savedRoot)) {
+    public constructor(
+        savedRoot: string, private readonly store = new WorkbenchStore(savedRoot),
+        private readonly desktop = { movedDesktopPath, signedCodex }
+    ) {
 
         const bFirst = !existsSync(join(savedRoot, 'Core', 'cli-configs.json'));
         this.registry = new CliRegistry(savedRoot);
@@ -152,6 +173,14 @@ export class CliService {
     }
 
     public async initialize(signal: AbortSignal): Promise<void> {
+
+        try {
+            await this.refreshDesktop(signal);
+        } catch {
+            if (!signal.aborted) {
+                console.warn('未能更新 Codex 桌面版路径，请在 CLI 管理中检查。');
+            }
+        }
 
         for (const config of this.initial) {
             if (signal.aborted) {
@@ -170,7 +199,169 @@ export class CliService {
 
     public overview(): CliOverview {
 
-        return this.registry.overview();
+        return { ...this.registry.overview(), bSupportsTaskOptions: true };
+    }
+
+    private async refreshDesktop(signal: AbortSignal): Promise<Set<string>> {
+
+        const excluded = new Set<string>();
+
+        for (const { config } of this.registry.overview().entries) {
+            signal.throwIfAborted();
+            const path = this.desktop.movedDesktopPath(config);
+
+            if (path) {
+                try {
+                    await this.relocateDesktop(config, path, signal);
+                } catch {
+                    signal.throwIfAborted();
+                    // 单个入口失败不能阻断其他 CLI，也不能让普通扫描再次尝试启动待核对的程序。
+                    excluded.add(config.executable.toLowerCase());
+                    excluded.add(path.toLowerCase());
+                    console.warn('未能迁移桌面版 Codex，已保留原配置。', config.id);
+                }
+            }
+        }
+
+        return excluded;
+    }
+
+    private async confirmPublisher(path: string, signal: AbortSignal): Promise<void> {
+
+        const bSigned = await this.desktop.signedCodex(path, signal);
+        signal.throwIfAborted();
+
+        if (!bSigned) {
+            throw new Problem(422, '无法确认新版 Codex 的 OpenAI 签名，请在 CLI 管理中核对安装来源。');
+        }
+    }
+
+    private async relocateDesktop(config: CliConfig, path: string, signal: AbortSignal): Promise<CliEntry> {
+
+        await this.confirmPublisher(path, signal);
+        const check = await inspect({ ...config, executable: path }, signal);
+        signal.throwIfAborted();
+
+        if (!check.bReady) {
+            throw new Problem(422, '新版 Codex 未通过本机检查。' + check.message);
+        }
+
+        if (this.desktop.movedDesktopPath(config) !== path) {
+            throw new Problem(409, '检查期间 Codex 安装目录已变化，请稍后重试。');
+        }
+
+        // 启动检查和多份任务可能同时发现更新。后到的检查不得清空刚生成的验证结果。
+        let entry = this.registry.get(config.id);
+
+        if (entry.config.revision === config.revision) {
+            entry = this.registry.relocateDesktop(config, path, check);
+        } else if (!sameExecution({ ...config, executable: path }, entry.config)) {
+            throw new Problem(409, '检查期间 CLI 配置已修改，请刷新后重试。');
+        }
+
+        return entry;
+    }
+
+    private async desktopEntry(config: CliConfig, path: string, signal: AbortSignal): Promise<CliEntry> {
+
+        let entry = this.registry.get(config.id);
+        const updated = { ...config, executable: path };
+
+        if (!sameExecution(updated, { ...entry.config, executable: path })) {
+            throw new Problem(409, 'CLI 调用配置已更改，请用当前配置重新提交需求。');
+        }
+
+        if (entry.config.executable === path) {
+            await this.confirmPublisher(path, signal);
+            entry = this.get(config.id, entry.config.revision);
+        } else if (this.desktop.movedDesktopPath(entry.config) === path) {
+            entry = await this.relocateDesktop(entry.config, path, signal);
+        } else {
+            throw new Problem(409, 'CLI 路径已更改，请用当前配置重新提交需求。');
+        }
+
+        return entry;
+    }
+
+    private async recheckModel(choice: CliChoice, signal: AbortSignal): Promise<CliEntry> {
+
+        const key = choiceKey(choice);
+        const running = this.rechecks.get(key);
+        let entry: CliEntry;
+
+        if (running) {
+            // 并行恢复同一模型只发送一次随机校验码，等待者可单独中断。
+            const cancelled = Promise.withResolvers<never>();
+            using listener = addAbortListener(signal, cancelled.reject.bind(null, new Error('CLI 已取消')));
+            entry = await Promise.race([running, cancelled.promise]);
+        } else {
+            const pending = this.verify(choice, signal);
+            this.rechecks.set(key, pending);
+
+            try {
+                entry = await pending;
+            } finally {
+                this.rechecks.delete(key);
+            }
+        }
+
+        return entry;
+    }
+
+    public async prepareBinding(binding: CliBinding, signal: AbortSignal): Promise<CliBinding> {
+
+        const { config, verification } = binding;
+        signal.throwIfAborted();
+
+        if (!verification.bPassed) {
+            throw new Problem(409, '模型未通过验证，无法执行。');
+        }
+
+        const path = this.desktop.movedDesktopPath(config);
+        let selected = binding;
+
+        if (path) {
+            const entry = await this.desktopEntry(config, path, signal);
+            selected = { ...binding, config: { ...config, executable: path, revision: entry.config.revision } };
+            const current = entry.verifications.find(matchingVerification.bind(null, verification));
+
+            if (!current) {
+                // 用户明确启动或继续时才按需复验。复验仅使用随机校验码，不发送项目材料。
+                const choice = chooseModel(entry.config, verification);
+                const checked = await this.recheckModel(choice, signal);
+                const receipt = checked.verifications.find(matchingVerification.bind(null, verification));
+
+                if (!receipt) {
+                    throw new Problem(409, '未找到新版 Codex 的模型验证结果，请重新验证。');
+                }
+
+                if (!receipt.bPassed) {
+                    throw new Problem(422, 'Codex 更新后模型复验失败。' + receipt.message);
+                }
+            }
+        }
+
+        signal.throwIfAborted();
+        this.checkBinding(selected);
+
+        return selected;
+    }
+
+    public cachedBinding(choice: CliChoice): CliBinding {
+
+        const { config } = this.target(choice);
+        validateOptions(config, choice, choice, cliTemplates());
+        const entry = this.get(choice.id, choice.revision);
+        const verification = entry.verifications.find(matchingVerification.bind(null, choice));
+
+        if (!verification) {
+            throw new Problem(409, '所选模型尚未验证，未启动任何调用。');
+        }
+
+        const binding = { config, verification, ...taskOptions(choice) };
+        this.checkBinding(binding);
+
+        return binding;
     }
 
     public checkBinding(binding: CliBinding): void {
@@ -262,10 +453,15 @@ export class CliService {
 
     public async scan(signal: AbortSignal): Promise<CliOverview> {
 
-        const { entries } = this.registry.scan();
+        const excluded = await this.refreshDesktop(signal);
+        const { entries } = this.registry.scan(excluded);
 
         for (const entry of entries) {
             signal.throwIfAborted();
+
+            if (excluded.has(entry.config.executable.toLowerCase())) {
+                continue;
+            }
 
             if (entry.config.template !== 'custom') {
                 await this.check(entry.config, signal);
@@ -281,7 +477,7 @@ export class CliService {
     ): Promise<CliEntry> {
 
         const target = this.target(choice);
-        const key = JSON.stringify(choice);
+        const key = choiceKey(choice);
 
         if (this.verifying.has(key)) {
             throw new Problem(409, '该组合正在验证中，请稍后刷新。');
@@ -328,10 +524,12 @@ export class CliService {
 
         const choices = readChoices(input);
         const bindings: CliBinding[] = [];
+        const templates = cliTemplates();
         const limits = cliLimits('verification', this.store.readSettings().timeouts);
 
         for (const choice of choices) {
-            this.target(choice);
+            const { config } = this.target(choice);
+            validateOptions(config, choice, choice, templates);
         }
 
         for (const choice of choices) {
@@ -349,7 +547,7 @@ export class CliService {
                 throw new Problem(409, '验证状态已改变，请重新选择模型。');
             }
 
-            bindings.push({ config: entry.config, verification });
+            bindings.push({ config: entry.config, verification, ...taskOptions(choice) });
 
             if (onProgress) {
                 onProgress(structuredClone(bindings));

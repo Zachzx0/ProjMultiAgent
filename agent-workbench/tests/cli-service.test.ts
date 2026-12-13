@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { PairAssessment } from '../server/cli/assessment.js';
 import { CliRegistry } from '../server/cli/registry.js';
-import { CliService } from '../server/cli/service.js';
+import { CliService, readChoices } from '../server/cli/service.js';
 import { ChangeFeed } from '../server/events.js';
 import { TaskPreparation } from '../server/preparation.js';
 import { WorkbenchStore } from '../server/store.js';
@@ -340,6 +340,53 @@ async function rejectReplacedVerification(): Promise<void> {
     await assert.rejects(service.bindings([first, second], signal, replace), { status: 409, message: /验证状态已改变/ });
 }
 
+function validateTaskChoices(): void {
+
+    const identity = { id: 'one', revision: 1, provider: 'fixture', model: 'alpha' };
+    const choice = { ...identity, bFast: false, effort: 'ultra' };
+    assert.deepEqual(readChoices([{ ...choice, agentName: '忽略', runArgs: ['extra'] }, choice]), [choice]);
+    assert.deepEqual(readChoices([identity]), [identity]);
+
+    for (const fields of [{ bFast: 'true' }, { bFast: null }, { effort: '--help' }, { effort: 1 }, { effort: '' }]) {
+        assert.throws(readChoices.bind(null, [{ ...identity, ...fields }]), { status: 400 });
+    }
+
+    assert.throws(readChoices.bind(null, [choice, { ...choice, bFast: true }]), { status: 400 });
+}
+
+async function isolateTaskOptions(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const service = createService(root.path);
+    const unsupported = await register(service, root.path, 'custom', 'beta');
+    await register(service, root.path, 'draft', 'alpha');
+    const { config } = service.overview().entries[1];
+    const updated = await service.handle('/api/cli/save', { ...config, template: 'claude' }, signal) as CliEntry;
+    const author = chooseModel(updated.config, updated.config.models[0]);
+    const first = { ...author, bFast: true, effort: 'xhigh' };
+
+    await assert.rejects(service.bindings([first, { ...unsupported, bFast: true }], signal), /Fast/);
+    await assert.rejects(service.bindings([{ ...first, effort: 'ultra' }], signal), /能力等级/);
+    assert.deepEqual(service.overview().entries[1].verifications, []);
+
+    const [binding] = await service.bindings([first], signal);
+    assert.equal(binding.bFast, true);
+    assert.equal(binding.effort, 'xhigh');
+    const [second] = await service.bindings([{ ...author, bFast: false, effort: 'low' }], signal);
+    assert.equal(second.bFast, false);
+    assert.equal(second.effort, 'low');
+    assert.deepEqual(second.verification, binding.verification);
+
+    const [defaults] = await service.bindings([author], signal);
+    assert.deepEqual(defaults, { config: updated.config, verification: binding.verification });
+    assert.equal('bFast' in binding.verification, false);
+    assert.equal('effort' in binding.verification, false);
+    const calls = readFileSync(join(root.path, 'node_modules', 'draft', 'calls'), 'utf8');
+    assert.equal(calls, '--version\n--help\n--model\n');
+}
+
+test('任务选项只保留允许的字段，同一成员不能重复配置不同选项', validateTaskChoices);
+test('提交前检查全部成员的选项，任务间只复用模型验证', isolateTaskOptions);
 test('双向交接仅传路径，原会话续接后保存脱敏回执，绑定时复用双方验证', verifyHandoff);
 test('两个入口使用相同底层模型时拒绝交接', rejectHandoff.bind(null, 'alpha', 'other/ALPHA', /不同的底层模型/));
 test('拒绝伪造本轮文件校验码的复核', rejectHandoff.bind(null, 'alpha', 'forger', /本轮文件/));

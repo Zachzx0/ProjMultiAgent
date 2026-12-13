@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { win32 } from 'node:path';
-import type { CliConfig, CliModel, CliProposal, CliTemplate } from '../../shared/cli.js';
+import { codexEfforts, type CliCapabilities, type CliConfig, type CliModel, type CliProposal, type CliTemplate } from '../../shared/cli.js';
 import { executablePath, isLocalPath, modelId } from './config.js';
 
 function cacheRows(): unknown[] {
@@ -31,7 +31,50 @@ function cacheRows(): unknown[] {
     return rows;
 }
 
-function codexModels(): CliModel[] {
+function catalogValues(rows: unknown[], key: string): Set<string> {
+
+    const values = new Set<string>();
+
+    for (const row of rows) {
+        if (    row === null
+            ||  typeof row !== 'object') {
+            continue;
+        }
+
+        const value = (row as Record<string, unknown>)[key];
+
+        if (typeof value === 'string') {
+            values.add(value);
+        }
+    }
+
+    return values;
+}
+
+function cachedCapabilities(row: Record<string, unknown>): CliCapabilities {
+
+    const levels = row.supported_reasoning_levels;
+    const speeds = row.additional_speed_tiers;
+    const tiers = row.service_tiers;
+    let efforts = codexEfforts;
+    let bFast = true;
+
+    if (Array.isArray(levels)) {
+        const supported = catalogValues(levels, 'effort');
+        efforts = codexEfforts.filter(supported.has, supported);
+    }
+
+    if (Array.isArray(tiers)) {
+        const ids = catalogValues(tiers, 'id');
+        bFast = ids.has('priority') || ids.has('fast');
+    } else if (Array.isArray(speeds)) {
+        bFast = speeds.includes('fast');
+    }
+
+    return { bFast, efforts };
+}
+
+function codexModels(capabilities: Record<string, CliCapabilities>): CliModel[] {
 
     const models: CliModel[] = [];
     const seen = new Set<string>();
@@ -64,6 +107,7 @@ function codexModels(): CliModel[] {
         if (!seen.has(slug)) {
             seen.add(slug);
             models.push({ provider: 'OpenAI', model: slug });
+            capabilities[slug] = cachedCapabilities(item);
         }
 
         if (models.length === 200) {
@@ -91,7 +135,8 @@ export function cliTemplates(): CliTemplate[] {
     codex.config.helpArgs = ['exec', '--help'];
     codex.config.runArgs = ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', '--model', '{model}', '-'];
     codex.config.resumeArgs = ['exec', '--sandbox', 'read-only', 'resume', ...options, '{session}', '-'];
-    codex.config.models = codexModels();
+    codex.capabilities = {};
+    codex.config.models = codexModels(codex.capabilities);
 
     const model = ['--model', '{model}'];
     const output = ['--output-format', 'json'];
@@ -148,7 +193,7 @@ export function searchDirectories(): string[] {
     return [...directories];
 }
 
-function desktopCodex(): string {
+export function desktopCodex(): string {
 
     let found = '';
     let newest = -1;

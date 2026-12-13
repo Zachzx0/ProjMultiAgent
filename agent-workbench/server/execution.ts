@@ -14,6 +14,8 @@ import { runProjectScript } from './cli/process.js';
 import { ExecutionOutput } from './output.js';
 import { captureBaseline } from './versioning.js';
 import { cliLimits, defaultTimeouts } from '../shared/timeouts.js';
+import { agentKey } from '../shared/agents.js';
+import type { TeamChange } from './team.js';
 
 interface Environment {
     store: WorkbenchStore;
@@ -33,6 +35,11 @@ interface Step {
     status: string;
 
     messages: ChatMessage[];
+}
+
+function sameMember(key: string, binding: CliBinding): boolean {
+
+    return agentKey(binding) === key;
 }
 
 export interface Job {
@@ -172,7 +179,13 @@ export class TaskExecution implements Job {
 
     private readonly signal: AbortSignal;
 
-    private readonly team: CliBinding[];
+    private team: CliBinding[];
+
+    private readonly active = new Map<string, AbortController>();
+
+    private readonly failures = new Map<string, unknown>();
+
+    private wake = Promise.withResolvers<void>();
 
     private readonly bRecoverWrite: boolean;
 
@@ -208,16 +221,55 @@ export class TaskExecution implements Job {
         return this.task;
     }
 
-    public async interrupt(sequence: number): Promise<TaskSnapshot> {
+    public checkRunning(sequence: number): void {
 
         if (this.task.sequence !== sequence) {
             throw new Problem(409, '执行进度已更新，请刷新后重试。');
         }
 
+        if (this.task.status !== 'running') {
+            throw new Problem(409, '任务已停止。');
+        }
+
         if (this.signal.aborted) {
             throw new Problem(409, '正在中断，请稍后刷新。');
         }
+    }
 
+    public synchronize(snapshot: TaskSnapshot, change?: TeamChange): void {
+
+        this.task = snapshot;
+        let bReset = false;
+
+        if (change) {
+            this.team = change.update.bindings;
+            bReset = change.bReset;
+
+            if (bReset) {
+                this.revision.abort();
+                this.revision = new AbortController();
+            }
+
+            for (const key of change.affected) {
+                const controller = this.active.get(key);
+
+                if (controller) {
+                    controller.abort();
+                }
+
+                this.failures.delete(key);
+                this.output.forget(key);
+            }
+
+            this.wake.resolve();
+        }
+
+        this.output.advance(snapshot.sequence, bReset);
+    }
+
+    public async interrupt(sequence: number): Promise<TaskSnapshot> {
+
+        this.checkRunning(sequence);
         this.controller.abort();
         await this.completion;
 
@@ -226,19 +278,8 @@ export class TaskExecution implements Job {
 
     public instruct(sequence: number, text: string): TaskSnapshot {
 
-        if (sequence !== this.task.sequence) {
-            throw new Problem(409, '任务进度已更新，请刷新后再追加。');
-        }
-
-        if (this.signal.aborted) {
-            throw new Problem(409, '任务正在中断。');
-        }
-
+        this.checkRunning(sequence);
         const previous = checkpoint(this.task);
-
-        if (this.task.status !== 'running') {
-            throw new Problem(409, '任务已停止。');
-        }
 
         if (!['plan', 'plan_review', 'code', 'code_review'].includes(previous.stage)) {
             throw new Problem(409, '项目已进入写入或检查阶段，不能追加需求。');
@@ -252,6 +293,7 @@ export class TaskExecution implements Job {
 
         const state = initialExecution(previous.directory, previous.settings);
         state.instructions = instructions;
+        state.memberInstructions = previous.memberInstructions;
         state.bBuild = previous.bBuild;
         state.bTest = previous.bTest;
         const messages = [{ role: 'user', text: '追加需求\n' + text }, { role: 'system', text: '已停止旧版本派工，按最新要求重新制定方案。' }];
@@ -395,9 +437,10 @@ export class TaskExecution implements Job {
     private async memberTurn(member: number, cwd: string, signal: AbortSignal): Promise<void> {
 
         const { cli, savedRoot } = this.env;
-        const binding = this.team[member];
         const state = checkpoint(this.task);
-        cli.checkBinding(binding);
+        const original = this.team[member];
+        const binding = await cli.prepareBinding(original, signal);
+        signal.throwIfAborted();
 
         const limits = cliLimits(state.stage, state.settings.timeouts);
         let saveSession;
@@ -422,37 +465,97 @@ export class TaskExecution implements Job {
         if (result.review) {
             // 同一版本并发读取。回执合并到最近提交的快照，不能用派工时的副本覆盖其他成员。
             const latest = checkpoint(this.task);
+            const index = this.team.findIndex(sameMember.bind(null, agentKey(original)));
+
+            if (index < 0) {
+                throw new Problem(409, '复审成员已离开任务。');
+            }
+
+            result.review.member = index;
             const status = advanceReview(latest, result.review, this.team.length);
             this.commit({ state: latest, status, messages: [result.message] });
         } else {
+            // 起草期间允许调整尚未开始工作的复审员。
+            state.memberInstructions = checkpoint(this.task).memberInstructions;
             this.commit({ state, status: 'running', messages: [result.message] });
+        }
+    }
+
+    private async runMember(member: number, cwd: string, parent: AbortSignal): Promise<void> {
+
+        const key = agentKey(this.team[member]);
+        const controller = new AbortController();
+        const signal = AbortSignal.any([parent, controller.signal]);
+        this.active.set(key, controller);
+
+        try {
+            await this.memberTurn(member, cwd, signal);
+        } catch (error) {
+            if (!signal.aborted) {
+                this.failures.set(key, error);
+            }
+        } finally {
+            this.active.delete(key);
+            this.wake.resolve();
+        }
+    }
+
+    private schedule(state: Execution, cwd: string, signal: AbortSignal): void {
+
+        const members = isReview(state) ? pendingMembers(state, this.team.length) : [0];
+
+        if (!members.length) {
+            throw new Problem(409, '没有可复审当前版本的成员。');
+        }
+
+        for (const member of members) {
+            if (this.active.size >= 4) {
+                break;
+            }
+
+            const key = agentKey(this.team[member]);
+
+            if (this.active.has(key)) {
+                continue;
+            }
+
+            if (!this.failures.has(key)) {
+                void this.runMember(member, cwd, signal);
+            }
         }
     }
 
     private async dispatch(state: Execution, cwd: string, signal: AbortSignal): Promise<void> {
 
-        if (isReview(state)) {
-            const members = pendingMembers(state, this.team.length).slice(0, 4);
+        this.failures.clear();
 
-            if (!members.length) {
-                throw new Problem(409, '没有可复审当前版本的成员。');
-            }
+        // 只结束被换下的进程。其余成员继续运行，按稳定身份合并回执，不依赖旧下标。
+        for (;;) {
+            this.wake = Promise.withResolvers<void>();
 
-            const calls = [];
+            if (!signal.aborted) {
+                if (this.task.status === 'running') {
+                    const current = checkpoint(this.task);
 
-            for (const member of members) {
-                calls.push(this.memberTurn(member, cwd, signal));
-            }
-
-            const results = await Promise.allSettled(calls);
-
-            for (const result of results) {
-                if (result.status === 'rejected') {
-                    throw result.reason;
+                    if (current.stage === state.stage) {
+                        if (current.round === state.round) {
+                            this.schedule(current, cwd, signal);
+                        }
+                    }
                 }
             }
-        } else {
-            await this.memberTurn(0, cwd, signal);
+
+            if (!this.active.size) {
+                break;
+            }
+
+            await this.wake.promise;
+        }
+
+        signal.throwIfAborted();
+
+        for (const error of this.failures.values()) {
+            throw error;
         }
     }
 
@@ -499,7 +602,9 @@ export class TaskExecution implements Job {
                 state.message = this.controller.signal.aborted ? '用户已中断执行。' : '服务退出，执行已中断。';
             }
 
-            this.commit({ state, status, messages: [] });
+            if (this.task.status === 'running') {
+                this.commit({ state, status, messages: [] });
+            }
         }
     }
 }

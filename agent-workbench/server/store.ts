@@ -4,12 +4,13 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { isCliTimeouts } from '../shared/timeouts.js';
 import { isReviewLimit } from '../shared/contracts.js';
 import type {
-    ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, Settings, TaskSnapshot, TaskSummary
+    AgentUpdate, ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, Settings, TaskSnapshot, TaskSummary
 } from '../shared/contracts.js';
 import { Problem } from './problem.js';
 import type { CliBinding, CliChoice } from '../shared/cli.js';
 import {
-    appendNote, initializeTask, readListEntry, readSnapshot, reviseDraft, saveExecution, saveProgress, transact, updateDraft
+    appendNote, initializeTask, readListEntry, readSnapshot, reviseDraft, saveAgentEvent, saveExecution, saveProgress,
+    transact, updateDraft
 } from './storage/tasks.js';
 
 const taskId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -264,6 +265,15 @@ export class WorkbenchStore {
     ): TaskSnapshot {
 
         const save = saveExecution.bind(null, id, expectedSequence, status, execution, messages);
+
+        return transact(this.databasePath(id), true, save);
+    }
+
+    public agentEvent(
+        id: string, expectedSequence: number, messages: ChatMessage[], update?: AgentUpdate
+    ): TaskSnapshot {
+
+        const save = saveAgentEvent.bind(null, id, expectedSequence, { messages, update });
 
         return transact(this.databasePath(id), true, save);
     }

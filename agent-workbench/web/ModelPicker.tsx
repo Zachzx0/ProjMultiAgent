@@ -1,6 +1,9 @@
-import { Component, createRef, type ReactElement } from 'react';
+import { Component, createRef, Fragment, type ChangeEvent, type ReactElement } from 'react';
 import { ChevronDown, Cpu } from 'lucide-react';
-import { chooseModel, describeAgent, sameExecution, type CliChoice, type CliConfig, type CliOverview } from '../shared/cli';
+import {
+    choiceKey, chooseModel, cliCapabilities, describeAgent, effortLabel, sameExecution, taskChoice,
+    type CliCapabilities, type CliChoice, type CliConfig, type CliOverview
+} from '../shared/cli';
 import { errorText, request } from './api';
 import './picker.css';
 
@@ -10,11 +13,6 @@ interface PickerProps {
     bDisabled: boolean;
 
     change: (choices: CliChoice[]) => void;
-}
-
-function keyOf(choice: CliChoice): string {
-
-    return JSON.stringify([choice.id, choice.revision, choice.provider, choice.model]);
 }
 
 function indexConfigs(overview: CliOverview): Map<string, CliConfig> {
@@ -44,7 +42,7 @@ function reconcileChoices(choices: CliChoice[], previous: CliOverview, current: 
             if (old) {
                 if (old.revision === choice.revision) {
                     if (sameExecution(old, config)) {
-                        selection = chooseModel(config, choice);
+                        selection = taskChoice({ ...choice, revision: config.revision });
                     }
                 }
             }
@@ -54,6 +52,11 @@ function reconcileChoices(choices: CliChoice[], previous: CliOverview, current: 
     }
 
     return retained;
+}
+
+function effortOption(value: string): ReactElement {
+
+    return <option key={value} value={value}>{effortLabel(value)}</option>;
 }
 
 export class ModelPicker extends Component<PickerProps> {
@@ -131,10 +134,10 @@ export class ModelPicker extends Component<PickerProps> {
         const selected = new Map<string, CliChoice>();
 
         for (const current of this.props.choices) {
-            selected.set(keyOf(current), current);
+            selected.set(choiceKey(current), current);
         }
 
-        const key = keyOf(choice);
+        const key = choiceKey(choice);
 
         if (selected.has(key)) {
             selected.delete(key);
@@ -145,43 +148,129 @@ export class ModelPicker extends Component<PickerProps> {
         this.props.change(Array.from(selected.values()));
     }
 
-    private options(missing: Set<string>): ReactElement[] {
+    private changeOption(choice: CliChoice, event: ChangeEvent<HTMLSelectElement>): void {
+
+        const { name, value } = event.currentTarget;
+        const choices = this.props.choices.slice();
+        const index = choices.indexOf(choice);
+        const updated = { ...choice };
+
+        if (name === 'fast') {
+            if (value === '') {
+                delete updated.bFast;
+            } else {
+                updated.bFast = value === 'true';
+            }
+        } else if (value === '') {
+            delete updated.effort;
+        } else {
+            updated.effort = value;
+        }
+
+        if (index >= 0) {
+            choices[index] = taskChoice(updated);
+            this.props.change(choices);
+        }
+    }
+
+    private settings(choice: CliChoice, label: string, capabilities: CliCapabilities): ReactElement {
+
+        const { bFast, efforts } = capabilities;
+        const fast = String(choice.bFast ?? '');
+        const effort = choice.effort ?? '';
+        const bEffort = efforts.length > 0;
+        let bFastUnavailable = !bFast;
+        let bEffortUnavailable = !bEffort;
+        let bStaleFast = false;
+        let bStaleEffort = false;
+
+        if (fast) {
+            bFastUnavailable = false;
+            bStaleFast = !bFast;
+        }
+
+        if (effort) {
+            bEffortUnavailable = false;
+            bStaleEffort = !efforts.includes(effort);
+        }
+
+        const change = this.changeOption.bind(this, choice);
+        const fastLabel = choice.bFast ? '开启' : '关闭';
+        const bFastDisabled = this.props.bDisabled ? true : bFastUnavailable;
+        const bEffortDisabled = this.props.bDisabled ? true : bEffortUnavailable;
+
+        return <div className="member-options" role="group" aria-label={label}>
+            <label>Fast 模式
+                <select name="fast" value={fast} disabled={bFastDisabled} onChange={change}>
+                    <option value="">{bFastUnavailable ? '不支持' : '跟随 CLI'}</option>
+                    {bFast && <option value="true">开启</option>}
+                    {bFast && <option value="false">关闭</option>}
+                    {bStaleFast && <option value={fast} disabled>{fastLabel}（已失效）</option>}
+                </select>
+            </label>
+            <label>能力等级
+                <select name="effort" value={effort} disabled={bEffortDisabled} onChange={change}>
+                    <option value="">{bEffortUnavailable ? '不支持' : '跟随 CLI'}</option>
+                    {efforts.map(effortOption)}
+                    {bStaleEffort && <option value={effort} disabled>{effortLabel(effort)}（已失效）</option>}
+                </select>
+            </label>
+            {choice.bFast && <small>开启 Fast 可能产生更高费用。</small>}
+        </div>;
+    }
+
+    private options(missing: Map<string, CliChoice>): ReactElement[] {
 
         const items: ReactElement[] = [];
 
         for (const { config, verifications } of this.state.overview.entries) {
             for (const model of config.models) {
                 const choice = chooseModel(config, model);
-                const key = keyOf(choice);
-                const bSelected = missing.delete(key);
+                const key = choiceKey(choice);
+                const selected = missing.get(key);
+                const label = describeAgent(config, model);
+                let settings = <></>;
                 let status = '待验证';
 
+                if (selected) {
+                    missing.delete(key);
+
+                    if (this.state.overview.bSupportsTaskOptions) {
+                        const capabilities = cliCapabilities(config, model, this.state.overview.templates);
+                        settings = this.settings(selected, label, capabilities);
+                    }
+                }
+
                 for (const result of verifications) {
-                    if (keyOf(chooseModel(config, result)) === key) {
+                    if (choiceKey(chooseModel(config, result)) === key) {
                         status = result.bPassed ? '已验证' : '需复测';
                     }
                 }
 
-                items.push(<label key={key}>
-                    <input type="checkbox" checked={bSelected} disabled={this.props.bDisabled}
-                        onChange={this.toggle.bind(this, choice)} />
-                    <span>{describeAgent(config, model)}</span>
-                    <small>{status}</small>
-                </label>);
+                items.push(<Fragment key={key}>
+                    <label>
+                        <input type="checkbox" checked={Boolean(selected)} disabled={this.props.bDisabled}
+                            onChange={this.toggle.bind(this, choice)} />
+                        <span>{label}</span>
+                        <small>{status}</small>
+                    </label>
+                    {settings}
+                </Fragment>);
             }
         }
 
-        for (const choice of this.props.choices) {
-            const key = keyOf(choice);
+        for (const [key, choice] of missing) {
+            const label = choice.provider + ' / ' + choice.model + ' · 原配置 v' + choice.revision;
 
-            if (missing.has(key)) {
-                items.push(<label key={key}>
+            items.push(<Fragment key={key}>
+                <label>
                     <input type="checkbox" checked disabled={this.props.bDisabled}
                         onChange={this.toggle.bind(this, choice)} />
-                    <span>{choice.provider} / {choice.model} · 原配置 v{choice.revision}</span>
+                    <span>{label}</span>
                     <small>取消勾选可移除</small>
-                </label>);
-            }
+                </label>
+                {this.state.overview.bSupportsTaskOptions && this.settings(choice, label, { bFast: false, efforts: [] })}
+            </Fragment>);
         }
 
         return items;
@@ -189,7 +278,12 @@ export class ModelPicker extends Component<PickerProps> {
 
     public render(): ReactElement {
 
-        const missing = new Set(this.props.choices.map(keyOf));
+        const missing = new Map<string, CliChoice>();
+
+        for (const choice of this.props.choices) {
+            missing.set(choiceKey(choice), choice);
+        }
+
         const items = this.options(missing);
         const { bLoading, error } = this.state;
         const count = this.props.choices.length;
@@ -207,7 +301,11 @@ export class ModelPicker extends Component<PickerProps> {
             summary = missing.size + ' 项配置已变更，请重新选择';
             warning = '请取消勾选原配置，再选择可用模型。';
         } else if (items.length > 0) {
-            hint = '自动保存不会调用模型。保存草稿或继续验证仅按需发送验证样例，可能消耗额度。执行时，首选模型主办，其余按勾选顺序复审。';
+            hint = '首位成员主办，其余成员复审。勾选后可单独设置 Fast 模式和能力等级。自动保存不会调用模型，提交时按需验证，可能消耗额度。';
+
+            if (!this.state.overview.bSupportsTaskOptions) {
+                hint = '当前后台仅支持选择模型。要设置 Fast 模式和能力等级，请在任务结束后从托盘停止服务，再重新打开工作台。';
+            }
         }
 
         return <details className="picker" ref={this.panel} onToggle={this.refreshPanel}>

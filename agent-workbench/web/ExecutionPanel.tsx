@@ -137,6 +137,8 @@ export class ExecutionPanel extends Component<ProgressProps> {
                 <div role="status">
                     <h2>{stages.get(execution.stage)} · 第 {execution.round} 轮</h2>
                     <p>{execution.message}</p>
+                    {execution.message === 'CLI 执行失败（退出码 -4058）' &&
+                        <p>上次启动时找不到程序或工作目录。请核对项目路径。若桌面版 Codex 已更新，继续执行时会尝试修复入口并按需复验模型，可能消耗额度。</p>}
                     <p>{execution.directory || '仅在会话中交付'}</p>
                     {execution.bBuild && <p>写入后构建 · npm run build</p>}
                     {execution.bTest && <p>写入后测试 · npm test</p>}

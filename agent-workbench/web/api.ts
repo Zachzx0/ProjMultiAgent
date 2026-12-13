@@ -104,6 +104,14 @@ export function instruct(task: TaskSnapshot, text: string): Promise<TaskSnapshot
     return submit('/api/tasks/' + task.id + '/instruct', 'POST', { text, expectedSequence: task.sequence });
 }
 
+export function contactAgent(task: TaskSnapshot, member: number, action: string, text?: string,
+    choice?: CliChoice): Promise<TaskSnapshot> {
+
+    return submit('/api/tasks/' + task.id + '/agents', 'POST', {
+        expectedSequence: task.sequence, member, action, text, choice, confirmed: true
+    });
+}
+
 export function gitAction<T>(task: TaskSnapshot, action: string, message: string): Promise<T> {
 
     return submit('/api/tasks/' + task.id + '/git', 'POST', {

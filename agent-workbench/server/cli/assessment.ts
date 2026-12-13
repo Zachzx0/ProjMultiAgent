@@ -105,7 +105,7 @@ export async function verifyTarget(
             monitoring.onActivity = output.verification(limits);
         }
 
-        const result = await runCli(target.config, target.choice, folder.path, prompt, '', signal, undefined, monitoring);
+        const result = await runCli(target.config, target.choice, folder.path, prompt, '', signal, undefined, {}, monitoring);
 
         verification.actualModel = result.actualModel;
         verification.bSession = result.sessionId.length > 0;

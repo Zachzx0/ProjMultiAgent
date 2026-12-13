@@ -1,13 +1,19 @@
 import { DatabaseSync } from 'node:sqlite';
 import type {
-    ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, TaskEvent, TaskSnapshot, TaskSummary
+    AgentUpdate, ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, TaskEvent, TaskSnapshot, TaskSummary
 } from '../../shared/contracts.js';
 import { Problem } from '../problem.js';
-import { agentName, type CliBinding, type CliChoice } from '../../shared/cli.js';
+import { agentName, chooseModel, taskChoice, taskOptions, type CliBinding, type CliChoice } from '../../shared/cli.js';
 
 type Operation<T> = (database: DatabaseSync) => T;
 
 const previewLimit = 72;
+
+interface AgentEvent {
+    messages: ChatMessage[];
+
+    update?: AgentUpdate;
+}
 
 interface ProgressUpdate {
     status: string;
@@ -329,13 +335,6 @@ function submissionMessages(input: DraftInput, choices: CliChoice[], bindings: C
     return messages;
 }
 
-function choiceIdentity(choice: CliChoice): CliChoice {
-
-    const { id, revision, provider, model } = choice;
-
-    return { id, revision, provider, model };
-}
-
 function storeDraft(
     database: DatabaseSync, id: string, input: DraftInput, status: string, choices: CliChoice[], bNew: boolean
 ): void {
@@ -348,7 +347,7 @@ function storeDraft(
     }
 
     if (status !== 'ready') {
-        selection = JSON.stringify(choices.map(choiceIdentity));
+        selection = JSON.stringify(choices.map(taskChoice));
     }
 
     if (bNew) {
@@ -540,7 +539,7 @@ export function saveProgress(
     advanceSequence(database, id, expectedSequence);
 
     if (update.choices !== undefined) {
-        const selection = JSON.stringify(update.choices.map(choiceIdentity));
+        const selection = JSON.stringify(update.choices.map(taskChoice));
         database.prepare('UPDATE task SET choices = ? WHERE id = ?').run(selection, id);
     }
 
@@ -613,6 +612,92 @@ export function saveExecution(
         .run(status, JSON.stringify(execution), id);
 
     return recordEvent(database, id, 'execution', execution.message, messages);
+}
+
+function checkTeamTransition(current: TaskSummary, stage: string, update: AgentUpdate): void {
+
+    if (!['running', 'execution_failed', 'execution_interrupted', 'awaiting_review'].includes(current.status ?? '')) {
+        throw new Problem(409, '当前任务无法调整成员。');
+    }
+
+    if (!['plan', 'plan_review', 'code', 'code_review'].includes(stage)) {
+        throw new Problem(409, '当前阶段无法调整成员。');
+    }
+
+    if (update.status !== current.status) {
+        if (!['execution_interrupted', 'awaiting_review', 'completed'].includes(update.status)) {
+            throw new Problem(409, '调整成员时执行状态无效。');
+        }
+    }
+
+    if (update.bindings.length === 0) {
+        throw new Problem(409, '至少需要保留一位成员。');
+    }
+
+    for (const binding of update.bindings) {
+        if (!binding.verification.bPassed) {
+            throw new Problem(409, '模型验证未通过。');
+        }
+    }
+}
+
+function saveTeam(database: DatabaseSync, current: TaskSummary, update: AgentUpdate): void {
+
+    if (!hasExecutionSchema(database)) {
+        throw new Problem(409, '任务尚未开始执行。');
+    }
+
+    const row = database.prepare("SELECT json_extract(execution, '$.stage') AS stage FROM task WHERE id = ?").get(current.id);
+
+    if (row === undefined) {
+        throw new Problem(404, '任务不存在。');
+    }
+
+    checkTeamTransition(current, String(row.stage), update);
+    const choices: CliChoice[] = [];
+
+    for (const binding of update.bindings) {
+        choices.push({ ...chooseModel(binding.config, binding.verification), ...taskOptions(binding) });
+    }
+
+    const { preparation } = readState(current, database);
+    let progress = null;
+
+    if (preparation !== undefined) {
+        progress = JSON.stringify({ ...preparation, completed: choices.length, total: choices.length });
+    }
+
+    database.prepare(`
+        UPDATE task SET status = ?, execution = ?, choices = ?, preparation = ? WHERE id = ?
+    `).run(update.status, JSON.stringify(update.execution), JSON.stringify(choices), progress, current.id);
+
+    replaceBindings(database, update.bindings);
+}
+
+export function saveAgentEvent(
+    id: string, expectedSequence: number, event: AgentEvent, database: DatabaseSync
+): TaskSnapshot {
+
+    const current = readSummary(id, database);
+    const allowed = ['ready', 'running', 'execution_failed', 'execution_interrupted', 'awaiting_review', 'completed'];
+
+    if (!allowed.includes(current.status ?? '')) {
+        throw new Problem(409, '当前任务无法与成员对话。');
+    }
+
+    advanceSequence(database, id, expectedSequence);
+    let kind = 'agent_chat';
+    let text = '成员对话';
+
+    const { messages, update } = event;
+
+    if (update !== undefined) {
+        saveTeam(database, current, update);
+        kind = 'team';
+        text = update.execution.message;
+    }
+
+    return recordEvent(database, id, kind, text, messages);
 }
 
 function checkEditable(id: string, database: DatabaseSync): void {

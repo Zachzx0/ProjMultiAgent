@@ -4,20 +4,23 @@ import {
 import { ChevronDown, LockKeyhole, SendHorizontal, UsersRound } from 'lucide-react';
 import type { TaskSnapshot } from '../shared/contracts';
 import { errorText, instruct, recordNote } from './api';
-import { describeAgent, type CliBinding } from '../shared/cli';
+import { describeAgent, describeOptions, type CliBinding } from '../shared/cli';
 import { ExecutionPanel } from './ExecutionPanel';
 import { TaskProgress } from './TaskProgress';
 import { Conversation } from './Conversation';
+import { AgentTools } from './AgentTools';
+import { roleName } from './AgentCommand';
 import './conversation.css';
 
-function renderBinding(binding: CliBinding): ReactElement {
+function renderBinding(binding: CliBinding, index: number): ReactElement {
 
     const { config, verification } = binding;
-    const { provider, model, bPassed, message } = verification;
+    const { bPassed, message } = verification;
 
-    return <li key={JSON.stringify([config.id, provider, model])}>
+    return <li key={index}>
+        <b>@{roleName(index)}</b>
         <span className={bPassed ? 'badge' : 'badge pending'}>{bPassed ? '已验证' : '未通过'}</span>
-        <span>{describeAgent(config, verification)}</span>
+        <span>{describeAgent(config, verification)}{describeOptions(binding)}</span>
         <small>{message}</small>
     </li>;
 }
@@ -115,11 +118,11 @@ export class Members extends Component<{ bindings: CliBinding[] }> {
 
         if (bindings.length > 0) {
             members = <details ref={this.panel} className="bindings" onKeyDown={this.close.bind(this)}>
-                <summary aria-label="创建时的 CLI 配置" title="查看任务中已检查的 Agent">
+                <summary aria-label="当前 CLI 配置" title="查看任务中已检查的 Agent">
                     <UsersRound size={17} />{bindings.length}<ChevronDown size={14} />
                 </summary>
                 <section>
-                    <h2>创建时的 CLI 配置</h2>
+                    <h2>当前 CLI 配置</h2>
                     <ul>{bindings.map(renderBinding)}</ul>
                 </section>
             </details>;
@@ -133,6 +136,52 @@ export class Details extends Component<DetailsProps> {
     private readonly conversation = createRef<Conversation>();
 
     private readonly composer = createRef<HTMLTextAreaElement>();
+
+    private readonly extra = createRef<HTMLTextAreaElement>();
+
+    private readonly tools = createRef<AgentTools>();
+
+    private focusInput(): void {
+
+        const input = canInstruct(this.props.task) ? this.extra.current : this.composer.current;
+
+        if (input) {
+            input.focus();
+        }
+
+        this.updateDirty();
+    }
+
+    private mention(text: string): void {
+
+        if (canInstruct(this.props.task)) {
+            this.setState({ instruction: text, error: '' }, this.focusInput);
+        } else {
+            this.setState({ text, error: '' }, this.focusInput);
+        }
+    }
+
+    private agentSaved(bInstruction: boolean, task: TaskSnapshot, bClear: boolean): void {
+
+        this.props.onSaved(task);
+
+        if (bClear) {
+            if (bInstruction) {
+                this.clearInstruction();
+            } else {
+                this.setState({ text: '' }, this.sent);
+            }
+        }
+    }
+
+    private preview(): void {
+
+        const tools = this.tools.current;
+
+        if (tools) {
+            tools.preview();
+        }
+    }
 
     public state = { text: '', instruction: '', error: '', bBusy: false };
 
@@ -157,7 +206,9 @@ export class Details extends Component<DetailsProps> {
         const { task } = this.props;
         const text = this.state.instruction.trim();
 
-        if (window.confirm('追加需求将中止当前调用，保留历史记录，并请主办模型重新制定方案。确认继续？')) {
+        if (/^[@＠]/.test(text)) {
+            this.preview();
+        } else if (window.confirm('追加需求将中止当前调用，保留历史记录，并请主办模型重新制定方案。确认继续？')) {
             this.operationBusy(true);
             this.setState({ error: '' });
 
@@ -176,6 +227,15 @@ export class Details extends Component<DetailsProps> {
     private instructionBox(bAllowed: boolean): ReactElement {
 
         const { instruction, bBusy } = this.state;
+        const bMention = /^\s*[@＠]/.test(instruction);
+        let keyDown;
+
+        if (bAllowed) {
+            if (bMention) {
+                keyDown = this.shortcut.bind(this);
+            }
+        }
+
         let bBlocked = bBusy;
 
         if (!bBlocked) {
@@ -183,11 +243,13 @@ export class Details extends Component<DetailsProps> {
         }
 
         return <section className="composer instruction">
-            <textarea aria-label="追加需求" placeholder="输入需要模型执行的补充要求…" maxLength={4000}
-                value={instruction} disabled={bBusy} onChange={this.changeInstruction.bind(this)} />
+            <textarea aria-label="追加需求" ref={this.extra} placeholder="追加需求，或 @成员 对话…" maxLength={4000}
+                value={instruction} disabled={bBusy} onChange={this.changeInstruction.bind(this)} onKeyDown={keyDown} />
             {bAllowed && <footer>
-                <span>将中止当前调用，保留历史并重新制定方案</span>
-                <button className="primary" disabled={bBlocked} onClick={this.sendInstruction.bind(this)}>追加需求</button>
+                <span>{bMention ? 'Enter 确认收件人 · Shift + Enter 换行' : '将中止当前调用，保留历史并重新制定方案'}</span>
+                <button className="primary" disabled={bBlocked} onClick={this.sendInstruction.bind(this)}>
+                    {bMention ? '发送给成员' : '追加需求'}
+                </button>
             </footer>}
             {!bAllowed && <footer>
                 <span>阶段已变化，追加需求未发送，请先复制保留。</span>
@@ -209,12 +271,12 @@ export class Details extends Component<DetailsProps> {
                 if (!event.shiftKey) {
                     event.preventDefault();
 
-                    if (this.state.text.trim()) {
-                        const form = event.currentTarget.form;
+                    const form = event.currentTarget.form;
 
-                        if (form) {
-                            form.requestSubmit();
-                        }
+                    if (!form) {
+                        this.preview();
+                    } else if (this.state.text.trim()) {
+                        form.requestSubmit();
                     }
                 }
             }
@@ -255,6 +317,10 @@ export class Details extends Component<DetailsProps> {
 
         if (!text.trim()) {
             this.setState({ error: '请输入消息。' });
+        } else if (/^\s*[@＠]/.test(text)) {
+            this.preview();
+        } else if (this.props.task.status === 'running') {
+            this.setState({ error: '执行中请先 @成员，结束后可留言。' });
         } else if (!this.state.bBusy) {
             this.props.onBusy(true);
             this.setState({ bBusy: true, error: '' });
@@ -283,13 +349,23 @@ export class Details extends Component<DetailsProps> {
 
         const bExecuting = task.status === 'running';
         const bAllowed = canInstruct(task);
+        let bEditable = bAllowed;
+
+        if (!bEditable) {
+            if (task.execution) {
+                if (['execution_failed', 'execution_interrupted', 'awaiting_review'].includes(task.status ?? '')) {
+                    bEditable = ['plan', 'plan_review', 'code', 'code_review'].includes(task.execution.stage);
+                }
+            }
+        }
+
         let bInstruction = bAllowed;
 
         if (!bInstruction) {
             bInstruction = this.state.instruction.length > 0;
         }
 
-        let bLocked = bRunning || bExecuting;
+        let bLocked = bRunning || bAllowed;
 
         if (!bLocked) {
             bLocked = bBusy;
@@ -304,7 +380,7 @@ export class Details extends Component<DetailsProps> {
         let placeholder = bRunning ? '正在验证模型，结束后可留言' : '输入消息…';
 
         if (bExecuting) {
-            placeholder = '正在执行，结束后可留言';
+            placeholder = '执行中可 @成员 对话，结束后可留言';
         }
 
         return <article className="details">
@@ -314,13 +390,18 @@ export class Details extends Component<DetailsProps> {
             {!bShowProgress && <ExecutionPanel key={reviewKey(task)} task={task} onBusy={this.operationBusy.bind(this)}
                 onSaved={this.progressSaved.bind(this)} bDisabled={bBusy} />}
             {error && <div className="error" role="alert">{error}</div>}
+            <AgentTools ref={this.tools} task={task} bBusy={bBusy} bEditable={bEditable}
+                text={bAllowed ? this.state.instruction : text} onMention={this.mention.bind(this)}
+                onSaved={this.agentSaved.bind(this, bAllowed)} />
             {bInstruction && this.instructionBox(bAllowed)}
             <form className="composer" hidden={bAllowed} onSubmit={this.addNote.bind(this)}>
                 <textarea aria-label="会话消息" ref={this.composer} value={text} maxLength={4000} disabled={bLocked}
                     onChange={this.changeNote.bind(this)} onKeyDown={this.shortcut.bind(this)}
                     placeholder={placeholder} required />
                 <footer>
-                    <span><LockKeyhole size={13} />仅保存到本地会话</span>
+                    {/^\s*[@＠]/.test(text)
+                        ? <span>确认后发送给指定成员</span>
+                        : <span><LockKeyhole size={13} />仅保存到本地会话</span>}
                     <small>Enter 发送 · Shift + Enter 换行</small>
                     <button className="primary" disabled={bLocked || !text.trim()}>
                         <SendHorizontal size={15} />发送

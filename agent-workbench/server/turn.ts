@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { agentKey } from '../shared/agents.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentName, describeAgent, type CliBinding } from '../shared/cli.js';
@@ -74,9 +75,16 @@ function packet(turn: Turn, proof: string): string {
     const { requirement, state } = turn;
     const { stage, round, plan, result, changes, feedback } = state;
     const reviews = isReview(state) ? [] : state.reviews;
+    const byMember = state.memberInstructions ?? {};
+    const memberInstructions = byMember[agentKey(turn.binding)] ?? [];
+    let task = instruction(state);
+
+    if (memberInstructions.length) {
+        task += '在本轮职责和权限范围内按顺序执行 memberInstructions 中用户给你的指令。仍须完成当前步骤并严格遵守回执格式。';
+    }
 
     return JSON.stringify({
-        task: instruction(state), proof, stage, round,
+        task, proof, stage, round, memberInstructions,
         project: state.directory, title: requirement.title, requirement: requirement.content,
         plan, result, changes, reviews, feedback, instructions: state.instructions ?? []
     });
@@ -121,7 +129,7 @@ async function requestTurn(turn: Turn, proof: string, signal: AbortSignal): Prom
 
     signal.throwIfAborted();
     const response = await runCli(
-        config, verification, turn.cwd, prompt, session, signal, turn.onOutput, turn.limits
+        config, verification, turn.cwd, prompt, session, signal, turn.onOutput, turn.binding, turn.limits
     );
     requireModel({ config, choice: verification }, response);
 
@@ -206,7 +214,7 @@ export async function performTurn(turn: Turn, signal: AbortSignal): Promise<Turn
     }
 
     const message: ChatMessage = {
-        role: 'agent', name: agentName(config, verification) || config.name,
+        role: 'agent', agentId: agentKey(binding), name: agentName(config, verification) || config.name,
         model: verification.provider + ' / ' + response.actualModel,
         sessionId: response.sessionId, stage: stageTitle(state), round: state.round, text: ''
     };

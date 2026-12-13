@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CliRegistry, validateConfig } from '../server/cli/registry.js';
-import type { CliConfig } from '../shared/cli.js';
+import { cliCapabilities, type CliConfig } from '../shared/cli.js';
 
 const prefix = join(tmpdir(), 'workbench-registry-');
 const check = { bReady: true, checkedAt: '2026-01-01', message: '测试', version: '1' };
@@ -35,6 +35,8 @@ function verifyDiscovery(root: string, registry: CliRegistry): void {
     assert.equal(first.config.executable, join(root, '.local', 'bin', 'codex.exe'));
     assert.deepEqual(first.config.helpArgs, ['exec', '--help']);
     assert.deepEqual(first.config.models, [{ provider: 'OpenAI', model: 'gpt-test' }]);
+    const capabilities = cliCapabilities(first.config, first.config.models[0], initial.templates);
+    assert.deepEqual(capabilities, { bFast: false, efforts: ['low', 'xhigh'] });
     assert.equal(first.check.bReady, false);
     assert.deepEqual(first.verifications, []);
     assert.deepEqual(registry.scan(), initial);
@@ -68,7 +70,11 @@ function scanInstalled(): void {
     const root = temporary.path;
     mkdirSync(join(root, '.local', 'bin'), { recursive: true });
     mkdirSync(join(root, '.codex'));
-    const models = [{ slug: 'gpt-test' }, {}, null, { slug: 'unrelated' }, { slug: 'gpt-test' }, { slug: 'gpt-sk-abcdefghi' }];
+    const cached = {
+        slug: 'gpt-test', service_tiers: [],
+        supported_reasoning_levels: [{ effort: 'xhigh' }, { effort: '--invalid' }, null, { effort: 'low' }]
+    };
+    const models = [cached, {}, null, { slug: 'unrelated' }, { slug: 'gpt-test' }, { slug: 'gpt-sk-abcdefghi' }];
     writeFileSync(join(root, '.codex', 'models_cache.json'), JSON.stringify({ models }));
     writeFileSync(join(root, 'codex.cmd'), 'not a real CLI');
     writeFileSync(join(root, '.local', 'bin', 'codex.exe'), '');

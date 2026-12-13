@@ -1,8 +1,9 @@
-import type { CliConfig, CliModel } from '../../shared/cli.js';
+import type { CliConfig, CliModel, CliOptions } from '../../shared/cli.js';
 import { cliLimits, type CliLimits } from '../../shared/timeouts.js';
 import { codexModel } from './codex.js';
 import { validateConfig } from './config.js';
 import { decodeOutput, type CliResult } from './decode.js';
+import { validateOptions } from './options.js';
 import { execute, type OutputSink } from './process.js';
 
 export type { CliResult } from './decode.js';
@@ -39,12 +40,48 @@ function expandArgs(args: string[], model: CliModel, prompt: string, sessionId: 
     return expanded;
 }
 
+function optionArgs(template: string, options: CliOptions): string[] {
+
+    const { bFast, effort } = options;
+    const args: string[] = [];
+
+    if (template === 'codex') {
+        if (bFast !== undefined) {
+            const tier = bFast ? 'fast' : 'default';
+            args.push('-c', 'service_tier=' + JSON.stringify(tier));
+        }
+
+        if (effort !== undefined) {
+            args.push('-c', 'model_reasoning_effort=' + JSON.stringify(effort));
+        }
+    } else if (template === 'claude') {
+        if (bFast !== undefined) {
+            args.push('--settings', JSON.stringify({ fastMode: bFast }));
+        }
+
+        if (effort !== undefined) {
+            args.push('--effort', effort);
+        }
+    } else if (template === 'codebuddy') {
+        if (effort !== undefined) {
+            args.push('--settings', JSON.stringify({ reasoningEffort: effort }));
+        }
+    } else if (template === 'antigravity') {
+        if (effort !== undefined) {
+            args.push('--effort', effort);
+        }
+    }
+
+    return args;
+}
+
 export async function runCli(
     source: CliConfig, model: CliModel, cwd: string, prompt: string, sessionId: string, signal: AbortSignal,
-    onOutput?: OutputSink, limits: RunLimits = cliLimits('verification')
+    onOutput?: OutputSink, options: CliOptions = {}, limits: RunLimits = cliLimits('verification')
 ): Promise<CliResult> {
 
     const config = validateConfig(source);
+    validateOptions(config, model, options);
     const args = sessionId ? config.resumeArgs : config.runArgs;
 
     if (args.length === 0) {
@@ -57,7 +94,7 @@ export async function runCli(
         input = prompt.endsWith('\n') ? prompt : prompt + '\n';
     }
 
-    const expanded = expandArgs(args, model, prompt, sessionId);
+    const expanded = [...optionArgs(config.template, options), ...expandArgs(args, model, prompt, sessionId)];
     const start = Date.now();
     const output = await execute(
         config.executable, expanded, cwd, input, signal, limits.totalMs, false, onOutput, limits.idleMs, limits.onActivity

@@ -140,7 +140,7 @@ function readEntries(path: string): CliEntry[] {
     return entries;
 }
 
-function discover(entries: CliEntry[], templates: CliTemplate[]): void {
+function discover(entries: CliEntry[], templates: CliTemplate[], excluded = new Set<string>()): void {
 
     const directories = searchDirectories();
 
@@ -148,6 +148,10 @@ function discover(entries: CliEntry[], templates: CliTemplate[]): void {
         const executable = locate(item, directories);
 
         if (!executable) {
+            continue;
+        }
+
+        if (excluded.has(executable.toLowerCase())) {
             continue;
         }
 
@@ -212,11 +216,11 @@ export class CliRegistry {
         return { entries: readEntries(this.path), templates: cliTemplates() };
     }
 
-    public scan(): CliOverview {
+    public scan(excluded = new Set<string>()): CliOverview {
 
         const overview = this.overview();
         const size = overview.entries.length;
-        discover(overview.entries, overview.templates);
+        discover(overview.entries, overview.templates, excluded);
 
         if (overview.entries.length !== size) {
             this.write(overview.entries);
@@ -262,6 +266,30 @@ export class CliRegistry {
         const entry = current(entries, id, revision);
         entries.splice(entries.indexOf(entry), 1);
         this.write(entries);
+    }
+
+    public relocateDesktop(source: CliConfig, executable: string, check: CliCheck): CliEntry {
+
+        const entries = readEntries(this.path);
+        const entry = current(entries, source.id, source.revision);
+
+        if (!sameExecution(source, entry.config)) {
+            throw new Problem(409, '检查期间 CLI 配置已修改，请刷新后重试。');
+        }
+
+        validateReceipt(check);
+
+        if (!check.bReady) {
+            throw new Problem(422, '新版 Codex 未通过本机检查。');
+        }
+
+        // 原子保存路径与对应的本机检查。新程序不能沿用旧程序的模型回执。
+        entry.config = validateConfig({ ...entry.config, executable, revision: source.revision + 1 });
+        entry.check = check;
+        entry.verifications = [];
+        this.write(entries);
+
+        return entry;
     }
 
     public suggest(query: string): CliProposal {

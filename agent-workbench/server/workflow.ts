@@ -127,6 +127,12 @@ function requestRevision(state: Execution): void {
 export function advanceReview(state: Execution, review: Review, teamSize: number): string {
 
     state.reviews.push(review);
+
+    return settleReview(state, teamSize);
+}
+
+export function settleReview(state: Execution, teamSize: number): string {
+
     let status = 'running';
 
     if (state.reviews.length === Math.max(1, teamSize - 1)) {

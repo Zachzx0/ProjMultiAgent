@@ -14,7 +14,7 @@
     "start": "node dist/server/main.js",
     "manual:project": "node tests/manual-project.mjs",
     "test": "npm run build:server && node --test \"dist/tests/*.test.js\"",
-    "test:ui": "node tests/ui.mjs && node tests/cli-ui.mjs && node tests/execution-ui.mjs"
+    "test:ui": "node tests/ui.mjs && node tests/cli-ui.mjs && node tests/execution-ui.mjs && node tests/agents-ui.mjs"
   },
   "dependencies": {
     "react": "^19.2.0",

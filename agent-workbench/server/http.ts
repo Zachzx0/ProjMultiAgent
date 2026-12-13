@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { AgentActions } from './agents.js';
 import type { Execution, TaskSnapshot } from '../shared/contracts.js';
 import { sameTimeouts } from '../shared/timeouts.js';
 import { ChangeFeed } from './events.js';
@@ -49,6 +50,8 @@ class WorkbenchApi {
 
     private readonly jobs = new Map<string, Job>();
 
+    private readonly agents: AgentActions;
+
     public constructor(
         private readonly store: WorkbenchStore,
         private readonly webRoot: string,
@@ -57,6 +60,7 @@ class WorkbenchApi {
         private readonly lifetime: AbortSignal
     ) {
 
+        this.agents = new AgentActions(store, cli, savedRoot, this.jobs, this.feed, lifetime);
     }
 
     public async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -128,6 +132,7 @@ class WorkbenchApi {
 
         const fields = await readFields(request);
         const route = request.method + ' ' + path;
+        const agent = /^POST \/api\/tasks\/([\w-]+)\/agents$/.exec(route);
         const autosave = /^PUT \/api\/drafts\/([\w-]+)$/.exec(route);
         const retry = /^POST \/api\/tasks\/([\w-]+)\/retry$/.exec(route);
         const execution = /^POST \/api\/tasks\/([\w-]+)\/execute$/.exec(route);
@@ -196,6 +201,11 @@ class WorkbenchApi {
             const task = this.store.submit(id, input, choices);
             this.prepare(task, executionPlan);
             this.sendTask(response, 201, task);
+        } else if (agent) {
+            const controller = new AbortController();
+            response.once('close', controller.abort.bind(controller));
+            const signal = AbortSignal.any([controller.signal, this.lifetime]);
+            sendJson(response, 200, await this.agents.handle(agent[1], fields, signal));
         } else if (instruct) {
             const job = this.jobs.get(instruct[1]);
             const { expectedSequence, text } = noteInput(fields);

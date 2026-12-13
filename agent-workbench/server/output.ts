@@ -5,6 +5,7 @@ import type { LiveOutput, OutputEntry, RunTiming } from '../shared/contracts.js'
 import type { CliLimits } from '../shared/timeouts.js';
 import { describeAgent, type CliBinding } from '../shared/cli.js';
 import { codexSessionId } from './cli/codex.js';
+import { agentKey } from '../shared/agents.js';
 
 const previewSize = 6000;
 const scanLimit = 256 * 1024;
@@ -233,7 +234,7 @@ export class ScriptLog {
 export class ExecutionOutput {
     private readonly clients = new Set<ServerResponse>();
 
-    private readonly entries = new Map<number, OutputEntry>();
+    private readonly entries = new Map<string, OutputEntry>();
 
     private sequence = 0;
 
@@ -270,7 +271,7 @@ export class ExecutionOutput {
     public verification(limits: CliLimits): () => void {
 
         const timing = { ...limits, startedAt: Date.now(), lastActivityAt: 0 };
-        this.entries.set(0, { name: '模型验证', text: '', timing });
+        this.entries.set('verification', { name: '模型验证', text: '', timing });
         this.schedule();
 
         return this.activity.bind(this, timing);
@@ -287,16 +288,23 @@ export class ExecutionOutput {
     ): ModelPreview {
 
         const { config, verification } = binding;
-        const name = describeAgent(config, verification);
+        const role = member === 0 ? '主办' : '复审';
+        const name = role + ' · ' + describeAgent(config, verification);
         const timing = { ...limits, startedAt: Date.now(), lastActivityAt: 0 };
         const entry = { name, text: '', timing };
-        this.entries.set(member, entry);
+        const key = agentKey(binding);
+        this.entries.set(key, entry);
         this.schedule();
 
-        return new ModelPreview(config.format, timing, this.preview.bind(this, signal, member, entry), saveSession);
+        return new ModelPreview(config.format, timing, this.preview.bind(this, signal, key, entry), saveSession);
     }
 
-    private preview(signal: AbortSignal, member: number, entry: OutputEntry, text?: string): void {
+    public forget(key: string): void {
+
+        this.entries.delete(key);
+    }
+
+    private preview(signal: AbortSignal, member: string, entry: OutputEntry, text?: string): void {
 
         if (!signal.aborted) {
             if (this.entries.get(member) === entry) {
@@ -311,10 +319,10 @@ export class ExecutionOutput {
 
     public script(name: string): ScriptLog {
 
-        return new ScriptLog(this.update.bind(this, 0, name));
+        return new ScriptLog(this.update.bind(this, 'script', name));
     }
 
-    private update(member: number, name: string, text: string): void {
+    private update(member: string, name: string, text: string): void {
 
         this.entries.set(member, { name, text });
         this.schedule();

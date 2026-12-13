@@ -140,6 +140,26 @@ function resolveCommand(path: string, args: string[]): Command {
     return command;
 }
 
+function launchMessage(error: unknown, cwd: string): string {
+
+    let message = 'CLI 启动失败，请检查路径和参数';
+    const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : '';
+
+    try {
+        if (!statSync(cwd).isDirectory()) {
+            message = 'CLI 工作目录无效，请重新选择项目目录';
+        } else if (code === 'ENOENT' || code === 'ENOTDIR') {
+            message = 'CLI 可执行文件未找到，请检查安装位置并更新 CLI 路径';
+        } else if (code === 'EACCES' || code === 'EPERM') {
+            message = 'CLI 启动被拒绝，请检查程序执行权限和工作目录访问权限';
+        }
+    } catch {
+        message = 'CLI 工作目录不存在或无法访问，请检查项目路径和访问权限';
+    }
+
+    return message;
+}
+
 class Execution {
     private readonly outcome = Promise.withResolvers<string>();
 
@@ -165,8 +185,11 @@ class Execution {
 
     private failure = '';
 
+    private launchFailure = '';
+
     public constructor(
         private readonly child: ChildProcessWithoutNullStreams,
+        cwd: string,
         private readonly signal: AbortSignal,
         private readonly bProbe: boolean,
         timeout: number,
@@ -184,7 +207,7 @@ class Execution {
 
         signal.addEventListener('abort', this.cancel, { once: true });
 
-        child.once('error', this.launchFailed.bind(this));
+        child.once('error', this.launchFailed.bind(this, cwd));
         child.once('close', this.closed.bind(this));
         child.stdout.on('data', this.collect.bind(this, this.stdout));
         child.stderr.on('data', this.collect.bind(this, this.stderr));
@@ -205,10 +228,10 @@ class Execution {
         }
     }
 
-    private launchFailed(): void {
+    private launchFailed(cwd: string, error: Error): void {
 
         if (!this.bStopping) {
-            this.failure = 'CLI 启动失败，请检查路径和执行权限';
+            this.launchFailure = launchMessage(error, cwd);
         }
     }
 
@@ -312,6 +335,8 @@ class Execution {
         if (this.bStopping) {
             await this.treeStopped;
             this.outcome.reject(new Error(this.failure));
+        } else if (this.launchFailure) {
+            this.outcome.reject(new Error(this.launchFailure));
         } else if (typeof code !== 'number') {
             this.outcome.reject(new Error(this.failure || 'CLI 意外中断'));
         } else if (code !== 0) {
@@ -342,11 +367,11 @@ async function launch(
         child = spawn(command.file, command.args, {
             cwd, env: command.env, windowsHide: true, shell: false, detached: process.platform !== 'win32'
         });
-    } catch {
-        throw new Error('CLI 启动失败，请检查路径和参数');
+    } catch (error) {
+        throw new Error(launchMessage(error, cwd));
     }
 
-    const execution = new Execution(child, signal, bProbe, timeout, output, limit, idleMs, onActivity);
+    const execution = new Execution(child, cwd, signal, bProbe, timeout, output, limit, idleMs, onActivity);
 
     return execution.run(input);
 }

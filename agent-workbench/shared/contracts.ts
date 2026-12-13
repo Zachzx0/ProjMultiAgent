@@ -18,6 +18,10 @@ export interface NoteInput {
 }
 
 export interface ChatMessage {
+    agentId?: string;
+
+    requestId?: string;
+
     role: string;
 
     text: string;
@@ -120,6 +124,8 @@ export interface Review {
 }
 
 export interface Execution {
+    memberInstructions?: Record<string, string[]>;
+
     bBuild?: boolean;
 
     bTest?: boolean;
@@ -153,6 +159,14 @@ export interface Execution {
     feedback: string;
 
     authorSession: string;
+}
+
+export interface AgentUpdate {
+    status: string;
+
+    execution: Execution;
+
+    bindings: CliBinding[];
 }
 
 export interface LiveOutput {

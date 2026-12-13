@@ -92,6 +92,67 @@
 .composer button { min-height: 33px; padding: 0 18px; font-size: 13px; }
 .composer button:disabled { opacity: 1; background: #303d37; color: #87b4a2; }
 .details > .error { margin: 0 var(--gutter) 8px; }
+.agent-tools {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 3px 0;
+    margin: 0 var(--gutter);
+    font-size: 12px;
+    color: var(--muted);
+}
+.agent-tools button, .agent-dialog fieldset button { padding: 6px 8px; min-height: 30px; }
+.agent-tools button:hover, .agent-dialog fieldset button:hover { background: var(--hover); color: var(--ink); }
+.agent-tools button:first-child { color: var(--accent); }
+.agent-tools button:nth-child(3) { margin-left: auto; }
+.agent-tools button[aria-pressed=true], .agent-dialog button[aria-pressed=true] {
+    background: var(--tint);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px #32755c;
+}
+.agent-list {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    z-index: 2;
+    width: min(460px, 100%);
+    max-height: 35dvh;
+    overflow: auto;
+    background: var(--paper);
+    padding: 6px;
+    box-shadow: 0 8px 25px #0005;
+    border: 1px solid #46494b;
+    border-radius: 10px;
+}
+.agent-list button { display: block; text-align: left; width: 100%; overflow-wrap: anywhere; }
+.agent-dialog { width: min(500px, calc(100% - 24px)); padding: clamp(16px, 4vw, 24px); overflow-wrap: anywhere; }
+.agent-dialog h2 { font-size: 17px; }
+.agent-dialog blockquote {
+    margin: 14px 0 0;
+    border-left: 2px solid var(--accent);
+    background: var(--field);
+    padding: 9px 12px;
+    white-space: pre-wrap;
+    max-height: 20dvh;
+    overflow: auto;
+}
+.agent-dialog fieldset { display: grid; gap: 12px; border: 0; min-width: 0; padding: 0; margin: 16px 0; }
+.agent-dialog label { min-width: 0; font-size: 13px; }
+.agent-dialog select {
+    display: block;
+    margin-top: 5px;
+    width: 100%;
+    text-overflow: ellipsis;
+    padding: 9px;
+    border: 1px solid #46494b;
+    border-radius: 7px;
+    background: var(--field);
+}
+.agent-dialog strong { color: var(--accent); font-size: 13px; }
+.agent-dialog p { margin-top: 10px; font-size: 13px; color: var(--muted); line-height: 1.65; }
+.agent-dialog [role=alert] { color: var(--warm); }
+.agent-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 .bindings summary {
     display: flex;
     align-items: center;

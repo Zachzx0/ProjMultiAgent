@@ -1,6 +1,6 @@
 import { Component, createRef, type ChangeEvent, type KeyboardEvent, type ReactElement } from 'react';
 import { FolderOpen, Play } from 'lucide-react';
-import { describeAgent, type CliBinding, type CliChoice, type CliOverview } from '../shared/cli';
+import { describeAgent, describeOptions, type CliBinding, type CliChoice, type CliOverview } from '../shared/cli';
 import { chooseDirectory, errorText, executionEnabled, request, type LaunchOptions } from './api';
 import './execution.css';
 
@@ -21,8 +21,8 @@ async function destinations(props: LaunchProps): Promise<string[]> {
     const names: string[] = [];
 
     if (props.bindings) {
-        for (const { config, verification } of props.bindings) {
-            names.push(describeAgent(config, verification));
+        for (const binding of props.bindings) {
+            names.push(describeAgent(binding.config, binding.verification) + describeOptions(binding));
         }
     } else if (props.choices) {
         const overview = await request<CliOverview>('/api/cli', { cache: 'no-store' });
@@ -31,7 +31,7 @@ async function destinations(props: LaunchProps): Promise<string[]> {
             for (const { config } of overview.entries) {
                 if (config.id === choice.id) {
                     if (config.revision === choice.revision) {
-                        names.push(describeAgent(config, choice));
+                        names.push(describeAgent(config, choice) + describeOptions(choice));
                     }
 
                     break;

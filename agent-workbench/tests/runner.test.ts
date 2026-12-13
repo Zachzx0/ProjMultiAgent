@@ -9,7 +9,7 @@ import { codexModel } from '../server/cli/codex.js';
 import { decodeOutput } from '../server/cli/decode.js';
 import { execute, hasActivity } from '../server/cli/process.js';
 import { probeCli, runCli } from '../server/cli/runner.js';
-import type { CliConfig } from '../shared/cli.js';
+import type { CliConfig, CliOptions } from '../shared/cli.js';
 
 const prefix = join(tmpdir(), 'runner fixture ');
 const model = { provider: 'fixture', model: 'mock' };
@@ -44,7 +44,9 @@ const fixture = [
     "} else if (args[0] === 'unauthorized') {",
     "    console.log(JSON.stringify({is_error:true,result:'not logged in: secret'}));",
     "} else {",
-    "    const sessionId = args[0] === 'resume' ? args[1] : randomUUID();",
+    "    const command = args.indexOf('exec');",
+    "    const resume = command >= 0 ? command + 1 : 0;",
+    "    const sessionId = args[resume] === 'resume' ? args[resume + 1] : randomUUID();",
     "    console.log(JSON.stringify({text: JSON.stringify({input,args}),sessionId,model: 'mock'}));",
     "}"
 ].join('\n');
@@ -118,6 +120,103 @@ async function rejectBadInputs(): Promise<void> {
     await assert.rejects(probeCli(config, root.path, signal));
 }
 
+interface OptionCase {
+    template: string;
+
+    options: CliOptions;
+
+    args: string[];
+}
+
+async function passTaskOptions(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    config.runArgs = ['exec', '--model', '{model}'];
+    config.resumeArgs = ['exec', 'resume', '{session}', '--model', '{model}'];
+    const cases: OptionCase[] = [
+        {
+            template: 'codex', options: { bFast: true, effort: 'xhigh' },
+            args: ['-c', 'service_tier="fast"', '-c', 'model_reasoning_effort="xhigh"']
+        },
+        { template: 'codex', options: { bFast: false }, args: ['-c', 'service_tier="default"'] },
+        {
+            template: 'claude', options: { bFast: false, effort: 'high' },
+            args: ['--settings', '{"fastMode":false}', '--effort', 'high']
+        },
+        { template: 'claude', options: { bFast: true }, args: ['--settings', '{"fastMode":true}'] },
+        {
+            template: 'codebuddy', options: { effort: 'medium' },
+            args: ['--settings', '{"reasoningEffort":"medium"}']
+        },
+        { template: 'antigravity', options: { effort: 'low' }, args: ['--effort', 'low'] }
+    ];
+
+    for (const row of cases) {
+        config.template = row.template;
+        const defaults = await runCli(config, model, root.path, 'default', '', signal);
+        const first = await runCli(config, model, root.path, 'first', '', signal, undefined, row.options);
+        const resumed = await runCli(config, model, root.path, 'next', first.sessionId, signal, undefined, row.options);
+
+        assert.deepEqual(JSON.parse(defaults.text), { input: 'default\n', args: ['exec', '--model', 'mock'] });
+        assert.deepEqual(JSON.parse(first.text), { input: 'first\n', args: [...row.args, 'exec', '--model', 'mock'] });
+        assert.deepEqual(JSON.parse(resumed.text), {
+            input: 'next\n', args: [...row.args, 'exec', 'resume', first.sessionId, '--model', 'mock']
+        });
+        assert.equal(resumed.sessionId, first.sessionId);
+    }
+}
+
+async function rejectTaskOptions(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+
+    await assert.rejects(runCli(config, model, root.path, 'a', '', signal, undefined, { bFast: true }), /Fast/);
+
+    config.template = 'codex';
+    const options = { effort: 'high --dangerously-bypass-approvals-and-sandbox' };
+    await assert.rejects(runCli(config, model, root.path, 'a', '', signal, undefined, options), /能力等级/);
+
+    config.template = 'claude';
+    config.resumeArgs.push('--effort', 'low');
+    await assert.rejects(runCli(config, model, root.path, 'a', '', signal, undefined, { effort: 'high' }), /能力等级/);
+}
+
+async function refreshCodexCapabilities(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    config.template = 'codex';
+    config.runArgs = ['exec', '--model', '{model}'];
+    config.resumeArgs = ['exec', 'resume', '{session}'];
+    const target = { provider: 'OpenAI', model: 'gpt-test' };
+    const options = { bFast: true, effort: 'ultra' };
+    const directory = join(root.path, '.codex');
+    mkdirSync(directory);
+    const path = join(directory, 'models_cache.json');
+    const row = {
+        slug: target.model, service_tiers: [{ id: 'priority' }],
+        supported_reasoning_levels: [{ effort: 'ultra' }]
+    };
+    const previous = process.env;
+
+    try {
+        process.env = { ...previous, USERPROFILE: root.path };
+        writeFileSync(path, JSON.stringify({ models: [row] }));
+        const first = await runCli(config, target, root.path, 'first', '', signal, undefined, options);
+        const resume = runCli.bind(null, config, target, root.path, 'next', first.sessionId, signal, undefined, options);
+
+        writeFileSync(path, JSON.stringify({ models: [{ ...row, service_tiers: [] }] }));
+        await assert.rejects(resume(), /Fast/);
+
+        writeFileSync(path, JSON.stringify({ models: [{ ...row, supported_reasoning_levels: [{ effort: 'high' }] }] }));
+        await assert.rejects(resume(), /能力等级/);
+    } finally {
+        process.env = previous;
+    }
+}
+
 async function probeHarness(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
@@ -153,6 +252,22 @@ async function probeHarness(): Promise<void> {
     await assert.rejects(probeCli(config, root.path, signal), /路径不可用/);
 }
 
+async function verifyLaunchFailures(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const { executable } = prepare(root.path);
+    const missingFile = join(root.path, 'secret.exe');
+    const missingDirectory = join(root.path, 'secret-project');
+
+    await assert.rejects(execute(missingFile, ['secret'], root.path, 'private input', signal, 5000), {
+        message: 'CLI 可执行文件未找到，请检查安装位置并更新 CLI 路径'
+    });
+
+    await assert.rejects(execute(executable, [], missingDirectory, 'private input', signal, 5000), {
+        message: 'CLI 工作目录不存在或无法访问，请检查项目路径和访问权限'
+    });
+}
+
 async function boundRuns(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
@@ -178,9 +293,9 @@ async function verifyTimeouts(): Promise<void> {
     assert.equal(hasActivity(Buffer.from('secret credential'), true), false);
 
     config.runArgs[0] = 'pulse';
-    const active = runCli(config, model, root.path, 'a', '', signal, undefined, limits);
+    const active = runCli(config, model, root.path, 'a', '', signal, undefined, {}, limits);
     const noisyConfig = { ...config, runArgs: ['noise', ...config.runArgs.slice(1)] };
-    const noisy = runCli(noisyConfig, model, root.path, 'b', '', signal, undefined, limits);
+    const noisy = runCli(noisyConfig, model, root.path, 'b', '', signal, undefined, {}, limits);
     const details = ' 毫秒，已运行 [0-9]+ 毫秒，连续无有效标准输出 [0-9]+ 毫秒）$';
 
     await Promise.all([
@@ -303,7 +418,11 @@ async function verifyTurn(): Promise<void> {
 
 test('CLI 只探测版本和帮助，原样传参，两组任务并行独立续接', isolateSessions);
 test('拒绝续接串话、选项注入和无法识别的包装脚本', rejectBadInputs);
+test('各 CLI 将独立任务选项传给新会话与续接，省略时保留原参数', passTaskOptions);
+test('执行 CLI 前拒绝不支持的选项、参数注入与重复配置', rejectTaskOptions);
+test('Codex 续接前重新检查本机模型缓存，拒绝已失效的 Fast 或能力等级', refreshCodexCapabilities);
 test('仅按固定路径解释 DSH 包装的启动入口与配置', probeHarness);
+test('CLI 启动失败区分缺失的程序和工作目录，保留脱敏提示', verifyLaunchFailures);
 test('CLI 中断、超时、输出上限和脱敏诊断', boundRuns);
 test('有效标准输出仅刷新空闲时限，诊断和空白不能延长等待', verifyTimeouts);
 test('取消父进程时终止模拟 CLI 的子进程', cancelTree);

@@ -11,7 +11,7 @@ interface Entry extends ChatMessage {
 
     caption: string;
 
-    bExecution: boolean;
+    dispatch: string;
 
     bRequirement: boolean;
 
@@ -67,7 +67,7 @@ function avatarOf(message: ChatMessage, agents: Map<string, number>): string {
     let avatar = 'avatar';
 
     if (message.role === 'agent') {
-        const identity = JSON.stringify([message.name, message.model]);
+        const identity = message.agentId ?? JSON.stringify([message.name, message.model]);
         let index = agents.get(identity);
 
         if (index === undefined) {
@@ -99,6 +99,13 @@ function historyOf(task: TaskSnapshot): Entry[] {
         const time = event.createdAt;
         const current = Date.parse(time);
         const messages = messagesOf(event, task, latest);
+        let dispatch = '验证调度';
+
+        if (event.kind === 'agent_chat') {
+            dispatch = '定向对话';
+        } else if (event.kind === 'execution' || event.kind === 'team') {
+            dispatch = '执行调度';
+        }
 
         for (const [index, message] of messages.entries()) {
             let bRequirement = event.sequence === latest;
@@ -109,7 +116,7 @@ function historyOf(task: TaskSnapshot): Entry[] {
 
             entries.push({
                 ...message, time, bRequirement,
-                bExecution: event.kind === 'execution',
+                dispatch,
                 key: event.sequence + '-' + index,
                 caption: captionOf(event, message),
                 avatar: avatarOf(message, agents),
@@ -128,6 +135,14 @@ function renderMessage(item: Entry): ReactElement {
     const bUser = role === 'user';
     const bDispatch = role === 'dispatch';
     const clock = formatTime(time);
+    let stage = item.stage;
+
+    if (stage) {
+        if (item.round !== undefined) {
+            stage += ' · 第 ' + item.round + ' 轮';
+        }
+    }
+
     let avatar = <Bot size={22} />;
 
     if (bUser) {
@@ -144,8 +159,8 @@ function renderMessage(item: Entry): ReactElement {
             <div className="speech">
                 <div className="speaker">
                     <span>{caption}</span>
-                    {bDispatch && <small>{item.bExecution ? '执行调度' : '验证调度'}</small>}
-                    {item.stage && <small>{item.stage} · 第 {item.round} 轮</small>}
+                    {bDispatch && <small>{item.dispatch}</small>}
+                    {stage && <small>{stage}</small>}
                     {item.model && <span className="model">{item.model}</span>}
                 </div>
                 <div className={bRequirement ? 'balloon requirement' : 'balloon'}>

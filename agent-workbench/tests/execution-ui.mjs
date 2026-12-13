@@ -40,12 +40,20 @@ if (args[0] === '--version') {
     let gate = '';
 
     if (token) {
+        assert.equal(args.includes('-c'), false);
         text = token[0];
     } else {
         const packet = JSON.parse(prompt.split('\n').at(-1));
         stage = packet.stage;
         const bManual = process.env.MANUAL === '1';
         let after = '42\n';
+
+        if (bManual) {
+            const tier = model === 'alpha' ? 'fast' : 'default';
+            const effort = model === 'alpha' ? 'ultra' : 'medium';
+            assert.ok(args.includes('service_tier="' + tier + '"'));
+            assert.ok(args.includes('model_reasoning_effort="' + effort + '"'));
+        }
 
         if (packet.round === 2) {
             assert.ok(bManual);
@@ -148,7 +156,7 @@ function browserPath() {
     return executablePath;
 }
 
-function isolate(root) {
+function isolate(root, bManual) {
 
     const folder = join(root, 'node_modules', 'fixture');
     mkdirSync(folder, { recursive: true });
@@ -159,7 +167,7 @@ function isolate(root) {
     mkdirSync(core, { recursive: true });
 
     const config = {
-        id: randomUUID(), revision: 1, name: '隔离入口', template: 'custom', executable: join(root, 'stub.cmd'),
+        id: randomUUID(), revision: 1, name: '隔离入口', template: bManual ? 'codex' : 'custom', executable: join(root, 'stub.cmd'),
         versionArgs: ['--version'], helpArgs: ['--help'], format: 'json',
         runArgs: ['run', '--model', '{model}'], resumeArgs: ['run', '--model', '{model}', '--resume', '{session}'],
         models: [
@@ -196,16 +204,51 @@ function fitsViewport() {
     return overflow;
 }
 
-async function submit(page, project, bCheck, requirement = '创建 answer.txt 并写入 42。') {
+async function chooseOptions(page, bManual) {
+
+    const author = page.getByRole('group', { name: /起草员.*alpha/ });
+    const reviewer = page.getByRole('group', { name: /复审员.*beta/ });
+    const fast = author.getByRole('combobox', { name: 'Fast 模式' });
+    const effort = author.getByRole('combobox', { name: '能力等级' });
+
+    if (bManual) {
+        assert.equal(await fast.inputValue(), '');
+        assert.equal(await effort.inputValue(), '');
+        await fast.selectOption('false');
+        await effort.selectOption('high');
+        await fast.selectOption('');
+        await effort.selectOption('');
+        assert.equal(await fast.inputValue(), '');
+        assert.equal(await effort.inputValue(), '');
+        await fast.selectOption('true');
+        await effort.selectOption('ultra');
+        await reviewer.getByRole('combobox', { name: 'Fast 模式' }).selectOption('false');
+        await reviewer.getByRole('combobox', { name: '能力等级' }).selectOption('medium');
+        assert.equal(await fast.inputValue(), 'true');
+        assert.equal(await effort.inputValue(), 'ultra');
+    } else {
+        assert.equal(await fast.isDisabled(), true);
+        assert.equal(await effort.isDisabled(), true);
+    }
+}
+
+async function submit(page, project, bCheck, bManual, requirement = '创建 answer.txt 并写入 42。') {
 
     await page.getByLabel('任务名称').fill('隔离项目执行');
     await page.getByLabel('需求内容').fill(requirement);
     await page.getByText(/关联 CLI 模型/).click();
     await page.getByRole('checkbox', { name: /起草员.*local \/ alpha/ }).check();
     await page.getByRole('checkbox', { name: /复审员.*local \/ beta/ }).check();
+    await chooseOptions(page, bManual);
     await button(page, '提交并执行').click();
 
     const dialog = page.getByRole('dialog', { name: '确认执行范围' });
+
+    if (bManual) {
+        await dialog.getByText(/起草员.*Fast 开启 · 能力等级 Ultra/).waitFor();
+        await dialog.getByText(/复审员.*Fast 关闭 · 能力等级 Medium/).waitFor();
+    }
+
     const build = dialog.getByRole('checkbox', { name: /npm run build/ });
     const test = dialog.getByRole('checkbox', { name: /npm test/ });
     assert.equal(await build.count(), 0);
@@ -472,7 +515,7 @@ async function exercise(context, url, root, env, bManual) {
     const page = await context.newPage();
     await page.goto(url);
     await button(page, '切换侧栏').click();
-    await submit(page, project, Boolean(gate), env.FILE_TASK);
+    await submit(page, project, Boolean(gate), bManual, env.FILE_TASK);
     const target = join(project, 'answer.txt');
     const expected = [
         'alpha verify', 'beta verify', 'alpha plan', 'beta plan_review', 'alpha code', 'beta code_review'
@@ -501,7 +544,7 @@ function collectError(errors, event) {
 async function run(bManual, bReplan = false, bGit = false) {
 
     using root = mkdtempDisposableSync(join(tmpdir(), 'awb execution ui '));
-    const env = isolate(root.path);
+    const env = isolate(root.path, bManual);
 
     if (bGit) {
         env.FILE_TASK = '将 old.txt 重命名为 answer.txt，删除 obsolete.txt。';
