@@ -8,7 +8,9 @@ namespace AgentWorkbench
 {
     internal sealed class Service : IDisposable
     {
-        private readonly Process child = new Process();
+        private const int RestartExitCode = 75;
+
+        private Process child = new Process();
 
         private readonly Stopwatch startup = new Stopwatch();
 
@@ -30,7 +32,7 @@ namespace AgentWorkbench
                 return;
             }
 
-            child.StartInfo = new ProcessStartInfo("node.exe", "dist/server/main.js --tray")
+            child.StartInfo = new ProcessStartInfo("node.exe", "dist/server/main.js --tray --restartable")
             {
                 WorkingDirectory = Program.Root,
                 UseShellExecute = false,
@@ -48,7 +50,7 @@ namespace AgentWorkbench
 
             try
             {
-                startup.Start();
+                startup.Restart();
                 child.BeginOutputReadLine();
                 child.BeginErrorReadLine();
                 bStarted = true;
@@ -96,11 +98,53 @@ namespace AgentWorkbench
         internal string PollAddress()
         {
 
+            string address = null;
+
             if (child.HasExited)
             {
-                child.WaitForExit();
+                RestartAfterExit();
+            }
+            else
+            {
+                address = ReadCurrentAddress();
+            }
+
+            return address;
+        }
+
+        private void RestartAfterExit()
+        {
+
+            child.WaitForExit();
+
+            // 只有已报告有效地址的后台可请求重启，启动失败不能触发重试循环。
+            if (    child.ExitCode != RestartExitCode
+                ||  firstLine == null
+                ||  !ValidAddress(firstLine))
+            {
                 throw new InvalidOperationException("服务意外退出，退出码 " + child.ExitCode + "\n" + errors);
             }
+
+            try
+            {
+                child.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // The previous process has already closed its end of the pipe.
+            }
+
+            child.Dispose();
+            bStarted = false;
+
+            firstLine = null;
+            errors = "";
+            child = new Process();
+            Start();
+        }
+
+        private string ReadCurrentAddress()
+        {
 
             string address;
 

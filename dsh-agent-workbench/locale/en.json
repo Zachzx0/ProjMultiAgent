@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Agent Workbench",
+    "description": "Open Agent workbench in the sidebar or Agent collaboration in a conversation. Use the top right controls to start or restart the Windows Agent Workbench tray service. Submissions send requirements and relevant project material to selected models and may incur charges. Approved changes write to the selected project. Disabling this plugin leaves background tasks running.",
+    "detail": "docs/DETAIL.md"
+  }
+}

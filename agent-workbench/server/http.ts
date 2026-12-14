@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { AgentActions } from './agents.js';
+import { bridgePath } from './bridge.js';
 import type { Execution, TaskSnapshot } from '../shared/contracts.js';
 import { sameTimeouts } from '../shared/timeouts.js';
 import { ChangeFeed } from './events.js';
@@ -17,13 +18,7 @@ import { projectDirectory } from './project.js';
 import { readProfile, saveProfile } from './profiles.js';
 import { recommendProfile } from './advisor.js';
 
-function checkLocalRequest(request: IncomingMessage): void {
-
-    const host = new URL(`http://127.0.0.1:${request.socket.localPort}`).host;
-
-    if (request.headers.host !== host) {
-        throw new Problem(403, '仅允许访问本机工作台。');
-    }
+function checkWebOrigin(request: IncomingMessage, host: string): void {
 
     const origin = request.headers.origin;
 
@@ -41,6 +36,27 @@ function checkLocalRequest(request: IncomingMessage): void {
     }
 }
 
+function localPath(request: IncomingMessage, token: string): string {
+
+    const host = new URL(`http://127.0.0.1:${request.socket.localPort}`).host;
+
+    if (request.headers.host !== host) {
+        throw new Problem(403, '仅允许访问本机工作台。');
+    }
+
+    const url = request.url ?? '';
+    let path: string;
+
+    if (url.startsWith('/bridge/')) {
+        path = bridgePath(request, url, token);
+    } else {
+        checkWebOrigin(request, host);
+        path = url.split('?', 1)[0];
+    }
+
+    return path;
+}
+
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
 
     const json = JSON.stringify(body);
@@ -55,12 +71,18 @@ class WorkbenchApi {
 
     private readonly agents: AgentActions;
 
+    private activeWrites = 0;
+
+    private bRestarting = false;
+
     public constructor(
         private readonly store: WorkbenchStore,
         private readonly webRoot: string,
         private readonly savedRoot: string,
         private readonly cli: CliService,
-        private readonly lifetime: AbortSignal
+        private readonly lifetime: AbortSignal,
+        private readonly token: string,
+        private readonly restart?: () => void
     ) {
 
         this.agents = new AgentActions(store, cli, savedRoot, this.jobs, this.feed, lifetime);
@@ -75,13 +97,26 @@ class WorkbenchApi {
         response.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'");
 
         try {
-            checkLocalRequest(request);
-            const path = (request.url ?? '').split('?', 1)[0];
+            const path = localPath(request, this.token);
 
-            if (request.method === 'GET') {
+            if (this.bRestarting) {
+                throw new Problem(409, '本地服务正在重启，请稍后重连。');
+            }
+
+            if (path === '/bridge/v1/api/health') {
+                sendJson(response, 200, { version: 1 });
+            } else if (path === '/bridge/v1/api/service/restart') {
+                await this.requestRestart(request, response);
+            } else if (request.method === 'GET') {
                 await this.read(path, response);
             } else if (request.method === 'POST' || request.method === 'PUT') {
-                await ChangeFeed.requests.run(this.feed, this.write.bind(this), path, request, response);
+                this.activeWrites += 1;
+
+                try {
+                    await ChangeFeed.requests.run(this.feed, this.write.bind(this), path, request, response);
+                } finally {
+                    this.activeWrites -= 1;
+                }
             } else {
                 throw new Problem(405, '不支持此请求方法。');
             }
@@ -95,6 +130,45 @@ class WorkbenchApi {
             } else {
                 sendJson(response, 500, { message: '工作台无法完成请求。' });
             }
+        }
+    }
+
+    private async requestRestart(request: IncomingMessage, response: ServerResponse): Promise<void> {
+
+        const fields = await readFields(request);
+
+        if (    fields.confirmed !== true
+            ||  Object.keys(fields).length !== 1) {
+            throw new Problem(400, '请确认重启本地服务。');
+        }
+
+        if (!this.restart) {
+            throw new Problem(501, '当前托盘不支持重启，请更新托盘程序。');
+        }
+
+        // 读完请求体后再检查所有窗口的作业及尚未完成的写请求，随后同步阻止新请求。
+        if (    this.bRestarting
+            ||  this.jobs.size > 0
+            ||  this.activeWrites > 0) {
+            throw new Problem(409, '工作台仍有任务或操作进行中，请完成后再重启。');
+        }
+
+        if (!response.destroyed) {
+            this.bRestarting = true;
+            response.once('close', this.afterRestartReply.bind(this, response));
+            response.setHeader('Connection', 'close');
+            sendJson(response, 202, { restarting: true });
+        }
+    }
+
+    private afterRestartReply(response: ServerResponse): void {
+
+        if (response.writableFinished) {
+            if (this.restart) {
+                this.restart();
+            }
+        } else {
+            this.bRestarting = false;
         }
     }
 
@@ -407,12 +481,12 @@ class WorkbenchApi {
     }
 }
 
-export function createWorkbenchServer(savedRoot: string, webRoot: string): Server {
+export function createWorkbenchServer(savedRoot: string, webRoot: string, token = '', restart?: () => void): Server {
 
     const store = new WorkbenchStore(savedRoot);
     const cli = new CliService(savedRoot, store);
     const lifetime = new AbortController();
-    const api = new WorkbenchApi(store, webRoot, savedRoot, cli, lifetime.signal);
+    const api = new WorkbenchApi(store, webRoot, savedRoot, cli, lifetime.signal, token, restart);
     const server = createServer({ requestTimeout: 30000 }, api.handle.bind(api));
     server.once('close', lifetime.abort.bind(lifetime));
     server.once('listening', recoverPreparations.bind(null, store));

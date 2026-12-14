@@ -1,0 +1,151 @@
+.awb .awb-advanced {
+    min-width: 0;
+    max-width: 100%;
+    margin-block: 8px;
+    color: var(--dsw-alias-label-primary);
+    overflow-wrap: anywhere;
+}
+
+.awb .awb-advanced summary {
+    color: var(--dsw-alias-label-secondary);
+    cursor: pointer;
+    padding-block: 6px;
+    font-weight: 500;
+}
+
+.awb .awb-advanced summary:hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.awb .awb-advanced fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.awb .awb-advanced details,
+.awb .awb-advanced section,
+.awb .awb-advanced .awb-confirm {
+    margin-block: 8px;
+    padding: 8px;
+    border: 1px solid var(--dsw-alias-border-l2);
+    border-radius: 8px;
+    background: var(--dsw-alias-bg-layer-1);
+}
+
+.awb .awb-advanced .awb-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: 8px;
+    align-items: end;
+}
+
+.awb .awb-advanced label {
+    display: block;
+    min-width: 0;
+    margin-block: 6px;
+    color: var(--dsw-alias-label-secondary);
+}
+
+.awb .awb-advanced input:not([type="checkbox"]),
+.awb .awb-advanced select,
+.awb .awb-advanced textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-bg-base);
+    border: 1px solid var(--dsw-alias-border-l2);
+    padding: 6px 8px;
+    border-radius: 6px;
+}
+
+.awb .awb-advanced input[type="checkbox"] {
+    width: auto;
+    margin-inline-end: 6px;
+    accent-color: var(--dsw-alias-brand-primary);
+}
+
+.awb .awb-advanced button {
+    margin: 4px 6px 4px 0;
+    max-width: 100%;
+}
+
+.awb .awb-advanced p,
+.awb .awb-advanced pre {
+    margin-block: 6px;
+    color: var(--dsw-alias-label-secondary);
+    white-space: pre-wrap;
+    line-height: 1.55;
+}
+
+.awb .awb-advanced pre {
+    max-height: 24rem;
+    overflow: auto;
+}
+
+.awb .awb-advanced [role="alert"] {
+    color: var(--dsw-alias-state-error-primary);
+}
+
+.awb .awb-advanced .awb-confirm {
+    border-color: var(--dsw-alias-state-warn-primary);
+}
+
+.awb .wb-agent-bar {
+    display: flex;
+    flex: none;
+    gap: 3px;
+    padding-block: 3px;
+    overflow-x: auto;
+    font-size: 12px;
+}
+
+.awb .wb-agent-bar button,
+.awb .wb-agent-heading button {
+    flex: none;
+    min-height: 30px;
+    padding: 5px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--wb-muted);
+    white-space: nowrap;
+    font-weight: 500;
+    outline-offset: -2px;
+}
+
+.awb .wb-agent-bar button[data-action="chat"] { color: var(--wb-accent); }
+.awb .wb-agent-bar button:is([data-action="replace"], [data-action="git"]) { margin-inline-start: auto; }
+.awb .wb-agent-bar button:enabled:hover,
+.awb .wb-agent-heading button:enabled:hover { color: var(--wb-ink); background: var(--wb-pane); }
+
+.awb dialog.wb-agent-dialog {
+    width: min(500px, calc(100% - 24px));
+    max-height: 90dvh;
+    padding: clamp(16px, 4vw, 24px);
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+}
+
+.awb .wb-agent-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.awb .wb-agent-heading button { font-size: 20px; line-height: 1; }
+.awb .wb-agent-dialog fieldset { min-inline-size: 0; }
+.awb .wb-agent-dialog section { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.awb .wb-agent-dialog label { display: grid; gap: 5px; color: var(--wb-muted); }
+.awb .wb-agent-dialog section > button { justify-self: end; }
+.awb .wb-agent-dialog p { color: var(--wb-muted); white-space: pre-wrap; }
+.awb .wb-agent-dialog [role="status"] { margin-top: 10px; }
+.awb .wb-agent-dialog [role="alert"] { margin-top: 10px; color: var(--dsw-alias-state-error-primary); }
+.awb .wb-agent-dialog .awb-confirm { padding: 12px; border: 1px solid var(--wb-line); border-radius: 8px; }
+.awb .wb-agent-dialog .awb-confirm p { margin-bottom: 12px; color: var(--wb-ink); }
+.awb .wb-agent-dialog .awb-confirm button + button { margin-inline-start: 6px; color: var(--wb-accent); }

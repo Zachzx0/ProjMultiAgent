@@ -1,0 +1,88 @@
+.awb {
+    --wb-ink: var(--dsw-alias-label-primary);
+    --wb-muted: var(--dsw-alias-label-secondary);
+    --wb-line: var(--dsw-alias-border-l2);
+    --wb-base: var(--dsw-alias-bg-base);
+    --wb-pane: var(--dsw-alias-bg-layer-1);
+    --wb-accent: var(--dsw-alias-state-business-primary);
+    container: awb / inline-size;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--wb-ink);
+    background: var(--wb-base);
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+.awb *, .awb *::before, .awb *::after { box-sizing: border-box; min-width: 0; }
+.awb .wb-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.awb .wb-grow { flex: 1 1 130px; }
+.awb .wb-stack { display: flex; flex-direction: column; gap: 10px; }
+.awb .wb-content { overflow: auto; scrollbar-gutter: stable; }
+.awb .wb-page { margin-inline: auto; max-width: 920px; padding: clamp(14px, 3cqw, 34px); }
+.awb .wb-form { gap: 18px; margin-top: 8px; }
+.awb .wb-surface { padding: 12px; background: var(--wb-pane); border: 1px solid var(--wb-line); border-radius: 12px; }
+.awb h2 { margin: 0; font-size: 17px; line-height: 1.4; font-weight: 650; }
+.awb p, .awb ol { margin-block: 0; }
+.awb small { font-size: 12px; color: var(--wb-muted); }
+.awb fieldset { margin: 0; border: none; padding: 0; }
+.awb input, .awb textarea, .awb select, .awb button {
+    border: 1px solid var(--wb-line);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font: inherit;
+    color: var(--wb-ink);
+    background: var(--wb-base);
+    max-width: 100%;
+}
+.awb input:not([type=checkbox], [type=radio]), .awb textarea { width: 100%; }
+.awb input[type=checkbox], .awb input[type=radio], .awb progress { accent-color: var(--wb-accent); }
+.awb progress { width: 100%; height: 7px; }
+.awb textarea { resize: vertical; }
+.awb button, .awb select, .awb summary { cursor: pointer; }
+.awb button { padding: 5px 10px; font-weight: 550; transition: background 120ms ease; }
+.awb button:enabled:hover, .awb summary:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.awb :is(button, input, textarea, select):disabled { cursor: default; opacity: .58; }
+.awb :focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 2px; }
+.awb button.wb-primary {
+    background: var(--dsw-alias-button-primary-fill);
+    color: var(--dsw-alias-label-primary-inverted);
+    border-color: transparent;
+    padding: 9px 18px;
+    align-self: flex-end;
+}
+.awb button.wb-primary:enabled:hover { background: var(--dsw-alias-button-primary-hover); }
+.awb .wb-badge { font-size: 12px; font-weight: 600; border: 1px solid var(--wb-line); border-radius: 6px; padding: 2px 7px; }
+.awb [data-online=true], .awb [data-status=completed] { color: var(--dsw-alias-state-success-primary); }
+.awb [data-online]::before, .awb [data-status]::before {
+    content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+    margin-inline-end: 6px; vertical-align: 2px;
+}
+.awb .wb-error, .awb [data-status$=failed] { color: var(--dsw-alias-state-error-primary); white-space: pre-wrap; }
+.awb [data-status=running], .awb [data-status=preparing] { color: var(--wb-accent); }
+.awb [data-status=awaiting_review], .awb [data-status$=interrupted] { color: var(--dsw-alias-state-warn-primary); }
+.awb dialog {
+    width: min(92vw, 480px);
+    background: var(--wb-pane); color: var(--wb-ink); padding: 24px;
+    border: 1px solid var(--wb-line); border-radius: 16px; margin: auto; overflow: auto;
+}
+.awb dialog::backdrop { background: var(--dsw-alias-bg-mask-1); }
+.awb details { padding: 0 12px; border: 1px solid var(--wb-line); border-radius: 10px; }
+.awb details[open] { padding-bottom: 12px; }
+.awb summary { padding: 10px 12px; margin-inline: -12px; border-radius: 10px; font-weight: 570; }
+.awb details[open] > summary { margin-bottom: 6px; }
+.awb pre {
+    white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 46vh; padding: 12px;
+    margin-block: 6px; background: var(--wb-pane); border-radius: 8px; font-size: 12px; user-select: text;
+}
+.awb .wb-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.awb .wb-compare > :first-child pre { background: var(--dsw-alias-file-diff-deleted-bg); }
+.awb .wb-compare > :last-child pre { background: var(--dsw-alias-file-diff-added-bg); }
+@container awb (max-width: 760px) {
+    .awb .wb-compare { grid-template-columns: 1fr; }
+}

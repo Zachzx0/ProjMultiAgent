@@ -1,0 +1,56 @@
+{
+  "name": "@local/dsh-agent-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent Workbench for DeepSeek Harness Desktop",
+  "engines": {
+    "dsh": "^0.3.0-rc.1",
+    "node": ">=24.16.0"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "dist/index.js",
+    "dist/client.js",
+    "dist/THIRD-PARTY-NOTICES.txt",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "npm run build && node --test \"tests/*.test.mjs\"",
+    "test:ui": "npm run build && node tests/ui.mjs",
+    "test:integration": "npm run build && node tests/integration.mjs",
+    "test:native": "npm run build && powershell.exe -NoProfile -File tests/native.ps1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "3.20.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "zod": "4.6.6"
+  }
+}

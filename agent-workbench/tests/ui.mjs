@@ -363,7 +363,7 @@ async function exerciseWorkspace(context, url) {
 async function runServer(context, saved, scenario) {
 
     const child = spawn(process.execPath, [main, '--tray'], {
-        env: { ...process.env, AGENT_WORKBENCH_SAVED: saved, PORT: '0' },
+        env: { ...process.env, LOCALAPPDATA: saved, AGENT_WORKBENCH_SAVED: saved, PORT: '0' },
         stdio: ['pipe', 'pipe', 'inherit'],
         timeout: 60000,
         windowsHide: true

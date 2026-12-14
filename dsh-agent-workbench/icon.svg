@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="awb-shell" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#356BD6"/><stop offset="1" stop-color="#273982"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#awb-shell)"/>
+  <path d="M19 22v12c0 5 4 9 9 9h16M19 34c0-7 5-12 12-12h13" fill="none" stroke="#E3EEFF" stroke-width="4.5"/>
+  <circle cx="19" cy="21" r="7" fill="#FFF"/>
+  <circle cx="44" cy="22" r="7" fill="#75E8DE"/>
+  <circle cx="44" cy="43" r="7" fill="#FFF"/>
+</svg>

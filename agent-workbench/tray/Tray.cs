@@ -97,8 +97,17 @@ namespace AgentWorkbench
                 if (current != address)
                 {
                     address = current;
-                    status.Text = "状态 · 运行中  " + address;
-                    icon.Text = Program.Title + " · 运行中";
+
+                    if (address == null)
+                    {
+                        status.Text = "状态 · 正在重启";
+                        icon.Text = Program.Title + " · 正在重启";
+                    }
+                    else
+                    {
+                        status.Text = "状态 · 运行中  " + address;
+                        icon.Text = Program.Title + " · 运行中";
+                    }
                 }
 
                 if (bOpenPending)

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -221,11 +222,65 @@ async function verifyRejections(origin: string): Promise<void> {
     assert.deepEqual(await (await fetch(origin + '/api/tasks')).json(), []);
 }
 
+async function verifyBridge(origin: string, file: string): Promise<void> {
+
+    const record = JSON.parse(readFileSync(file, 'utf8'));
+    assert.deepEqual(Object.keys(record).sort(), ['port', 'token', 'version']);
+    assert.equal(record.version, 1);
+    assert.match(record.token, /^[a-f0-9]{64}$/);
+    assert.equal(origin, 'http://127.0.0.1:' + record.port);
+
+    const bridge = origin + '/bridge/v1';
+    const headers = { Authorization: 'Bearer ' + record.token, 'Content-Type': 'application/json' };
+    const health = bridge + '/api/health';
+    assert.deepEqual(await (await fetch(health, { headers })).json(), { version: 1 });
+    assert.equal((await fetch(health)).status, 401);
+    const wrong = { Authorization: 'Bearer ' + randomBytes(32).toString('hex') };
+    assert.equal((await fetch(health, { headers: wrong })).status, 401);
+
+    for (const source of ['', 'null', origin, 'http://other.invalid']) {
+        assert.equal((await fetch(health, { headers: { ...headers, Origin: source } })).status, 403);
+    }
+
+    const cross = { ...headers, 'Sec-Fetch-Site': 'cross-site' };
+    assert.equal((await fetch(health, { headers: cross })).status, 403);
+
+    for (const path of ['/', '/index.html', '/api/unknown', '/api/tasks?url=http://other.invalid', '/api/cli/scan']) {
+        assert.equal((await fetch(bridge + path, { headers })).status, 404);
+    }
+
+    const cli = await (await fetch(origin + '/api/cli')).json();
+    assert.deepEqual(await (await fetch(bridge + '/api/cli', { headers })).json(), cli);
+    const create = { method: 'POST', headers, body: JSON.stringify(draft) };
+    assert.equal((await fetch(origin + '/api/tasks', create)).status, 403);
+    const created = await fetch(bridge + '/api/tasks', create);
+    assert.equal(created.status, 201);
+    const task = await created.json() as TaskSnapshot;
+    const path = '/api/tasks/' + task.id;
+    assert.deepEqual(await (await fetch(origin + path)).json(), task);
+
+    const edit = { ...draft, expectedSequence: task.sequence };
+    const responses = await Promise.all([
+        submit(origin, 'PUT', path, { ...edit, title: '网页修改' }),
+        fetch(bridge + path, { method: 'PUT', headers, body: JSON.stringify({ ...edit, title: '插件修改' }) })
+    ]);
+    assert.deepEqual([responses[0].status, responses[1].status].sort(), [200, 409]);
+    const snapshot = await (await fetch(origin + path)).json();
+    assert.deepEqual(await (await fetch(bridge + path, { headers })).json(), snapshot);
+    assert.equal((await fetch(bridge + path + '/stream', { headers })).status, 204);
+}
+
 async function runTray(bStopCommand: boolean): Promise<void> {
 
     using saved = mkdtempDisposableSync(join(tmpdir(), 'workbench-tray-'));
+    const installRoot = resolve(import.meta.dirname, '../..');
+    const hash = createHash('sha256').update(installRoot.toUpperCase()).digest('hex').slice(0, 24);
+    const file = join(saved.path, 'AgentWorkbench', hash, 'bridge.json');
     const child = spawn(process.execPath, [main, '--tray'], {
-        env: { ...process.env, AGENT_WORKBENCH_SAVED: saved.path, PORT: '0' },
+        env: {
+            ...process.env, AGENT_WORKBENCH_SAVED: saved.path, PORT: '0',
+            PATH: saved.path, USERPROFILE: saved.path, LOCALAPPDATA: saved.path, APPDATA: saved.path, ProgramFiles: saved.path
+        },
         windowsHide: true,
         timeout: 15000
     });
@@ -244,12 +299,15 @@ async function runTray(bStopCommand: boolean): Promise<void> {
             await verifySettingsConflict(origin);
             await verifyChanges(origin);
             await verifyTimeoutSettings(origin);
+            await verifyBridge(origin, file);
             child.stdin.write('stop\r\n');
         } else {
+            assert.ok(existsSync(file));
             child.stdin.end();
         }
 
         assert.equal((await closed)[0], 0);
+        assert.equal(existsSync(file), false);
     } finally {
         if (child.exitCode === null) {
             child.kill();
@@ -267,6 +325,8 @@ async function testWeb(): Promise<void> {
     writeFileSync(join(web, 'index.html'), '<title>工作台</title>');
     writeFileSync(join(web, 'assets', 'main-01.js'), 'export {}');
     writeFileSync(join(web, 'secret.js'), 'private');
+    mkdirSync(join(root.path, 'Saved', 'Core'), { recursive: true });
+    writeFileSync(join(root.path, 'Saved', 'Core', 'cli-configs.json'), JSON.stringify({ schema: 1, entries: [] }));
 
     const server = createWorkbenchServer(join(root.path, 'Saved'), web);
     server.listen(0, '127.0.0.1');
@@ -278,6 +338,7 @@ async function testWeb(): Promise<void> {
         assert.ok(typeof address !== 'string');
         const origin = 'http://127.0.0.1:' + address.port;
         const home = await fetch(origin);
+        assert.equal((await fetch(origin + '/bridge/v1/api/health')).status, 404);
         assert.match(home.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
         assert.equal(await home.text(), '<title>工作台</title>');
         assert.equal(await (await fetch(origin + '/assets/main-01.js')).text(), 'export {}');

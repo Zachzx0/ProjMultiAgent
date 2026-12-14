@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,7 @@ import { chooseModel, type CliChoice } from '../shared/cli.js';
 import type { TaskSnapshot } from '../shared/contracts.js';
 
 const draft = { title: '后台验证', content: '保留任务正文' };
+const token = randomBytes(32).toString('hex');
 const fixture = String.raw`
 const { spawn } = require('node:child_process');
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
@@ -70,9 +72,17 @@ function install(root: string, folder: string): CliChoice[] {
 
 async function post(origin: string, path: string, data: object, status: number): Promise<TaskSnapshot> {
 
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+
+    if (origin.endsWith('/bridge/v1')) {
+        headers.Authorization = 'Bearer ' + token;
+    } else {
+        headers.Origin = origin;
+    }
+
     const response = await fetch(origin + '/api/tasks' + path, {
         method: 'POST',
-        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(data)
     });
     const body = await response.json();
@@ -117,7 +127,10 @@ async function interrupt(origin: string, task: TaskSnapshot): Promise<TaskSnapsh
     await post(origin, path, { confirmed: true }, 400);
     await post(origin, path, { expectedSequence: expectedSequence - 1, confirmed: true }, 409);
 
-    const stream = await fetch(origin + '/api/events', { signal: AbortSignal.timeout(10000) });
+    const stream = await fetch(origin + '/api/events', {
+        headers: { Authorization: 'Bearer ' + token },
+        signal: AbortSignal.timeout(10000)
+    });
     assert.ok(stream.body);
     const reader = stream.body.getReader();
     let stopped: TaskSnapshot;
@@ -148,7 +161,7 @@ async function interruptOneTask(): Promise<void> {
     const folder = join(root.path, 'node_modules', 'fixture');
     const [fast, slow, other] = install(root.path, folder);
     const store = new WorkbenchStore(root.path);
-    const server = createWorkbenchServer(root.path, join(root.path, 'web'));
+    const server = createWorkbenchServer(root.path, join(root.path, 'web'), token);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     let concurrent: TaskSnapshot;
@@ -167,7 +180,16 @@ async function interruptOneTask(): Promise<void> {
         const current = store.get(task.id);
         assert.ok(current.preparation);
         assert.match(current.preparation.message, /起草者.*fast.*通过/);
-        const stopped = await interrupt(origin, current);
+        const bridge = origin + '/bridge/v1';
+        const output = await fetch(bridge + '/api/tasks/' + current.id + '/stream', {
+            headers: { Authorization: 'Bearer ' + token },
+            signal: AbortSignal.timeout(10000)
+        });
+        assert.equal(output.status, 200);
+        assert.ok(output.body);
+        await output.body.cancel();
+
+        const stopped = await interrupt(bridge, current);
         assert.throws(process.kill.bind(process, pid, 0), { code: 'ESRCH' });
         assert.equal(stopped.status, 'interrupted');
         assert.equal(stopped.sequence, current.sequence + 1);
@@ -179,7 +201,7 @@ async function interruptOneTask(): Promise<void> {
         assert.match(stopped.preparation.message, /用户.*中断/);
         assert.deepEqual(store.get(task.id), stopped);
 
-        await post(origin, '/' + task.id + '/retry', { expectedSequence: stopped.sequence }, 200);
+        await post(bridge, '/' + task.id + '/retry', { expectedSequence: stopped.sequence }, 200);
         await post(origin, '/' + task.id + '/interrupt', { expectedSequence: current.sequence, confirmed: true }, 409);
         const ready = await finished(store, task.id);
         assert.equal(ready.status, 'ready');

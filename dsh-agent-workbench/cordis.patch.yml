@@ -1,0 +1,4 @@
+- insert:
+    - id: local-agent-workbench
+      name: '@local/dsh-agent-workbench'
+      config: {}
