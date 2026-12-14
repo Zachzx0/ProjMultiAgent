@@ -12,7 +12,7 @@ function requireEvidence(bValid: boolean): asserts bValid {
     }
 }
 
-async function readTranscript(sessionId: string, start: number): Promise<string> {
+async function readTranscript(sessionId: string, start: number, bFull: boolean): Promise<string> {
 
     requireEvidence(sessionPattern.test(sessionId));
     const home = process.env.USERPROFILE ?? '';
@@ -25,7 +25,7 @@ async function readTranscript(sessionId: string, start: number): Promise<string>
         requireEvidence(entry.isDirectory());
     }
 
-    const path = join(directory, 'transcript.jsonl');
+    const path = join(directory, bFull ? 'transcript_full.jsonl' : 'transcript.jsonl');
     const entry = await lstat(path);
     requireEvidence(entry.isFile());
     requireEvidence(entry.nlink === 1);
@@ -44,27 +44,51 @@ async function readTranscript(sessionId: string, start: number): Promise<string>
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, bytesRead));
 }
 
-function responseModel(event: Step, text: string): string {
+function isContentTruncated(step: Step): boolean {
 
+    const fields = step.truncated_fields;
+    let bTruncated = false;
+
+    if (fields !== undefined) {
+        requireEvidence(Array.isArray(fields));
+        requireEvidence(    fields.length > 0
+                        &&  fields.length <= 2);
+        requireEvidence(new Set(fields).size === fields.length);
+
+        for (const field of fields) {
+            if (field === 'content') {
+                bTruncated = true;
+            } else {
+                // 仅内部字段被省略时，不影响对完整正文和模型的核验。
+                requireEvidence(field === 'thinking');
+            }
+        }
+    }
+
+    return bTruncated;
+}
+
+function finalResponse(steps: Step[]) {
+
+    const event = steps[steps.length - 1];
     requireEvidence(event.source === 'MODEL');
     requireEvidence(event.type === 'PLANNER_RESPONSE');
     requireEvidence(event.status === 'DONE');
     requireEvidence(event.error === undefined);
     requireEvidence(event.tool_calls === undefined);
-    requireEvidence(event.truncated_fields === undefined);
     requireEvidence(typeof event.content === 'string');
-    requireEvidence(event.content.trim() === text);
     requireEvidence(typeof event.model === 'string');
     requireEvidence(/^[a-z0-9_][a-z0-9._:+-]{0,159}$/i.test(event.model));
+    checkReads(steps, event.model);
 
-    return event.model;
+    return { model: event.model, text: event.content, bTruncated: isContentTruncated(event) };
 }
 
-async function currentTurn(sessionId: string, start: number): Promise<Step[]> {
+async function currentTurn(sessionId: string, start: number, bFull = false): Promise<Step[]> {
 
     requireEvidence(Number.isSafeInteger(start));
     requireEvidence(start > 0);
-    const log = await readTranscript(sessionId, start);
+    const log = await readTranscript(sessionId, start, bFull);
     requireEvidence(log.endsWith('\n'));
     const lines = log.slice(0, -1).split('\n');
     const finished = Date.now();
@@ -119,7 +143,7 @@ function checkReads(steps: Step[], model: string): void {
             requireEvidence(step.type === 'PLANNER_RESPONSE');
             requireEvidence(step.model === model);
             requireEvidence(step.content === undefined);
-            requireEvidence(step.truncated_fields === undefined);
+            requireEvidence(!isContentTruncated(step));
             requireEvidence(Array.isArray(step.tool_calls));
             requireEvidence(step.tool_calls.length > 0);
 
@@ -132,6 +156,34 @@ function checkReads(steps: Step[], model: string): void {
     }
 
     requireEvidence(pending === 0);
+}
+
+function checkSameTurn(summary: Step[], full: Step[]): void {
+
+    requireEvidence(full.length === summary.length);
+
+    for (const [index, step] of summary.entries()) {
+        const original = full[index];
+
+        for (const field of ['step_index', 'created_at', 'source', 'type', 'status', 'model']) {
+            requireEvidence(original[field] === step[field]);
+        }
+    }
+}
+
+// agy 在简略记录中保留首尾和省略的 UTF-8 字节数。仍须用完整记录逐字核对标准输出。
+function checkExcerpt(excerpt: string, text: string): void {
+
+    const marker = /\n<truncated ([1-9]\d*) bytes>\n/.exec(excerpt);
+    requireEvidence(marker !== null);
+    const prefix = excerpt.slice(0, marker.index);
+    const suffix = excerpt.slice(marker.index + marker[0].length);
+    requireEvidence(prefix.length > 0);
+    requireEvidence(suffix.length > 0);
+    requireEvidence(text.startsWith(prefix));
+    requireEvidence(text.endsWith(suffix));
+    const omitted = Buffer.byteLength(text) - Buffer.byteLength(prefix) - Buffer.byteLength(suffix);
+    requireEvidence(omitted === Number(marker[1]));
 }
 
 export async function antigravityToolFailure(sessionId: string, start: number): Promise<string> {
@@ -170,9 +222,19 @@ export async function antigravityModel(sessionId: string, start: number, text: s
         const reply = text.trim();
         requireEvidence(reply.length > 0);
         const steps = await currentTurn(sessionId, start);
-        const reported = responseModel(steps[steps.length - 1], reply);
-        checkReads(steps, reported);
-        model = reported;
+        let response = finalResponse(steps);
+
+        if (response.bTruncated) {
+            const full = await currentTurn(sessionId, start, true);
+            checkSameTurn(steps, full);
+            const original = finalResponse(full);
+            requireEvidence(!original.bTruncated);
+            checkExcerpt(response.text, original.text);
+            response = original;
+        }
+
+        requireEvidence(response.text.trim() === reply);
+        model = response.model;
     } catch {
         // 不把解析错误里的正文带入诊断，也不以请求参数代替实际回复记录。
         model = '';

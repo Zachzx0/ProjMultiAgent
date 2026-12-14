@@ -18,6 +18,12 @@ const reply = {
     source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: created,
     model: 'reported-model', content: '  result\n'
 };
+const fullInput = { ...input, truncated_fields: undefined };
+const middle = '正文'.repeat(211) + 'ab'; // UTF-8 下为 1268 字节。
+const fullReply = { ...reply, content: `\n开头${middle}结尾\n` };
+const shortReply = {
+    ...reply, content: '\n开头\n<truncated 1268 bytes>\n结尾\n', truncated_fields: ['content']
+};
 const readCall = { name: 'read_file', args: {} };
 const readRequest = {
     source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: created,
@@ -31,6 +37,7 @@ const readResult = {
 let home: string;
 let directory: string;
 let file: string;
+let fullFile: string;
 
 async function createProfile(): Promise<void> {
 
@@ -39,6 +46,7 @@ async function createProfile(): Promise<void> {
     directory = join(home, '.gemini', 'antigravity-cli', 'brain', sessionId, '.system_generated', 'logs');
     await mkdir(directory, { recursive: true });
     file = join(directory, 'transcript.jsonl');
+    fullFile = join(directory, 'transcript_full.jsonl');
 }
 
 async function removeProfile(): Promise<void> {
@@ -99,6 +107,76 @@ async function readTurnWithTools(): Promise<void> {
     }
 }
 
+async function verifyLongReply(): Promise<void> {
+
+    await writeFile(file, transcript(input, { ...reply, truncated_fields: ['thinking'] }));
+    assert.equal(await antigravityModel(sessionId, start, 'result'), reply.model);
+
+    await writeFile(file, transcript(input, shortReply));
+    await writeFile(fullFile, transcript(fullInput, fullReply));
+    const text = fullReply.content.trim();
+    assert.equal(await antigravityModel(sessionId, start, text), reply.model);
+    await expectMissing(sessionId, text.replace('正文', '改文'));
+    await expectMissing(sessionId, shortReply.content);
+
+    const combined = { ...shortReply, truncated_fields: ['content', 'thinking'] };
+    const fullResult = { ...readResult, truncated_fields: undefined };
+    await writeFile(file, transcript(input, readRequest, readResult, combined));
+    await writeFile(fullFile, transcript(fullInput, readRequest, fullResult, fullReply));
+    assert.equal(await antigravityModel(sessionId, start, `\r\n${text} \n`), reply.model);
+}
+
+async function rejectConflictingReplies(): Promise<void> {
+
+    const logs = [
+        transcript(fullInput),
+        transcript(fullInput, fullReply).trimEnd(),
+        transcript(fullInput, { ...fullReply, model: 'different' }),
+        transcript(fullInput, { ...fullReply, step_index: 2 }),
+        transcript(fullInput, { ...fullReply, created_at: new Date(start + 500).toISOString() }),
+        transcript(fullInput, { ...fullReply, content: fullReply.content.replace('正文', '改文') }),
+        transcript(fullInput, { ...fullReply, truncated_fields: ['content'] }),
+        transcript(fullInput, readRequest, { ...readResult, truncated_fields: undefined }, fullReply)
+    ];
+
+    await writeFile(file, transcript(input, shortReply));
+
+    for (const log of logs) {
+        await writeFile(fullFile, log);
+        await expectMissing(sessionId, fullReply.content);
+    }
+
+    const conflicts = [
+        shortReply.content.replace('开头', '起始'),
+        shortReply.content.replace('结尾', '结束'),
+        shortReply.content.replace('1268', String(middle.length)),
+        fullReply.content
+    ];
+
+    await writeFile(fullFile, transcript(fullInput, fullReply));
+
+    for (const content of conflicts) {
+        await writeFile(file, transcript(input, { ...shortReply, content }));
+        await expectMissing(sessionId, fullReply.content);
+    }
+}
+
+async function rejectUnverifiedFullFile(): Promise<void> {
+
+    await writeFile(file, transcript(input, shortReply));
+    await expectMissing(sessionId, fullReply.content);
+
+    const log = transcript(fullInput, fullReply);
+    await writeFile(fullFile, log);
+    const old = new Date(start - 5000);
+    await utimes(fullFile, old, old);
+    await expectMissing(sessionId, fullReply.content);
+
+    await writeFile(fullFile, log);
+    await link(fullFile, join(home, 'full-alias'));
+    await expectMissing(sessionId, fullReply.content);
+}
+
 async function rejectRecords(): Promise<void> {
 
     const logs = [
@@ -123,6 +201,9 @@ async function rejectRecords(): Promise<void> {
         transcript(input, { ...reply, status: 'RUNNING' }),
         transcript(input, { ...reply, source: 'USER_EXPLICIT' }),
         transcript(input, { ...reply, type: 'TOOL_RESULT' }),
+        transcript(input, { ...reply, truncated_fields: ['thinking', 'thinking'] }),
+        transcript(input, { ...reply, truncated_fields: ['model'] }),
+        transcript(input, { ...reply, truncated_fields: 'content' }),
         transcript(input, { ...reply, truncated_fields: ['content'] }),
         transcript(input, { ...reply, created_at: 'invalid' }),
         transcript(input, { ...reply, created_at: new Date(start + 86400000).toISOString() }),
@@ -184,6 +265,9 @@ beforeEach(createProfile);
 afterEach(removeProfile);
 test('Antigravity 仅采信本轮已完成且正文一致的模型回复', readTurn);
 test('Antigravity 单次、连续或批量读取文件后仅按最终回复核验模型', readTurnWithTools);
+test('Antigravity 仅正文截断时需要完整记录，支持中文长回复和工具读取', verifyLongReply);
+test('Antigravity 两份记录步骤、时间、模型、正文或省略字节数冲突时拒绝核验', rejectConflictingReplies);
+test('Antigravity 长回复的完整记录缺失、过期或存在硬链接时拒绝核验', rejectUnverifiedFullFile);
 test('Antigravity 空正文仅从同一轮记录诊断终端拒绝，不回显命令或用日志补写正文', reportDeniedCommand);
 test('Antigravity 缺少模型、回复冲突、截断或格式错误时拒绝核验', rejectRecords);
 test('Antigravity 会话记录缺失、过期、超出大小限制或存在链接时拒绝核验', rejectFiles);
