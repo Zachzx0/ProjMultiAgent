@@ -34,6 +34,10 @@ const readResult = {
     source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: created,
     content: 'file contents', truncated_fields: ['content']
 };
+const missingFile = {
+    source: 'MODEL', type: 'GENERIC', status: 'ERROR', created_at: created,
+    error: 'file does not exist', content: 'unavailable'
+};
 let home: string;
 let directory: string;
 let file: string;
@@ -105,6 +109,57 @@ async function readTurnWithTools(): Promise<void> {
         assert.equal(await antigravityModel(sessionId, start, 'result'), reply.model);
         await expectMissing(sessionId, readResult.content);
     }
+}
+
+async function reviewPendingFiles(): Promise<void> {
+
+    const requests = new Array<typeof readCall>(13).fill(readCall);
+    const misses = new Array<typeof missingFile>(13).fill(missingFile);
+    const batches = [
+        [{ ...readRequest, tool_calls: requests }, ...misses],
+        [
+            { ...readRequest, tool_calls: requests.slice(0, 4) }, ...misses.slice(0, 4),
+            { ...readRequest, tool_calls: requests.slice(4) }, ...misses.slice(4)
+        ]
+    ];
+
+    for (const batch of batches) {
+        const steps = [readRequest, readResult, ...batch];
+        const excerpt = { ...shortReply, truncated_fields: ['content', 'thinking'] };
+        await writeFile(file, transcript(input, ...steps, excerpt));
+        await writeFile(fullFile, transcript(fullInput, ...steps, fullReply));
+        assert.equal(await antigravityModel(sessionId, start, fullReply.content), reply.model);
+        await expectMissing(sessionId, fullReply.content.replace('正文', '改文'));
+        await expectMissing(sessionId, missingFile.content);
+    }
+
+    await writeFile(file, transcript(input, batchRequest, missingFile, readResult, reply));
+    assert.equal(await antigravityModel(sessionId, start, 'result'), reply.model);
+}
+
+async function rejectUnrelatedFailures(): Promise<void> {
+
+    const logs = [
+        transcript(input, missingFile, reply),
+        transcript(input, readRequest, missingFile),
+        transcript(input, batchRequest, missingFile, reply),
+        transcript(input, readRequest, missingFile, missingFile, reply),
+        transcript(input, readRequest, { ...missingFile, error: 'permission denied' }, reply),
+        transcript(input, readRequest, { ...missingFile, status: 'DONE' }, reply),
+        transcript(input, readRequest, { ...missingFile, model: 'other' }, reply),
+        transcript(input, { ...readRequest, model: 'other' }, missingFile, reply),
+        transcript(input, { ...readRequest, tool_calls: [{ name: 'run_command' }] }, missingFile, reply),
+        transcript(input, readRequest, missingFile, { ...reply, status: 'ERROR' })
+    ];
+
+    for (const log of logs) {
+        await writeFile(file, log);
+        await expectMissing();
+    }
+
+    await writeFile(file, transcript(input, readRequest, missingFile, shortReply));
+    await writeFile(fullFile, transcript(fullInput, readRequest, readResult, fullReply));
+    await expectMissing(sessionId, fullReply.content);
 }
 
 async function verifyResumedTurn(): Promise<void> {
@@ -300,6 +355,8 @@ beforeEach(createProfile);
 afterEach(removeProfile);
 test('Antigravity 仅采信本轮已完成且正文一致的模型回复', readTurn);
 test('Antigravity 单次、连续或批量读取文件后仅按最终回复核验模型', readTurnWithTools);
+test('Antigravity 复审未落盘文件，单批及分批读取未找到文件时仍核对完整长回复', reviewPendingFiles);
+test('Antigravity 缺失文件不豁免授权、工具类型、配对数量、模型及最终状态检查', rejectUnrelatedFailures);
 test('Antigravity 仅在指定会话续接时接受紧跟本轮输入的单条系统通知，仍核对最终模型与正文', verifyResumedTurn);
 test('Antigravity 仅正文截断时需要完整记录，支持中文长回复和工具读取', verifyLongReply);
 test('Antigravity 两份记录步骤、时间、模型、正文或省略字节数冲突时拒绝核验', rejectConflictingReplies);

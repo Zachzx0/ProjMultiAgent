@@ -135,6 +135,11 @@ function antigravityScope(state: Execution, bFile: boolean): string {
             '不要制定新方案、列目录、查看项目、运行命令或调用其他工具。材料不足时在 reason 中说明。';
     } else {
         scope = '仅用 read_file 读取本次材料与指定项目内直接相关的普通文件，逐项核对改动。不要运行终端命令。';
+
+        if (state.directory) {
+            scope += '本轮 changes 尚未写入磁盘。新增文件的 before 和 digest 均为空，直接复审 after 中的全文，' +
+                '不要读取新增路径或重命名目标。已有文件按需读取原路径核对。材料不足时返回 revise 并在 reason 中说明。';
+        }
     }
 
     return scope;

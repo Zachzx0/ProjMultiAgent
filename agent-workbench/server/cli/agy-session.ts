@@ -143,7 +143,22 @@ async function currentTurn(sessionId: string, start: number, bResumed: boolean, 
     return steps;
 }
 
-// 工具调用只证明读取过材料，正文和实际模型必须来自同一轮最后一条完整回复。
+function checkReadResult(step: Step): void {
+
+    requireEvidence(step.type === 'GENERIC');
+    requireEvidence(step.tool_calls === undefined);
+
+    if (step.status === 'ERROR') {
+        // 新增文件在复审时尚未落盘。仅接受已配对的 read_file 明确报告路径不存在。
+        requireEvidence(step.error === 'file does not exist');
+        requireEvidence(step.model === undefined);
+    } else {
+        requireEvidence(step.status === 'DONE');
+        requireEvidence(step.error === undefined);
+    }
+}
+
+// 工具结果不提供模型证据，正文和实际模型必须来自同一轮最后一条完整回复。
 function checkReads(steps: Step[], model: string): void {
 
     let pending = 0;
@@ -152,14 +167,13 @@ function checkReads(steps: Step[], model: string): void {
 
     for (let index = first; index < steps.length - 1; index++) {
         const step = steps[index];
-        requireEvidence(step.status === 'DONE');
-        requireEvidence(step.error === undefined);
 
         if (pending > 0) {
-            requireEvidence(step.type === 'GENERIC');
-            requireEvidence(step.tool_calls === undefined);
+            checkReadResult(step);
             pending -= 1;
         } else {
+            requireEvidence(step.status === 'DONE');
+            requireEvidence(step.error === undefined);
             requireEvidence(step.type === 'PLANNER_RESPONSE');
             requireEvidence(step.model === model);
             requireEvidence(step.content === undefined);

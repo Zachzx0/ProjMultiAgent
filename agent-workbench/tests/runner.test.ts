@@ -479,6 +479,12 @@ async function reviewAntigravityPlan(): Promise<void> {
     for (const stage of ['plan_review', 'code_review']) {
         state.stage = stage;
 
+        if (stage === 'code_review') {
+            for (let index = 0; index < 13; index++) {
+                state.changes.push({ path: `new-${index}.txt`, before: '', after: `content-${index}`, digest: '' });
+            }
+        }
+
         for (const bFile of [true, false]) {
             const args = ['--mode', 'plan', '--output-format', 'json', '--model', '{model}'];
             config.runArgs = bFile ? [...args, '-p', '{prompt}'] : args;
@@ -495,6 +501,7 @@ async function reviewAntigravityPlan(): Promise<void> {
 
             if (stage === 'plan_review') {
                 assert.equal(record.packet.project, '');
+                assert.doesNotMatch(record.prompt, /尚未写入磁盘/);
                 assert.notEqual(record.cwd, root.path);
                 assert.equal(existsSync(record.cwd), false);
 
@@ -506,6 +513,11 @@ async function reviewAntigravityPlan(): Promise<void> {
             } else {
                 assert.equal(record.packet.project, root.path);
                 assert.equal(record.cwd, root.path);
+                assert.match(record.prompt, /尚未写入磁盘/);
+                assert.match(record.prompt, /新增文件.*after.*不要读取/);
+                assert.match(record.prompt, /材料不足.*revise/);
+                assert.deepEqual(record.packet.changes, state.changes);
+                assert.equal(existsSync(join(root.path, 'new-0.txt')), false);
             }
         }
     }
