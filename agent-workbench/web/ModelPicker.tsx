@@ -2,7 +2,7 @@ import { Component, createRef, Fragment, type ChangeEvent, type ReactElement } f
 import { ChevronDown, Cpu } from 'lucide-react';
 import {
     choiceKey, chooseModel, cliCapabilities, describeAgent, effortLabel, sameExecution, taskChoice,
-    type CliCapabilities, type CliChoice, type CliConfig, type CliOverview
+    type CliCapabilities, type CliChoice, type CliEntry, type CliOverview
 } from '../shared/cli';
 import { errorText, request } from './api';
 import './picker.css';
@@ -15,33 +15,57 @@ interface PickerProps {
     change: (choices: CliChoice[]) => void;
 }
 
-function indexConfigs(overview: CliOverview): Map<string, CliConfig> {
+function indexEntries(overview: CliOverview): Map<string, CliEntry> {
 
-    const configs = new Map<string, CliConfig>();
+    const entries = new Map<string, CliEntry>();
 
     for (const entry of overview.entries) {
-        configs.set(entry.config.id, entry.config);
+        entries.set(entry.config.id, entry);
     }
 
-    return configs;
+    return entries;
+}
+
+function retainedByScan(entry: CliEntry, choice: CliChoice): boolean {
+
+    const { config, catalogBaseRevision } = entry;
+    let bRetained = false;
+
+    if (catalogBaseRevision !== undefined) {
+        if (    choice.revision >= catalogBaseRevision
+            &&  choice.revision < config.revision) {
+            for (const model of config.models) {
+                if (    model.provider === choice.provider
+                    &&  model.model === choice.model) {
+                    bRetained = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    return bRetained;
 }
 
 function reconcileChoices(choices: CliChoice[], previous: CliOverview, current: CliOverview): CliChoice[] {
 
-    const earlier = indexConfigs(previous);
-    const latest = indexConfigs(current);
+    const earlier = indexEntries(previous);
+    const latest = indexEntries(current);
     const retained: CliChoice[] = [];
 
     for (const choice of choices) {
-        const config = latest.get(choice.id);
+        const entry = latest.get(choice.id);
         let selection = choice;
 
-        if (config) {
+        if (entry) {
+            const { config } = entry;
             const old = earlier.get(choice.id);
 
-            if (old) {
-                if (old.revision === choice.revision) {
-                    if (sameExecution(old, config)) {
+            if (retainedByScan(entry, choice)) {
+                selection = taskChoice({ ...choice, revision: config.revision });
+            } else if (old) {
+                if (old.config.revision === choice.revision) {
+                    if (sameExecution(old.config, config)) {
                         selection = taskChoice({ ...choice, revision: config.revision });
                     }
                 }

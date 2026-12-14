@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { codexEfforts, type CliCapabilities, type CliConfig, type CliModel, type CliProposal, type CliTemplate } from '../../shared/cli.js';
-import { executablePath, isLocalPath, modelId } from './config.js';
+import { executablePath, isLocalPath, maxCliModels, modelId } from './config.js';
 import { desktopLauncher } from './desktop-launchers.js';
 import { discoverableEntry } from './process.js';
 
@@ -112,7 +112,7 @@ function codexModels(capabilities: Record<string, CliCapabilities>): CliModel[] 
             capabilities[slug] = cachedCapabilities(item);
         }
 
-        if (models.length === 200) {
+        if (models.length === maxCliModels) {
             break;
         }
     }

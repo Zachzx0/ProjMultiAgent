@@ -133,6 +133,37 @@ async function lateUpdate(): Promise<void> {
     assert.equal(readFileSync(fixture.calls, 'utf8'), 'test-model\n');
 }
 
+async function migrateAfterScan(): Promise<void> {
+
+    using root = mkdtempDisposableSync(join(tmpdir(), 'codex scan before upgrade '));
+    const fixture = new DesktopFixture(root.path);
+    const { registry, service, binding } = fixture;
+    const previous = process.env;
+
+    try {
+        const home = root.path;
+        process.env = { ...previous, PATH: home, USERPROFILE: home, LOCALAPPDATA: home, APPDATA: home, ProgramFiles: home };
+        mkdirSync(join(home, '.codex'));
+        writeFileSync(join(home, '.codex', 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-6.3-astra' }] }));
+        registry.scan();
+        assert.equal(registry.get(binding.config.id).config.models.length, 2);
+        await service.initialize(signal);
+        const upgraded = registry.get(binding.config.id);
+        assert.equal(upgraded.config.executable, fixture.after);
+        assert.equal(upgraded.catalogBaseRevision, upgraded.config.revision);
+        assert.deepEqual(upgraded.verifications, []);
+        assert.equal(existsSync(fixture.calls), false);
+
+        const selected = await service.prepareBinding(binding, signal);
+        service.checkBinding(selected);
+        await service.prepareBinding(binding, signal);
+        assert.equal(readFileSync(fixture.calls, 'utf8'), 'test-model\n');
+        assert.equal(binding.config.models.length, 1);
+    } finally {
+        process.env = previous;
+    }
+}
+
 async function isolatedScan(): Promise<void> {
 
     using root = mkdtempDisposableSync(join(tmpdir(), 'codex scan '));
@@ -156,6 +187,7 @@ async function isolatedScan(): Promise<void> {
     }
 }
 
+test('扫描追加模型后升级桌面 Codex，旧任务仍可按需复验并恢复', migrateAfterScan);
 test('Codex 签名失败时保留原配置，仍能扫描其他 CLI', isolatedScan);
 test('桌面 Codex 迁移保留历史快照，并行首次执行只复验一次，不接受其他参数变化', migrateDesktop);
 test('执行前可恢复消失的入口，未通过签名检查不切换，模型不一致时暂停', lateUpdate);

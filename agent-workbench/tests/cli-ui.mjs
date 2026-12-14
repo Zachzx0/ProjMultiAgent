@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
@@ -18,6 +18,8 @@ const fixture = [
     "const args = process.argv.slice(2);",
     "if (args[0] === '--version') {",
     "    console.log('fixture 1.2.3');",
+    "} else if (args[0] === 'exec' && args[1] === '--help') {",
+    "    console.log('exec --skip-git-repo-check --sandbox --json --model');",
     "} else if (args[0] === '--help') {",
     "    console.log('usage: run --model --print --output-format --tools --resume');",
     "} else {",
@@ -634,6 +636,44 @@ async function interruptFromAnotherTab(page, url, calls) {
     await other.close();
 }
 
+async function checkCodexCatalog(page, dialog, root) {
+
+    const cache = join(root, '.codex', 'models_cache.json');
+    const old = { slug: 'gpt-6.2-astra', supported_reasoning_levels: [{ effort: 'high' }], service_tiers: [] };
+    mkdirSync(dirname(cache), { recursive: true });
+    const others = [{ slug: 'gpt-another' }, { slug: 'gpt-third' }];
+    writeFileSync(cache, JSON.stringify({ models: [old, ...others] }));
+    writeFileSync(join(root, 'codex.cmd'), shim);
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await page.reload();
+    await button(page, '新建任务').click();
+    await button(page, 'CLI 管理').click();
+    await button(dialog, '扫描本机').click();
+    const codex = dialog.getByRole('article', { name: 'Codex' });
+    await codex.getByText('本机就绪').waitFor();
+    await button(dialog, '关闭 CLI 管理').click();
+    const picker = page.locator('.picker');
+    await picker.locator('summary').click();
+    const selected = picker.getByRole('checkbox', { name: /gpt-6\.2-astra/ });
+    await selected.check();
+    await picker.getByLabel('能力等级').selectOption('high');
+    assert.equal(await picker.getByLabel('Fast 模式').isDisabled(), true);
+
+    const latest = { slug: 'gpt-6.3-astra' };
+    const updated = { ...old, service_tiers: [{ id: 'priority' }] };
+    writeFileSync(cache, JSON.stringify({ models: [latest, updated, latest] }));
+    await button(page, 'CLI 管理').click();
+    await button(dialog, '扫描本机').click();
+    await codex.getByText('共 4 个模型').waitFor();
+    await codex.getByText('OpenAI / gpt-6.3-astra').waitFor();
+    await button(dialog, '关闭 CLI 管理').click();
+    await picker.getByRole('checkbox', { name: /gpt-6\.3-astra/ }).waitFor();
+    assert.equal(await selected.isChecked(), true);
+    assert.equal(await picker.getByLabel('能力等级').inputValue(), 'high');
+    assert.equal(await picker.getByLabel('Fast 模式').isEnabled(), true);
+    assert.equal(await picker.getByText(/原配置 v/).count(), 0);
+}
+
 async function exercise(context, url, root, calls) {
 
     const writes = [];
@@ -666,6 +706,7 @@ async function exercise(context, url, root, calls) {
     await deleteConfig(page, dialog);
     await verifyConversation(page);
     assert.equal(writes.length, 3);
+    await checkCodexCatalog(page, dialog, root);
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\nbeta\nbeta\n');
 }
 

@@ -4,7 +4,7 @@ import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { SampleDirectory } from './workspace.js';
-import { choiceKey, chooseModel, sameExecution, taskOptions, type CliModel } from '../../shared/cli.js';
+import { choiceKey, chooseModel, compatibleExecution, sameExecution, taskOptions, type CliModel } from '../../shared/cli.js';
 import type { CliBinding, CliCheck, CliChoice, CliConfig, CliEntry, CliOverview, CliReceipt, Verification } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
 import { checkPair, failureMessage, verifyTarget, type Target } from './assessment.js';
@@ -288,7 +288,7 @@ export class CliService {
 
         if (entry.config.revision === config.revision) {
             entry = this.registry.relocateDesktop(config, path, check);
-        } else if (!sameExecution({ ...config, executable: path }, entry.config)) {
+        } else if (!compatibleExecution({ ...config, executable: path }, entry)) {
             throw new Problem(409, '检查期间 CLI 配置已修改，请刷新后重试。');
         }
 
@@ -298,9 +298,9 @@ export class CliService {
     private async desktopEntry(config: CliConfig, path: string, signal: AbortSignal): Promise<CliEntry> {
 
         let entry = this.registry.get(config.id);
-        const updated = { ...config, executable: path };
+        const updated = { ...config, executable: entry.config.executable };
 
-        if (!sameExecution(updated, { ...entry.config, executable: path })) {
+        if (!compatibleExecution(updated, entry)) {
             throw new Problem(409, 'CLI 调用配置已更改，请用当前配置重新提交需求。');
         }
 
@@ -402,7 +402,7 @@ export class CliService {
         const { config, verification } = binding;
         const entry = this.registry.get(config.id);
 
-        if (!sameExecution(config, entry.config)) {
+        if (!compatibleExecution(config, entry)) {
             throw new Problem(409, 'CLI 调用配置已更改，请用当前配置重新提交需求。');
         }
 

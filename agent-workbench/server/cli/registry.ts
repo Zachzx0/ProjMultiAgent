@@ -4,7 +4,7 @@ import { isAbsolute, join } from 'node:path';
 import type { CliCheck, CliConfig, CliEntry, CliModel, CliOverview, CliProposal, CliTemplate, Verification } from '../../shared/cli.js';
 import { sameExecution } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
-import { validateConfig } from './config.js';
+import { maxCliModels, validateConfig } from './config.js';
 import { discoverableEntry } from './process.js';
 import { cliTemplates, locate, propose, searchDirectories } from './templates.js';
 
@@ -147,13 +147,76 @@ function readEntries(path: string): CliEntry[] {
                 validateVerification(config, result);
             }
 
-            entries.push({ config, check: item.check, verifications: item.verifications });
+            const entry: CliEntry = { config, check: item.check, verifications: item.verifications };
+            const base = item.catalogBaseRevision;
+
+            if (base !== undefined) {
+                if (config.template !== 'codex') {
+                    throw new Error();
+                }
+
+                if (!Number.isSafeInteger(base)) {
+                    throw new Error();
+                }
+
+                if (    base < 1
+                    ||  base > config.revision) {
+                    throw new Error();
+                }
+
+                entry.catalogBaseRevision = base;
+            }
+
+            entries.push(entry);
         }
     } catch {
         throw new Problem(500, '无法读取 CLI 配置，请备份并检查 Saved/Core/cli-configs.json。');
     }
 
     return entries;
+}
+
+function appendCodexModels(overview: CliOverview, excluded: Set<string>): boolean {
+
+    let bChanged = false;
+
+    for (const template of overview.templates) {
+        if (template.key !== 'codex') {
+            continue;
+        }
+
+        for (const entry of overview.entries) {
+            const { config } = entry;
+
+            if (config.template !== 'codex') {
+                continue;
+            }
+
+            if (excluded.has(config.executable.toLowerCase())) {
+                continue;
+            }
+
+            const models = [...config.models];
+
+            for (const model of template.config.models) {
+                if (models.length >= maxCliModels) {
+                    break;
+                }
+
+                if (!models.some(sameModel.bind(null, model))) {
+                    models.push({ ...model });
+                }
+            }
+
+            if (models.length > config.models.length) {
+                entry.catalogBaseRevision ??= config.revision;
+                entry.config = validateConfig({ ...config, models, revision: config.revision + 1 });
+                bChanged = true;
+            }
+        }
+    }
+
+    return bChanged;
 }
 
 function discover(entries: CliEntry[], templates: CliTemplate[], excluded = new Set<string>()): void {
@@ -236,9 +299,11 @@ export class CliRegistry {
 
         const overview = this.overview();
         const size = overview.entries.length;
+        const bAddedModels = appendCodexModels(overview, excluded);
         discover(overview.entries, overview.templates, excluded);
 
-        if (overview.entries.length !== size) {
+        if (    bAddedModels
+            ||  overview.entries.length !== size) {
             this.write(overview.entries);
         }
 
@@ -262,6 +327,10 @@ export class CliRegistry {
             if (sameExecution(original.config, config)) {
                 entry.check = original.check;
                 entry.verifications = original.verifications;
+
+                if (original.catalogBaseRevision !== undefined) {
+                    entry.catalogBaseRevision = original.catalogBaseRevision;
+                }
             }
 
             entries[entries.indexOf(original)] = entry;
@@ -301,6 +370,12 @@ export class CliRegistry {
 
         // 原子保存路径与对应的本机检查。新程序不能沿用旧程序的模型回执。
         entry.config = validateConfig({ ...entry.config, executable, revision: source.revision + 1 });
+
+        // 保留任务快照所需的追加记录，草稿只能从新路径的版本起自动更新。
+        if (entry.catalogBaseRevision !== undefined) {
+            entry.catalogBaseRevision = entry.config.revision;
+        }
+
         entry.check = check;
         entry.verifications = [];
         this.write(entries);
@@ -330,6 +405,7 @@ export class CliRegistry {
         if (detected) {
             // 默认模型与检查结果一起持久化，不允许旧模型的验证结果跨配置沿用。
             entry.config = validateConfig({ ...detected, id, revision: revision + 1 });
+            delete entry.catalogBaseRevision;
             entry.verifications = [];
         } else if (!check.bReady) {
             entry.verifications = [];

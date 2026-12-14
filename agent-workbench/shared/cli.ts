@@ -57,6 +57,9 @@ export interface Verification extends CliModel {
 export interface CliEntry {
     config: CliConfig;
 
+    // 从此版本起仅扫描追加过 Codex 模型，旧草稿仍可沿用原选择。
+    catalogBaseRevision?: number;
+
     check: CliCheck;
 
     verifications: Verification[];
@@ -233,6 +236,23 @@ function executionKey(config: CliConfig): string {
 export function sameExecution(left: CliConfig, right: CliConfig): boolean {
 
     return executionKey(left) === executionKey(right);
+}
+
+// 运行中的任务仍使用自己的快照。仅允许 Codex 清单末尾新增模型，手动保存仍做完整比较。
+export function compatibleExecution(previous: CliConfig, entry: CliEntry): boolean {
+
+    const current = entry.config;
+    let compared = current;
+
+    if (previous.template === 'codex') {
+        if (entry.catalogBaseRevision !== undefined) {
+            if (current.models.length > previous.models.length) {
+                compared = { ...current, models: current.models.slice(0, previous.models.length) };
+            }
+        }
+    }
+
+    return sameExecution(previous, compared);
 }
 
 export function agentName(config: CliConfig, selection: CliModel): string {

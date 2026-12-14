@@ -114,6 +114,33 @@ export class Catalog extends Component<CatalogProps> {
         errors: new Map<string, string>()
     };
 
+    public componentDidUpdate(previous: CatalogProps): void {
+
+        if (previous.entries !== this.props.entries) {
+            const expanded = new Set(this.state.expanded);
+
+            for (const entry of this.props.entries) {
+                if (entry.catalogBaseRevision === undefined) {
+                    continue;
+                }
+
+                for (const old of previous.entries) {
+                    if (old.config.id === entry.config.id) {
+                        if (old.config.models.length < entry.config.models.length) {
+                            expanded.add(entry.config.id);
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            if (expanded.size !== this.state.expanded.size) {
+                this.setState({ expanded });
+            }
+        }
+    }
+
     private toggle(key: string): void {
 
         this.setState({ selected: toggled(this.state.selected, key) });

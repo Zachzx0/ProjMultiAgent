@@ -2,6 +2,7 @@ import { win32 } from 'node:path';
 import type { CliConfig, CliModel } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
 
+export const maxCliModels = 200;
 const templates = ['codex', 'claude', 'gemini', 'antigravity', 'codebuddy', 'dsh', 'custom'];
 const formats = ['codex', 'claude', 'gemini', 'json', 'text', 'dsh'];
 const shells = /^(?:cmd|command|powershell(?:_ise)?|pwsh|wscript|cscript|mshta|wsl|bash|sh|zsh|fish|dash|nu|node|npm|npx|bun|deno|py|pythonw?[\d.]*|ruby|perl|php|javaw?|runas|sudo|rundll32|regsvr32|msiexec|schtasks|wmic|curl|wget|ssh|git)$/i;
@@ -126,8 +127,8 @@ function readModels(value: unknown): CliModel[] {
         throw new Problem(400, '模型列表应为数组。');
     }
 
-    if (value.length > 200) {
-        throw new Problem(400, '模型列表最多 200 项。');
+    if (value.length > maxCliModels) {
+        throw new Problem(400, '模型列表最多 ' + maxCliModels + ' 项。');
     }
 
     const models: CliModel[] = [];
