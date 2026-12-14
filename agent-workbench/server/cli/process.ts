@@ -1,9 +1,10 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { lstatSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { executablePath, isLocalPath } from './config.js';
 import { failureMessage } from './decode.js';
+import { desktopHarnessCommand, desktopLauncher, forwardedLauncher, readLauncher } from './desktop-launchers.js';
 
 interface Command {
     file: string;
@@ -112,34 +113,70 @@ function harnessCommand(source: string, args: string[]): Command {
     return { file: process.execPath, args: ['--import', url, script, ...args], env };
 }
 
-function resolveCommand(path: string, args: string[]): Command {
+interface ResolvedCommand extends Command {
+    entry: string;
+}
+
+function resolveCommand(path: string, args: string[]): ResolvedCommand {
 
     let command: Command;
+    let entry: string;
+    let source = '';
 
     try {
-        const file = executablePath(path);
+        entry = executablePath(path);
 
-        if (extname(file).toLowerCase() === '.cmd') {
-            if (statSync(file).size > 65536) {
-                throw new Error();
+        if (extname(entry).toLowerCase() === '.cmd') {
+            source = readLauncher(entry);
+            const target = forwardedLauncher(entry, source);
+
+            if (target !== entry) {
+                entry = target;
+
+                if (extname(entry).toLowerCase() === '.cmd') {
+                    source = readLauncher(entry);
+                }
             }
-
-            // Extract only known entry points. Never execute the batch source.
-            const source = readFileSync(file, 'utf8');
-
-            if (basename(file).toLowerCase() === 'dsh.cmd') {
-                command = harnessCommand(source, args);
-            } else {
-                command = npmCommand(file, source, args);
-            }
-        } else {
-            command = { file, args, env: process.env };
         }
-    } catch {
-        throw new Error('CLI 路径不可用，需要本地 .exe 或标准 npm .cmd');
+
+        // 只提取已知入口，绝不交给命令解释器执行。
+        if (extname(entry).toLowerCase() === '.exe') {
+            command = { file: entry, args, env: process.env };
+        } else if (entry.toLowerCase() === desktopLauncher('dsh').toLowerCase()) {
+            command = desktopHarnessCommand(entry, source, args);
+        } else if (basename(entry).toLowerCase() === 'dsh.cmd') {
+            command = harnessCommand(source, args);
+        } else {
+            command = npmCommand(entry, source, args);
+        }
+    } catch (error) {
+        if (error instanceof Error) {
+            if (error.message.startsWith('CLI 路径不可用')) {
+                throw error;
+            }
+
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+                throw new Error('CLI 路径不可用，找不到启动文件或其依赖，请核对安装目录');
+            }
+        }
+
+        throw new Error('CLI 路径不可用，无法识别启动脚本，请选择本机 .exe、标准 npm 或受支持的桌面版入口');
     }
 
-    return command;
+    return { ...command, entry };
+}
+
+export function discoverableEntry(path: string): string {
+
+    let entry = '';
+
+    try {
+        entry = resolveCommand(path, []).entry;
+    } catch {
+        // 单个失效的包装脚本不应挡住后续目录中的可用入口。
+    }
+
+    return entry;
 }
 
 function launchMessage(error: unknown, cwd: string): string {

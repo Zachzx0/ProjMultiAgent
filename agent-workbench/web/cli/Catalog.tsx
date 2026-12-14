@@ -45,7 +45,9 @@ function localStatus(entry: CliEntry): ReactElement {
     const { check } = entry;
     let status = <small className="cli-tag">本机待检查</small>;
 
-    if (check.checkedAt) {
+    if (check.bNeedsConfiguration) {
+        status = <small className="cli-tag">已识别，参数待配置</small>;
+    } else if (check.checkedAt) {
         const text = check.bReady ? '本机就绪' : '检查失败';
         const tone = check.bReady ? 'cli-tag ok' : 'cli-tag failed';
         status = <small className={tone}>{text}</small>;

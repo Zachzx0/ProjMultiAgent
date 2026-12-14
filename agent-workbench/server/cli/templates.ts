@@ -2,6 +2,8 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { codexEfforts, type CliCapabilities, type CliConfig, type CliModel, type CliProposal, type CliTemplate } from '../../shared/cli.js';
 import { executablePath, isLocalPath, modelId } from './config.js';
+import { desktopLauncher } from './desktop-launchers.js';
+import { discoverableEntry } from './process.js';
 
 function cacheRows(): unknown[] {
 
@@ -251,8 +253,11 @@ function findFile(name: string, directories: string[]): string {
 
             if (file !== undefined) {
                 if (file.isFile()) {
-                    found = path;
-                    break;
+                    found = discoverableEntry(path);
+
+                    if (found) {
+                        break;
+                    }
                 }
             }
         } catch {
@@ -275,6 +280,12 @@ export function locate(template: CliTemplate, directories: string[], bSystem = t
             if (bSystem) {
                 if (template.key === 'codex') {
                     found = desktopCodex();
+                } else {
+                    const path = desktopLauncher(template.key);
+
+                    if (path) {
+                        found = findFile(win32.basename(path), [win32.dirname(path)]);
+                    }
                 }
             }
         }

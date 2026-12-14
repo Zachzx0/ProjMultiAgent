@@ -12,7 +12,9 @@ export function failureMessage(details: string, fallback: string): string {
 
     let message = fallback;
 
-    if (/not logged in|unauthenticated|unauthorized|authentication (?:required|failed)|invalid[_ ]api[_ ]key|please (?:sign|log) in|未登录/i.test(details)) {
+    if (/DEEPSEEK_API_KEY (?:is )?(?:missing|required|not set|undefined)|(?:missing|set) DEEPSEEK_API_KEY\b/i.test(details)) {
+        message = 'CLI 缺少 DeepSeek 凭据，请在启动工作台的环境中设置 DEEPSEEK_API_KEY';
+    } else if (/not logged in|unauthenticated|unauthorized|authentication (?:required|failed)|invalid[_ ]api[_ ]key|please (?:sign|log) in|未登录/i.test(details)) {
         message = 'CLI 尚未登录或凭据无效';
     } else if (/quota|insufficient[_ ]credits|rate[_ ]limit|usage limit|额度不足/i.test(details)) {
         message = 'CLI 额度不足或请求过于频繁';

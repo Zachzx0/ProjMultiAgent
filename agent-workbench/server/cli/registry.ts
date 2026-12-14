@@ -5,6 +5,7 @@ import type { CliCheck, CliConfig, CliEntry, CliModel, CliOverview, CliProposal,
 import { sameExecution } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
 import { validateConfig } from './config.js';
+import { discoverableEntry } from './process.js';
 import { cliTemplates, locate, propose, searchDirectories } from './templates.js';
 
 export { validateConfig };
@@ -23,7 +24,16 @@ function sameModel(left: CliModel, right: CliModel): boolean {
 
 function samePath(path: string, entry: CliEntry): boolean {
 
-    return entry.config.executable.toLowerCase() === path.toLowerCase();
+    const saved = entry.config.executable;
+    let bSame = saved.toLowerCase() === path.toLowerCase();
+
+    if (!bSame) {
+        if (/\\(?:agy|dsh)\.cmd$/i.test(saved)) {
+            bSame = discoverableEntry(saved).toLowerCase() === path.toLowerCase();
+        }
+    }
+
+    return bSame;
 }
 
 function requireEntry(entries: CliEntry[], id: string): CliEntry {
@@ -56,6 +66,12 @@ function current(entries: CliEntry[], id: string, revision: number): CliEntry {
 }
 
 function validateReceipt(receipt: CliCheck): void {
+
+    if (receipt.bNeedsConfiguration !== undefined) {
+        if (typeof receipt.bNeedsConfiguration !== 'boolean') {
+            throw new Error();
+        }
+    }
 
     if (typeof receipt.bReady !== 'boolean' || typeof receipt.version !== 'string') {
         throw new Error();

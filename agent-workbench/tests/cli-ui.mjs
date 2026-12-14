@@ -124,6 +124,12 @@ async function configure(dialog, root) {
     const original = dialog.getByRole('article', { name: '手工入口' });
     await original.getByText(/尚未绑定模型/).waitFor();
     await button(original, '编辑').click();
+    await dialog.getByLabel('内置模板').selectOption('dsh');
+    await button(dialog, '保存配置').click();
+    await button(original, '本机检查').click();
+    await original.getByText('已识别，参数待配置').waitFor();
+    await original.getByText(/1\.2\.3.*\{model\}/).waitFor();
+    await button(original, '编辑').click();
     await dialog.getByLabel('内置模板').selectOption('claude');
     await dialog.getByLabel('CLI 名称').fill('测试入口');
 

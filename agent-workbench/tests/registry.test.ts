@@ -50,6 +50,10 @@ function verifyDiscovery(root: string, registry: CliRegistry): void {
     const edited = registry.save({ ...first.config, name: '保留改名', models: [named] });
     assert.deepEqual(edited.config.models, [named]);
     writeFileSync(join(root, 'codebuddy.cmd'), 'not a real CLI');
+    assert.deepEqual(registry.scan().entries, [edited]);
+    mkdirSync(join(root, 'node_modules'));
+    writeFileSync(join(root, 'node_modules', 'buddy.js'), '');
+    writeFileSync(join(root, 'codebuddy.cmd'), '"%_prog%" "%dp0%\\node_modules\\buddy.js" %*');
     assert.deepEqual(new CliRegistry(root).overview().entries, [edited]);
 
     const scan = registry.scan();
@@ -103,7 +107,9 @@ function desktopWithoutPath(): void {
     writeFileSync(join(old, 'codex.exe'), '');
     utimesSync(join(old, 'codex.exe'), 1000, 1000);
     writeFileSync(join(latest, 'codex.exe'), '');
-    writeFileSync(join(root, 'codex.cmd'), '');
+    mkdirSync(join(root, 'node_modules'));
+    writeFileSync(join(root, 'node_modules', 'codex.js'), '');
+    writeFileSync(join(root, 'codex.cmd'), '"%_prog%" "%dp0%\\node_modules\\codex.js" %*');
     isolated(root, verifyDesktop.bind(null, root, join(latest, 'codex.exe')));
 }
 

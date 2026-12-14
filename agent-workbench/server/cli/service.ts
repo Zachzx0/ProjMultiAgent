@@ -109,9 +109,7 @@ function checkMapping(config: CliConfig, help: string): string {
 
     let message = '';
 
-    if (!config.runArgs.includes('{model}')) {
-        message = '尚未配置包含 {model} 的非交互命令。';
-    } else if (missing.size > 0) {
+    if (missing.size > 0) {
         message = '本机帮助未列出 ' + Array.from(missing).join('、') + '，请核对参数。';
     }
 
@@ -132,9 +130,14 @@ async function inspect(config: CliConfig, signal: AbortSignal): Promise<CliCheck
             throw new Problem(422, '未能识别 CLI 版本号。');
         }
 
-        const issue = checkMapping(config, help);
-        result.bReady = issue === '';
-        result.message = issue || '程序版本、帮助和运行选项已核对。';
+        if (!config.runArgs.includes('{model}')) {
+            result.bNeedsConfiguration = true;
+            result.message = '已读取版本和帮助。请配置能用 {model} 指定模型的非交互命令，再进行验证。';
+        } else {
+            const issue = checkMapping(config, help);
+            result.bReady = issue === '';
+            result.message = issue || '程序版本、帮助和运行选项已核对。';
+        }
     } catch (error) {
         signal.throwIfAborted();
         result.message = failureMessage(error);

@@ -33,6 +33,8 @@ export interface CliConfig {
 export interface CliCheck {
     bReady: boolean;
 
+    bNeedsConfiguration?: boolean;
+
     version: string;
 
     message: string;
