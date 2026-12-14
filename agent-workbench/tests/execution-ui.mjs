@@ -385,6 +385,77 @@ async function acceptInstruction(dialog) {
     await dialog.accept();
 }
 
+async function sendReminderPreview(sequence, route) {
+
+    const entries = [];
+    const now = Date.now();
+
+    for (const reminderMinutes of [10, 30, 60, 120]) {
+        const startedAt = now - (reminderMinutes * 60000);
+        const timing = { startedAt, lastActivityAt: 0, reminderMinutes };
+        entries.push({ name: `成员 ${reminderMinutes}`, text: '', timing });
+    }
+
+    const finished = { ...entries[0].timing, finishedAt: now };
+    entries.push({ name: '已完成成员', text: '', timing: finished });
+
+    await route.fulfill({
+        contentType: 'text/event-stream',
+        body: `event: output\ndata: ${JSON.stringify({ sequence, entries })}\n\n`
+    });
+}
+
+async function sendReminderFeed(taskId, route) {
+
+    const reminders = [
+        { taskId, name: '长任务测试模型', minutes: 60 },
+        { taskId: '', name: '手动验证模型', minutes: 30 }
+    ];
+    await route.fulfill({
+        contentType: 'text/event-stream',
+        body: `event: ready\ndata: {}\n\nevent: reminders\ndata: ${JSON.stringify(reminders)}\n\n`
+    });
+}
+
+async function verifyReminderPreview(page, preview) {
+
+    const response = await page.request.get(new URL('/api/tasks', page.url()).href);
+    const [task] = await response.json();
+    const stream = '**/api/tasks/*/stream';
+    const feed = '**/api/events';
+    const handler = sendReminderPreview.bind(null, task.sequence);
+    const notices = sendReminderFeed.bind(null, task.id);
+    await page.route(stream, handler);
+    await page.route(feed, notices);
+    await page.reload();
+    await preview.getByText('已完成成员').waitFor();
+
+    const reminders = preview.locator('.silence-reminder');
+    assert.equal(await reminders.count(), 4);
+
+    for (const duration of ['10 分钟', '30 分钟', '1 小时', '2 小时']) {
+        await preview.getByText(`连续无有效输出已满 ${duration}，模型可能仍在工作，不会自动中断。`).waitFor();
+    }
+
+    const banner = page.locator('.surface > .model-reminders');
+    await banner.getByText('长任务测试模型 连续无有效输出已满 1 小时，仍在等待回复。').waitFor();
+    assert.equal(await banner.getByRole('button').innerText(), '「' + task.title + '」');
+    assert.match(await page.title(), /2 个模型等待输出.*1 小时/);
+    assert.deepEqual(await page.evaluate(fitsViewport), []);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await button(page, '切换侧栏').click();
+    await button(page, 'CLI 管理').click();
+    const dialog = page.getByRole('dialog', { name: 'CLI 管理' });
+    await dialog.getByText('手动验证模型 连续无有效输出已满 30 分钟，仍在等待回复。').waitFor();
+    assert.doesNotMatch(await dialog.innerText(), /长任务测试模型/);
+    await button(dialog, '关闭 CLI 管理').click();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await preview.getByText('连续无有效输出满 30 分钟时提醒').waitFor();
+    await preview.getByText('收到新输出前不再提醒').waitFor();
+    await page.unroute(stream, handler);
+    await page.unroute(feed, notices);
+}
+
 async function replan(page, gate, target) {
 
     const preview = page.locator('.live-output');
@@ -394,10 +465,15 @@ async function replan(page, gate, target) {
     await page.locator('.execution').getByText('自动修复 · 0 / 2 轮').waitFor();
     const timing = preview.locator('.run-timing');
     assert.match(await timing.innerText(), /已运行.*上次输出距今/s);
-    assert.match(await timing.innerText(), /总时限 30 分钟.*无输出时限 10 分钟/s);
+    assert.match(await timing.innerText(), /连续无有效输出满 10 分钟时提醒/);
+    assert.doesNotMatch(await timing.innerText(), /时限|超时/);
     assert.doesNotMatch(await log.innerText(), /初版正在起草/);
+    await verifyReminderPreview(page, preview);
     await page.reload();
     await preview.getByText('初版正在起草').waitFor();
+    assert.equal(await preview.locator('.silence-reminder').count(), 0);
+    assert.equal(await page.locator('.surface > .model-reminders').innerText(), '');
+    assert.doesNotMatch(await page.title(), /模型等待输出/);
     assert.match(await timing.innerText(), /已运行.*上次输出距今/s);
     await page.getByLabel('追加需求', { exact: true }).fill('改写为 43。');
     page.once('dialog', acceptInstruction);

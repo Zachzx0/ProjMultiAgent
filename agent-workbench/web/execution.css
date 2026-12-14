@@ -45,6 +45,7 @@
     font-variant-numeric: tabular-nums;
 }
 .run-timing span:first-child { color: var(--accent); }
+.run-timing .silence-reminder { flex-basis: 100%; color: var(--warm); }
 .live-output pre, .git-diff { max-height: 20dvh; overflow: auto; width: 100%; }
 .git-panel { min-width: 0; }
 .git-panel .error { width: 100%; }

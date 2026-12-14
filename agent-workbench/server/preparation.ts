@@ -71,7 +71,7 @@ function resultMessage(binding: CliBinding): string {
 }
 
 export class TaskPreparation {
-    public readonly output = new ExecutionOutput();
+    public readonly output: ExecutionOutput;
 
     private readonly controller = new AbortController();
 
@@ -94,6 +94,7 @@ export class TaskPreparation {
         lifetime: AbortSignal
     ) {
 
+        this.output = new ExecutionOutput(task.id);
         this.signal = AbortSignal.any([lifetime, this.controller.signal]);
         this.output.advance(task.sequence, true);
         this.completion = setImmediate().then(this.verify.bind(this));

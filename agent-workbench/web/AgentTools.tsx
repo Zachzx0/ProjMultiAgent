@@ -2,6 +2,7 @@ import { Component, createRef, type ChangeEvent, type ReactElement, type Synthet
 import type { CliOverview } from '../shared/cli';
 import type { TaskSnapshot } from '../shared/contracts';
 import { contactAgent, errorText, request } from './api';
+import { ModelReminders } from './ModelReminders';
 import { findTarget, membersOf, modelsOf, parseCommand, roleName, type Command, type Target } from './AgentCommand';
 
 interface Props {
@@ -284,6 +285,7 @@ export class AgentTools extends Component<Props> {
 
         return <dialog ref={this.dialog} className="agent-dialog" aria-labelledby="agent-title" onCancel={this.cancel.bind(this)}>
             <h2 id="agent-title">{bTeam ? '角色/模型管理' : title}</h2>
+            <ModelReminders />
             {text && <blockquote>{text}</blockquote>}
             <fieldset disabled={bSaving}>
                 {bTeam && <div>

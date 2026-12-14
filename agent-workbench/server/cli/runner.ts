@@ -1,4 +1,4 @@
-import type { CliConfig, CliModel, CliOptions } from '../../shared/cli.js';
+import { describeAgent, type CliConfig, type CliModel, type CliOptions } from '../../shared/cli.js';
 import { cliLimits, type CliLimits } from '../../shared/timeouts.js';
 import { antigravityModel } from './agy-session.js';
 import { codexModel } from './codex.js';
@@ -9,11 +9,11 @@ import { dshSessionModel } from './dsh-session.js';
 import { SampleDirectory } from './workspace.js';
 import { validateOptions } from './options.js';
 import { execute, executeCaptured, type OutputSink } from './process.js';
+import { SilenceWatch, type ModelActivity } from './silence.js';
 
 export type { CliResult } from './decode.js';
 
-export interface RunLimits extends CliLimits {
-    onActivity?: () => void;
+export interface RunLimits extends CliLimits, ModelActivity {
 }
 
 interface RunOptions extends CliOptions {
@@ -127,8 +127,11 @@ export async function runCli(
     }
 
     const start = Date.now();
+    using watch = new SilenceWatch(describeAgent(config, model), limits);
+
+    // 旧调用方可能仍传入正数时限。模型调用只保留活动通知。
     const { output, diagnostics } = await executeCaptured(
-        config.executable, expanded, cwd, input, signal, limits.totalMs, onOutput, limits.idleMs, limits.onActivity
+        config.executable, expanded, cwd, input, signal, 0, onOutput, 0, watch.activity.bind(watch)
     );
     let result: CliResult;
 

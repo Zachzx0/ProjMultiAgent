@@ -100,12 +100,9 @@ export async function verifyTarget(
         await using folder = new SampleDirectory('check');
         const marker = randomUUID();
         const prompt = 'Output exactly this token as plain text without quotes, tools or commentary: ' + marker;
-        const monitoring: RunLimits = { ...limits };
-
-        if (output) {
-            // 验证只推送时间，不展示校验码或其他 CLI 输出。
-            monitoring.onActivity = output.verification(limits);
-        }
+        // 验证只推送时间和提醒，不展示校验码或其他 CLI 输出。
+        using preview = output && output.verification(limits);
+        const monitoring: RunLimits = preview ? preview.monitoring() : limits;
 
         const result = await runCli(target.config, target.choice, folder.path, prompt, '', signal, undefined, {}, monitoring);
 

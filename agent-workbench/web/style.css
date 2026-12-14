@@ -136,6 +136,21 @@ nav { min-height: 0; flex: 1; overflow: auto; }
 aside footer { display: flex; border-top: 1px solid var(--border); padding: 10px; gap: 5px; }
 .settings { flex: 1; gap: 8px; padding: 10px; font-size: 13px; color: #c6cccd; }
 .surface { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.model-reminders:empty { display: none; }
+.model-reminders:not(:empty) {
+    max-height: 22vh;
+    overflow: auto;
+    padding: 8px 18px;
+    color: var(--warm);
+    background: #382f25;
+    border-bottom: 1px solid #5c4932;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.model-reminders > div { display: flex; align-items: baseline; gap: 7px; }
+.model-reminders svg { flex: none; align-self: flex-start; margin-top: 2px; }
+.model-reminders button { padding: 0; text-decoration: underline; overflow-wrap: anywhere; }
 .bar {
     display: flex;
     position: relative;
@@ -221,14 +236,8 @@ dialog::backdrop { background: #080a0bb5; }
 .setting-row input { width: 82px; padding: 7px 10px; }
 .workflow-settings { width: min(508px, calc(100% - 28px)); padding: clamp(14px, 4vw, 24px); }
 .workflow-settings .description, .workflow-settings .cli-link { margin-bottom: 10px; }
-.workflow-settings fieldset { min-width: 0; margin: 20px 0 0; border: 0; padding: 0; }
-.workflow-settings legend { padding: 0; font-weight: 600; }
-.timeout-fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
-    gap: 8px 24px;
-}
-.timeout-fields .setting-row { margin: 0; }
+.workflow-settings .reminder-policy { margin-top: 20px; }
+.reminder-policy .description { margin-top: 6px; line-height: 1.6; }
 @media (max-width: 950px) {
     .page { width: calc(100% - 54px); margin-top: 24px; }
     .intro img { width: 162px; }

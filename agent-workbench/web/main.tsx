@@ -1,7 +1,7 @@
 import { Component, createRef, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PanelLeft, PencilLine, RotateCw } from 'lucide-react';
-import type { TaskSnapshot } from '../shared/contracts';
+import { reminderDuration, type ModelReminder, type TaskSnapshot } from '../shared/contracts';
 import { errorText, loadTask, loadTasks } from './api';
 import { Editor, isNewTask } from './Editor';
 import { recoverDrafts, saveSeparateDraft } from './DraftBackup';
@@ -9,6 +9,7 @@ import { Sidebar } from './Sidebar';
 import { Details, Members } from './Details';
 import { statusLabel } from './TaskProgress';
 import { SettingsDialog } from './SettingsDialog';
+import { ModelReminders, ReminderContext } from './ModelReminders';
 import './style.css';
 import { CliManager } from './cli/CliManager';
 
@@ -18,6 +19,8 @@ function emptyTask(): TaskSnapshot {
 }
 
 class Workbench extends Component {
+    private readonly pageTitle = document.title;
+
     private readonly feed = new EventSource('/api/events');
 
     private readonly main = createRef<HTMLElement>();
@@ -36,6 +39,7 @@ class Workbench extends Component {
 
     public state = {
         tasks: [] as Awaited<ReturnType<typeof loadTasks>>,
+        reminders: [] as ModelReminder[],
         remaining: [] as Awaited<ReturnType<typeof recoverDrafts>>,
         bCopying: false,
         task: emptyTask(),
@@ -58,6 +62,7 @@ class Workbench extends Component {
 
         this.feed.addEventListener('ready', this.connected.bind(this));
         this.feed.addEventListener('change', this.changed.bind(this));
+        this.feed.addEventListener('reminders', this.reminded.bind(this));
         this.feed.onerror = this.disconnected.bind(this);
         window.addEventListener('beforeunload', this.warn);
         void this.refresh();
@@ -67,6 +72,7 @@ class Workbench extends Component {
 
         window.removeEventListener('beforeunload', this.warn);
         this.feed.close();
+        document.title = this.pageTitle;
     }
 
     private warn(event: BeforeUnloadEvent): void {
@@ -79,8 +85,28 @@ class Workbench extends Component {
 
     private connected(): void {
 
-        this.setState({ bOnline: true });
+        document.title = this.pageTitle;
+        this.setState({ bOnline: true, reminders: [] });
         void this.refresh();
+    }
+
+    private reminded(event: MessageEvent<string>): void {
+
+        const reminders: ModelReminder[] = JSON.parse(event.data);
+        let prefix = '';
+
+        if (reminders.length > 0) {
+            let longest = 0;
+
+            for (const reminder of reminders) {
+                longest = Math.max(longest, reminder.minutes);
+            }
+
+            prefix = '【' + reminders.length + ' 个模型等待输出 · 最长已满 ' + reminderDuration(longest) + '】';
+        }
+
+        document.title = prefix + this.pageTitle;
+        this.setState({ reminders });
     }
 
     private disconnected(): void {
@@ -367,7 +393,7 @@ class Workbench extends Component {
         const { bSidebar, bSettings, bOnline, tasks, task, error } = this.state;
         const [backup] = this.state.remaining;
 
-        return <div className={bSidebar ? 'app expanded' : 'app'}>
+        return <ReminderContext value={this.state.reminders}><div className={bSidebar ? 'app expanded' : 'app'}>
             <Sidebar tasks={tasks} activeId={task.id} choose={this.choose.bind(this)}
                 showCli={this.openCli.bind(this)}
                 showSettings={this.openSettings.bind(this)} onClose={this.toggleSidebar.bind(this)} />
@@ -382,6 +408,7 @@ class Workbench extends Component {
                         <i /><span>{bOnline ? '本地服务在线' : '正在连接'}</span>
                     </span>
                 </header>
+                <ModelReminders tasks={tasks} choose={this.choose.bind(this)} />
                 <main ref={this.main} className={this.isEditor() ? '' : 'conversation'}>
                     {backup && <div className="global recovery" role="status">
                         <span>关页前的「{backup.form.title || '未命名需求'}」与当前版本不同，已保留本地副本。</span>
@@ -396,7 +423,7 @@ class Workbench extends Component {
             </div>
             {bSettings && <SettingsDialog close={this.closeSettings.bind(this)} showCli={this.openCli.bind(this)} />}
             {this.state.bCli && <CliManager close={this.closeCli.bind(this)} />}
-        </div>;
+        </div></ReminderContext>;
     }
 }
 

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { codexModel } from '../server/cli/codex.js';
 import { decodeOutput } from '../server/cli/decode.js';
@@ -27,11 +27,10 @@ const fixture = [
     "    console.log('usage');",
     "} else if (args[0] === 'hang') {",
     "    setInterval(console.log, 60000);",
-    "} else if (args[0] === 'pulse') {",
-    "    setInterval(console.log, 75, 'progress');",
-    "} else if (args[0] === 'noise') {",
-    "    setInterval(console.error, 75, 'secret credential');",
-    "    setInterval(console.log, 75, '   ');",
+    "} else if (args[0] === 'delayed') {",
+    "    console.error('diagnostic');",
+    "    console.log('   ');",
+    "    setTimeout(console.log, 200, JSON.stringify({text:'done',sessionId:randomUUID(),model:'mock'}));",
     "} else if (args[0] === 'tree') {",
     "    const child = require('node:child_process').spawn(process.execPath, [__filename, 'hang'], {",
     "        stdio: 'ignore', windowsHide: true",
@@ -332,6 +331,7 @@ async function boundRuns(): Promise<void> {
     await assert.rejects(execute(executable, ['fail'], root.path, '', signal, 5000), /^Error: CLI 执行失败（退出码 4）$/);
     await assert.rejects(execute(executable, ['flood'], root.path, '', signal, 5000), /大小/);
     await assert.rejects(execute(executable, ['hang'], root.path, '', signal, 250), /CLI 运行超时（总时限 250 毫秒/);
+    await assert.rejects(execute(executable, ['hang'], root.path, '', signal, 5000, false, undefined, 250), /空闲时限 250 毫秒/);
     await assert.rejects(execute(executable, ['hang'], root.path, '', AbortSignal.abort(), 5000), /取消/);
 
     const output = await execute(executable, ['unauthorized'], root.path, '', signal, 5000);
@@ -511,26 +511,59 @@ async function reviewAntigravityPlan(): Promise<void> {
     }
 }
 
-async function verifyTimeouts(): Promise<void> {
+async function verifyUnlimitedModel(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
     const config = prepare(root.path);
-    const limits = { totalMs: 2200, idleMs: 1100 };
+    const onActivity = mock.fn();
+    const onOutput = mock.fn(hasActivity);
+    const limits = { totalMs: 100, idleMs: 50, onActivity };
 
     assert.equal(hasActivity(Buffer.from('  进度\n'), false), true);
     assert.equal(hasActivity(Buffer.from('  \t\r\n'), false), false);
     assert.equal(hasActivity(Buffer.from('secret credential'), true), false);
 
-    config.runArgs[0] = 'pulse';
-    const active = runCli(config, model, root.path, 'a', '', signal, undefined, {}, limits);
-    const noisyConfig = { ...config, runArgs: ['noise', ...config.runArgs.slice(1)] };
-    const noisy = runCli(noisyConfig, model, root.path, 'b', '', signal, undefined, {}, limits);
-    const details = ' 毫秒，已运行 [0-9]+ 毫秒，连续无有效标准输出 [0-9]+ 毫秒）$';
+    config.runArgs[0] = 'delayed';
+    const result = await runCli(config, model, root.path, 'a', '', signal, onOutput, {}, limits);
+    assert.equal(result.text, 'done');
+    assert.ok(onOutput.mock.callCount() >= 2);
+    assert.equal(onActivity.mock.callCount(), 1);
 
-    await Promise.all([
-        assert.rejects(active, new RegExp('^Error: CLI 运行超时（总时限 2200' + details)),
-        assert.rejects(noisy, new RegExp('^Error: CLI 运行超时（空闲时限 1100' + details))
-    ]);
+    config.runArgs[0] = 'hang';
+    const controller = new AbortController();
+    const pending = runCli(config, model, root.path, 'b', '', controller.signal, onOutput, {}, limits);
+    const cancel = setTimeout(controller.abort.bind(controller), 300);
+
+    try {
+        await assert.rejects(pending, /CLI 已取消/);
+        assert.equal(onActivity.mock.callCount(), 1);
+    } finally {
+        clearTimeout(cancel);
+    }
+}
+
+async function cancelAfterReminder(context: TestContext): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    config.runArgs[0] = 'hang';
+    const notices: number[] = [];
+    const limits = { totalMs: 100, idleMs: 50, onReminder: notices.push.bind(notices) };
+    const controller = new AbortController();
+    const clock = context.mock.timers;
+    clock.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+    const pending = runCli(config, model, root.path, 'a', '', controller.signal, undefined, {}, limits);
+
+    try {
+        clock.tick(10 * 60000);
+        assert.deepEqual(notices, [10]);
+    } finally {
+        controller.abort();
+        await assert.rejects(pending, /CLI 已取消/);
+    }
+
+    clock.tick(180 * 60000);
+    assert.deepEqual(notices, [10, 0]);
 }
 
 async function cancelTree(): Promise<void> {
@@ -657,7 +690,8 @@ test('Codex 拒绝当前登录方式及 CodeBuddy 错误流登录提示均脱敏
 test('Antigravity 缺少顶层模型时核对本轮响应，不以传入的模型标识代替', verifyAntigravitySession);
 test('Antigravity 主办仅按材料制定和修订方案，在原目录续接同一会话并核对候选改动', authorAntigravityTask);
 test('Antigravity 方案复审隔离材料，成果复审保留项目目录，两者都保留 plan 权限并关闭命令展开', reviewAntigravityPlan);
-test('有效标准输出仅刷新空闲时限，诊断和空白不能延长等待', verifyTimeouts);
+test('模型超过旧时限仍能返回并上报有效输出，无输出时仍可手动取消', verifyUnlimitedModel);
+test('模型进程静默提醒后手动取消，关闭进程并清除提醒', cancelAfterReminder);
 test('取消父进程时终止模拟 CLI 的子进程', cancelTree);
 test('解析各 CLI 的结构化结果，忽略正文中的模型声明', verifyOutput);
 test('CodeBuddy 仅采信终末结果及同会话助手的实际模型', verifyCodeBuddy);

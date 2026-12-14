@@ -15,7 +15,7 @@ import { ExecutionOutput } from './output.js';
 import { prepareBaseline } from './versioning.js';
 import { beginRepair, checkLabel, confirmScripts, prepareChecks, projectStep } from './checks.js';
 import { profileDigest, runProfileCommand } from './profiles.js';
-import { cliLimits, defaultTimeouts } from '../shared/timeouts.js';
+import { cliLimits } from '../shared/timeouts.js';
 import { agentKey } from '../shared/agents.js';
 import type { TeamChange } from './team.js';
 
@@ -134,11 +134,6 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
             state.authorSession = '';
             messages.push({ role: 'user', text: '用新会话重试当前主办步骤。' });
         }
-
-        // 继续时允许调高失败步骤的时限，保留原作业的轮次、复审上限和回执。
-        if (['plan', 'plan_review', 'code', 'code_review'].includes(state.stage)) {
-            state.settings.timeouts = env.store.readSettings().timeouts ?? defaultTimeouts;
-        }
     } else if (action === 'confirm_checks') {
         state = checkpoint(task);
 
@@ -193,7 +188,7 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
 }
 
 export class TaskExecution implements Job {
-    public readonly output = new ExecutionOutput();
+    public readonly output: ExecutionOutput;
 
     private revision = new AbortController();
 
@@ -220,6 +215,7 @@ export class TaskExecution implements Job {
         prepared?: Execution
     ) {
 
+        this.output = new ExecutionOutput(task.id);
         this.signal = AbortSignal.any([this.controller.signal, env.lifetime]);
         this.team = task.bindings ?? [];
 
@@ -551,7 +547,7 @@ export class TaskExecution implements Job {
 
         using preview = this.output.model(member, binding, signal, limits, saveSession);
         const onOutput = preview.collect.bind(preview);
-        const monitoring = { ...limits, onActivity: preview.activity.bind(preview) };
+        const monitoring = preview.monitoring();
         const result = await performTurn({
             state, requirement: this.task, binding, member, onOutput, savedRoot, cwd, limits: monitoring
         }, signal);

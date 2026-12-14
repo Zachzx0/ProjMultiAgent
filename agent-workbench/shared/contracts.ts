@@ -206,6 +206,21 @@ export interface OutputEntry {
     timing?: RunTiming;
 }
 
+export const idleReminderMinutes = [10, 30, 60, 120] as const;
+
+export function reminderDuration(minutes: number): string {
+
+    return minutes % 60 === 0 ? minutes / 60 + ' 小时' : minutes + ' 分钟';
+}
+
+export interface ModelReminder {
+    taskId: string;
+
+    name: string;
+
+    minutes: number;
+}
+
 export interface RunTiming {
     startedAt: number;
 
@@ -214,6 +229,8 @@ export interface RunTiming {
     totalMs: number;
 
     idleMs: number;
+
+    reminderMinutes?: number;
 
     finishedAt?: number;
 }

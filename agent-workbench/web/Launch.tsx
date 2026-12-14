@@ -2,6 +2,7 @@ import { Component, createRef, type ChangeEvent, type KeyboardEvent, type ReactE
 import { FolderOpen, Play } from 'lucide-react';
 import { chooseModel, describeAgent, describeOptions, taskOptions, type CliBinding, type CliChoice, type CliOverview } from '../shared/cli';
 import { ProjectChecks } from './ProjectChecks';
+import { ModelReminders } from './ModelReminders';
 import { chooseDirectory, errorText, executionEnabled, request, type LaunchOptions } from './api';
 import './execution.css';
 
@@ -242,6 +243,7 @@ export class Launch extends Component<LaunchProps> {
             <dialog ref={this.dialog} className="launch" aria-labelledby="launch-title"
                 onCancel={this.invalidate.bind(this)} onKeyDown={this.preventSave.bind(this)}>
                 <h2 id="launch-title">确认执行范围</h2>
+                <ModelReminders />
                 {bChecking && <p role="status">正在检查本地服务…</p>}
                 <ol>{names.map(modelRole)}</ol>
                 {members.length === 1 && <p>同一模型会另开会话自审。</p>}

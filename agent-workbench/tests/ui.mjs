@@ -166,29 +166,35 @@ async function searchTasks(page) {
     await verifyHistory(page);
 }
 
-const timeoutValues = [
-    ['CLI 验证', '3', '1'],
-    ['制定方案', '30', '45'],
-    ['方案复审', '15', '18'],
-    ['执行方案', '120', '1440'],
-    ['代码审核', '30', '25'],
-    ['连续无输出', '10', '0']
-];
+async function verifyReminderPolicy(page) {
 
-async function verifyTimeoutBounds(page) {
+    const dialog = page.getByRole('dialog', { name: '工作流设置' });
+    await dialog.getByText('模型无有效输出提醒').waitFor();
+    assert.equal(await dialog.getByRole('spinbutton').count(), 2);
+    assert.equal(await dialog.locator('input[name^="timeout-"]').count(), 0);
 
-    const plan = page.getByLabel('制定方案', { exact: true });
+    const policy = await dialog.locator('.reminder-policy').innerText();
+    assert.match(policy, /10 分钟、30 分钟、1 小时、2 小时/);
+    assert.match(policy, /非空白标准输出.*重新计时/);
+    assert.match(policy, /不会.*自动中断.*手动中断/);
+}
 
-    for (const invalid of ['0', '1441', '1.5', '']) {
-        await plan.fill(invalid);
-        assert.equal(await page.locator('dialog input:invalid').count(), 1);
+async function verifyReviewBounds(page) {
+
+    for (const label of ['方案复审上限', '代码审核上限']) {
+        const limit = page.getByLabel(label);
+        const initial = await limit.inputValue();
+
+        for (const invalid of ['0', '21', '1.5', '']) {
+            await limit.fill(invalid);
+            assert.equal(await page.locator('dialog input:invalid').count(), 1);
+        }
+
+        for (const valid of ['1', '20', initial]) {
+            await limit.fill(valid);
+            assert.equal(await page.locator('dialog input:invalid').count(), 0);
+        }
     }
-
-    await plan.fill('30');
-    const idle = page.getByLabel('连续无输出');
-    await idle.fill('-1');
-    assert.equal(await page.locator('dialog input:invalid').count(), 1);
-    await idle.fill('10');
 }
 
 async function saveSettings(page) {
@@ -197,12 +203,7 @@ async function saveSettings(page) {
     await page.getByLabel('方案复审上限').fill('5');
     await page.getByLabel('代码审核上限').fill('8');
 
-    for (const [label, initial, saved] of timeoutValues) {
-        const input = page.getByLabel(label, { exact: true });
-        assert.equal(await input.inputValue(), initial);
-        await input.fill(saved);
-    }
-
+    await verifyReminderPolicy(page);
     assert.equal(await page.locator('dialog input:invalid').count(), 0);
     await page.getByRole('button', { name: '保存设置' }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
@@ -215,8 +216,7 @@ async function verifySettingsConflict(page, url) {
     await observer.getByRole('button', { name: '工作流设置' }).click();
     await observer.getByLabel('方案复审上限').fill('7');
     await observer.getByLabel('代码审核上限').fill('9');
-    await verifyTimeoutBounds(observer);
-    await observer.getByLabel('连续无输出').fill('6');
+    await verifyReviewBounds(observer);
 
     await saveSettings(page);
     const [response] = await Promise.all([
@@ -228,7 +228,7 @@ async function verifySettingsConflict(page, url) {
     await observer.getByRole('alert').filter({ hasText: '设置已更新' }).waitFor();
     assert.equal(await observer.getByLabel('方案复审上限').inputValue(), '7');
     assert.equal(await observer.getByLabel('代码审核上限').inputValue(), '9');
-    assert.equal(await observer.getByLabel('连续无输出').inputValue(), '6');
+    await verifyReminderPolicy(observer);
     await observer.close();
 }
 
@@ -245,10 +245,7 @@ async function verifyReopened(context, url) {
     assert.equal(await page.getByLabel('方案复审上限').inputValue(), '5');
     assert.equal(await page.getByLabel('代码审核上限').inputValue(), '8');
 
-    for (const [label, , saved] of timeoutValues) {
-        assert.equal(await page.getByLabel(label, { exact: true }).inputValue(), saved);
-    }
-
+    await verifyReminderPolicy(page);
     assert.deepEqual(await page.evaluate(horizontalOverflow), []);
 
     await page.getByRole('button', { name: '关闭设置' }).click();

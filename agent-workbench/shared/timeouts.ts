@@ -81,8 +81,6 @@ export function cliLimits(stage: string, timeouts = defaultTimeouts): CliLimits 
         throw new Error('CLI 调用阶段无效');
     }
 
-    const totalMs = timeouts[stage as keyof CliTimeouts] * 60000;
-    const idleMs = timeouts.idle * 60000;
-
-    return { totalMs, idleMs: idleMs < totalMs ? idleMs : 0 };
+    // 保留旧设置的读取和校验，所有模型阶段均无限时。
+    return { totalMs: 0, idleMs: 0 };
 }

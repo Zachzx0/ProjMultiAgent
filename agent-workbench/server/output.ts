@@ -6,6 +6,7 @@ import type { CliLimits } from '../shared/timeouts.js';
 import { describeAgent, type CliBinding } from '../shared/cli.js';
 import { codexSessionId } from './cli/codex.js';
 import { DshOutputReader } from './cli/decode.js';
+import type { RunLimits } from './cli/runner.js';
 import { agentKey } from '../shared/agents.js';
 
 const previewSize = 6000;
@@ -131,6 +132,7 @@ class ModelPreview {
     private bQueued = false;
 
     public constructor(
+        private readonly taskId: string,
         private readonly format: string,
         private readonly timing: RunTiming,
         private readonly emit: (text?: string) => void,
@@ -164,7 +166,28 @@ class ModelPreview {
         }
     }
 
-    public activity(): void {
+    public monitoring(): RunLimits {
+
+        const { totalMs, idleMs } = this.timing;
+
+        return {
+            totalMs, idleMs, taskId: this.taskId,
+            onActivity: this.activity.bind(this), onReminder: this.remind.bind(this)
+        };
+    }
+
+    private remind(minutes: number): void {
+
+        if (minutes > 0) {
+            this.timing.reminderMinutes = minutes;
+        } else {
+            delete this.timing.reminderMinutes;
+        }
+
+        this.emit();
+    }
+
+    private activity(): void {
 
         this.timing.lastActivityAt = Date.now();
         this.emit();
@@ -297,6 +320,10 @@ export class ExecutionOutput {
 
     private pending?: NodeJS.Timeout;
 
+    public constructor(private readonly taskId = '') {
+
+    }
+
     public subscribe(response: ServerResponse): void {
 
         response.writeHead(200, {
@@ -323,19 +350,13 @@ export class ExecutionOutput {
         this.publish();
     }
 
-    public verification(limits: CliLimits): () => void {
+    public verification(limits: CliLimits): ModelPreview {
 
         const timing = { ...limits, startedAt: Date.now(), lastActivityAt: 0 };
         this.entries.set('verification', { name: '模型验证', text: '', timing });
         this.schedule();
 
-        return this.activity.bind(this, timing);
-    }
-
-    private activity(timing: RunTiming): void {
-
-        timing.lastActivityAt = Date.now();
-        this.schedule();
+        return new ModelPreview(this.taskId, '', timing, this.schedule.bind(this));
     }
 
     public model(
@@ -351,7 +372,7 @@ export class ExecutionOutput {
         this.entries.set(key, entry);
         this.schedule();
 
-        return new ModelPreview(config.format, timing, this.preview.bind(this, signal, key, entry), saveSession);
+        return new ModelPreview(this.taskId, config.format, timing, this.preview.bind(this, signal, key, entry), saveSession);
     }
 
     public forget(key: string): void {

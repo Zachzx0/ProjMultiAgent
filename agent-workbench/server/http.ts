@@ -81,7 +81,7 @@ class WorkbenchApi {
             if (request.method === 'GET') {
                 await this.read(path, response);
             } else if (request.method === 'POST' || request.method === 'PUT') {
-                await this.write(path, request, response);
+                await ChangeFeed.requests.run(this.feed, this.write.bind(this), path, request, response);
             } else {
                 throw new Problem(405, '不支持此请求方法。');
             }

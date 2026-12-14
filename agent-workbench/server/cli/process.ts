@@ -234,7 +234,7 @@ class Execution {
 
     private readonly cancel = this.stop.bind(this, 'CLI 已取消');
 
-    private readonly timer: NodeJS.Timeout;
+    private readonly timer?: NodeJS.Timeout;
 
     private readonly idleTimer?: NodeJS.Timeout;
 
@@ -263,7 +263,9 @@ class Execution {
         private readonly onActivity?: () => void
     ) {
 
-        this.timer = setTimeout(this.timedOut.bind(this, '总时限', timeout), timeout);
+        if (timeout > 0) {
+            this.timer = setTimeout(this.timedOut.bind(this, '总时限', timeout), timeout);
+        }
 
         if (idleMs > 0 && idleMs < timeout) {
             this.idleTimer = setTimeout(this.timedOut.bind(this, '空闲时限', idleMs), idleMs);

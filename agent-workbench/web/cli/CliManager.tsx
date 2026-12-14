@@ -2,6 +2,7 @@ import { Component, createRef, type ReactElement, type SyntheticEvent } from 're
 import { ArrowLeft, LoaderCircle, RefreshCw, SquareTerminal, X } from 'lucide-react';
 import type { CliConfig, CliEntry, CliOverview } from '../../shared/cli';
 import { errorText, request } from '../api';
+import { ModelReminders } from '../ModelReminders';
 import { blankConfig, post, type Operation } from './operations';
 import { ConfigEditor } from './ConfigEditor';
 import { Catalog } from './Catalog';
@@ -268,6 +269,7 @@ export class CliManager extends Component<ManagerProps> {
                 <button className="icon" disabled={bBusy} aria-label="关闭 CLI 管理"
                     onClick={this.navigate.bind(this, true)}><X size={19} /></button>
             </header>
+            <ModelReminders />
             {bBusy && <div className="cli-feedback" role="status">
                 <LoaderCircle className="cli-spin" size={16} />{progress}
                 {bCancellable && <button className="secondary" onClick={this.abort.bind(this)}>中断</button>}

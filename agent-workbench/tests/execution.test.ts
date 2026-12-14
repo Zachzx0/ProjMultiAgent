@@ -678,16 +678,15 @@ async function resumeAfterRestart(): Promise<void> {
 
 function stageLimits(): void {
 
-    assert.deepEqual(cliLimits('verification'), { totalMs: 180000, idleMs: 0 });
-    assert.deepEqual(cliLimits('plan'), { totalMs: 1800000, idleMs: 600000 });
-    assert.deepEqual(cliLimits('plan_review'), { totalMs: 900000, idleMs: 600000 });
-    assert.deepEqual(cliLimits('code'), { totalMs: 7200000, idleMs: 600000 });
-    assert.deepEqual(cliLimits('code_review'), { totalMs: 1800000, idleMs: 600000 });
-
     const custom = { ...defaultTimeouts, verification: 7, code_review: 6, idle: 6 };
-    assert.deepEqual(cliLimits('verification', custom), { totalMs: 420000, idleMs: 360000 });
-    assert.deepEqual(cliLimits('code_review', custom), { totalMs: 360000, idleMs: 0 });
-    assert.equal(cliLimits('plan', { ...custom, idle: 0 }).idleMs, 0);
+    const unlimited = { totalMs: 0, idleMs: 0 };
+
+    for (const stage of ['verification', 'plan', 'plan_review', 'code', 'code_review']) {
+        assert.deepEqual(cliLimits(stage), unlimited);
+        assert.deepEqual(cliLimits(stage, custom), unlimited);
+        assert.deepEqual(cliLimits(stage, { ...custom, idle: 0 }), unlimited);
+    }
+
     assert.throws(cliLimits.bind(null, 'idle'), /阶段/);
     assert.throws(cliLimits.bind(null, 'unknown'), /阶段/);
 }
@@ -730,7 +729,8 @@ async function resumeStreamingAuthor(bFresh: boolean): Promise<void> {
     const resume = { action: bFresh ? 'retry_fresh' : 'resume', expectedSequence: stopped.sequence };
     const task = await fixture.post('/' + stopped.id + '/execute', resume);
     assert.ok(task.execution);
-    assert.deepEqual(task.execution.settings, { planReviewLimit: 3, codeReviewLimit: 3, timeouts });
+    assert.ok(stopped.execution);
+    assert.deepEqual(task.execution.settings, stopped.execution.settings);
     await fixture.wait(task.id, 'completed');
     const calls = fixture.calls();
     assert.equal(calls.length, 7);
@@ -742,8 +742,8 @@ async function resumeStreamingAuthor(bFresh: boolean): Promise<void> {
     }
 }
 
-test('各阶段使用独立时限，空闲时限为零或达到总时限时关闭', stageLimits);
-test('首轮中断前持久化分块输出的 Codex 主办编号，重启后按新时限续接，复审保持独立', resumeStreamingAuthor.bind(null, false));
+test('各模型阶段均忽略旧设置中的总时限和空闲时限', stageLimits);
+test('首轮中断前持久化分块输出的 Codex 主办编号，重启后保留原设置续接，复审保持独立', resumeStreamingAuthor.bind(null, false));
 test('用户明确选择新会话时重试同一主办步骤，后续步骤仍可续接', resumeStreamingAuthor.bind(null, true));
 test('多模型按轮复审方案和成果，退回意见交给原会话，通过后才修改项目', reviseBothStages);
 test('冻结复审上限，到限等待人工修改或采纳，过期指令不会重复执行', decideAtLimit);

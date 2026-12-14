@@ -1,11 +1,27 @@
 import { Component, type ReactElement } from 'react';
-import type { LiveOutput, OutputEntry, RunTiming, TaskSnapshot } from '../shared/contracts';
+import {
+    idleReminderMinutes, reminderDuration, type LiveOutput, type OutputEntry, type RunTiming, type TaskSnapshot
+} from '../shared/contracts';
 
 function duration(ms: number): string {
 
     const seconds = Math.max(0, Math.floor(ms / 1000));
 
     return Math.floor(seconds / 60) + '分' + String(seconds % 60).padStart(2, '0') + '秒';
+}
+
+function nextReminder(minutes: number): string {
+
+    let message = '收到新输出前不再提醒';
+
+    for (const threshold of idleReminderMinutes) {
+        if (threshold > minutes) {
+            message = `连续无有效输出满 ${reminderDuration(threshold)}时提醒`;
+            break;
+        }
+    }
+
+    return message;
 }
 
 class RunClock extends Component<{ timing: RunTiming }> {
@@ -38,20 +54,24 @@ class RunClock extends Component<{ timing: RunTiming }> {
 
     public render(): ReactElement {
 
-        const { startedAt, lastActivityAt, totalMs, idleMs, finishedAt } = this.props.timing;
+        const { startedAt, lastActivityAt, reminderMinutes = 0, finishedAt } = this.props.timing;
         const end = finishedAt ?? Date.now();
         const bRunning = finishedAt === undefined;
-        let activity = bRunning ? '尚无标准输出' : '未收到标准输出';
+        let activity = bRunning ? '尚无有效输出' : '未收到有效输出';
 
         if (lastActivityAt > 0) {
-            activity = (bRunning ? '上次输出距今 ' : '结束前无输出 ') + duration(end - lastActivityAt);
+            activity = (bRunning ? '上次输出距今 ' : '结束前无有效输出 ') + duration(end - lastActivityAt);
         }
+
+        const activeReminder = bRunning ? reminderMinutes : 0;
 
         return <div className="run-timing">
             <span>{bRunning ? '已运行 ' : '已结束 · 用时 '}{duration(end - startedAt)}</span>
             <span>{activity}</span>
-            <span>总时限 {totalMs / 60000} 分钟</span>
-            <span>{idleMs ? '无输出时限 ' + idleMs / 60000 + ' 分钟' : '无输出超时已关闭'}</span>
+            {bRunning && <span>{nextReminder(activeReminder)}</span>}
+            {activeReminder > 0 && <span className="silence-reminder" role="status">
+                连续无有效输出已满 {reminderDuration(activeReminder)}，模型可能仍在工作，不会自动中断。
+            </span>}
         </div>;
     }
 }
