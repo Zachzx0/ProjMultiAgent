@@ -1,13 +1,14 @@
 import type { CliConfig, CliModel, CliOptions } from '../../shared/cli.js';
 import { cliLimits, type CliLimits } from '../../shared/timeouts.js';
+import { antigravityModel } from './agy-session.js';
 import { codexModel } from './codex.js';
 import { validateConfig } from './config.js';
-import { decodeOutput, dshSessionId, type CliResult } from './decode.js';
+import { decodeCodeBuddyOutput, decodeOutput, dshSessionId, type CliResult } from './decode.js';
 import { checkHarnessModel, harnessRunArgs, isDesktopHarness } from './dsh.js';
 import { dshSessionModel } from './dsh-session.js';
 import { SampleDirectory } from './workspace.js';
 import { validateOptions } from './options.js';
-import { execute, type OutputSink } from './process.js';
+import { execute, executeCaptured, type OutputSink } from './process.js';
 
 export type { CliResult } from './decode.js';
 
@@ -117,10 +118,17 @@ export async function runCli(
     }
 
     const start = Date.now();
-    const output = await execute(
-        config.executable, expanded, cwd, input, signal, limits.totalMs, false, onOutput, limits.idleMs, limits.onActivity
+    const { output, diagnostics } = await executeCaptured(
+        config.executable, expanded, cwd, input, signal, limits.totalMs, onOutput, limits.idleMs, limits.onActivity
     );
-    const result = decodeOutput(config.format, output);
+    let result: CliResult;
+
+    if (    config.template === 'codebuddy'
+        &&  config.format === 'claude') {
+        result = decodeCodeBuddyOutput(output, diagnostics);
+    } else {
+        result = decodeOutput(config.format, output);
+    }
 
     if (sessionId) {
         if (result.sessionId !== sessionId) {
@@ -135,6 +143,11 @@ export async function runCli(
     } else if (config.format === 'codex') {
         if (!result.actualModel) {
             result.actualModel = await codexModel(result.sessionId, start);
+        }
+    } else if (    config.template === 'antigravity'
+               &&  config.format === 'json') {
+        if (!result.actualModel) {
+            result.actualModel = await antigravityModel(result.sessionId, start, result.text);
         }
     }
 

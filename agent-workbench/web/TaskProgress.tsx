@@ -1,6 +1,6 @@
 import { Component, createRef, type ReactElement } from 'react';
 import { CircleAlert, LoaderCircle, RotateCw, Square, TriangleAlert } from 'lucide-react';
-import type { CliChoice } from '../shared/cli';
+import { describeAgent, type CliChoice } from '../shared/cli';
 import type { TaskSnapshot, TaskSummary } from '../shared/contracts';
 import { errorText, interruptTask, request } from './api';
 import { ModelPicker } from './ModelPicker';
@@ -32,6 +32,44 @@ export function statusLabel(task: TaskSummary): string {
     }
 
     return label;
+}
+
+function preparationMessage(task: TaskSnapshot, message: string): ReactElement {
+
+    let content = <p>{message}</p>;
+
+    if (task.status === 'preparing') {
+        content = <p>需求已保存。关闭网页后，后台会继续验证。</p>;
+    } else if (task.status === 'failed') {
+        const failures: ReactElement[] = [];
+        let bShowMessage = Boolean(message);
+
+        for (const { config, verification } of task.bindings ?? []) {
+            if (verification.bPassed) {
+                continue;
+            }
+
+            const label = describeAgent(config, verification);
+
+            // 旧任务的汇总也可能只保存了首条模型错误，其他全局错误需单独保留。
+            if (message === `${label} 验证失败。${verification.message}`) {
+                bShowMessage = false;
+            }
+
+            failures.push(<li key={failures.length}>
+                <strong>{label}</strong> {verification.message}
+            </li>);
+        }
+
+        if (failures.length > 1) {
+            content = <>
+                {bShowMessage && <p>{message}</p>}
+                <ul className="verification-failures" aria-label="模型验证失败原因">{failures}</ul>
+            </>;
+        }
+    }
+
+    return content;
 }
 
 export interface ProgressProps {
@@ -176,7 +214,7 @@ export class TaskProgress extends Component<ProgressProps> {
                 </h2>
                 {bRunning && current && <p>{current.provider} / {current.model}</p>}
                 {bRunning && <progress max={total} value={completed} aria-label="模型验证进度" />}
-                <p>{bRunning ? '需求已保存。关闭网页后，后台会继续验证。' : message}</p>
+                {preparationMessage(task, message)}
             </div>
             {bRunning && <StopTask {...this.props} />}
             {bRunning && <StreamPreview task={task} />}

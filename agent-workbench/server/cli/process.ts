@@ -199,8 +199,14 @@ function launchMessage(error: unknown, cwd: string): string {
     return message;
 }
 
+interface ProcessOutput {
+    output: string;
+
+    diagnostics: string;
+}
+
 class Execution {
-    private readonly outcome = Promise.withResolvers<string>();
+    private readonly outcome = Promise.withResolvers<ProcessOutput>();
 
     private readonly stdout: Buffer[] = [];
 
@@ -230,7 +236,6 @@ class Execution {
         private readonly child: ChildProcessWithoutNullStreams,
         cwd: string,
         private readonly signal: AbortSignal,
-        private readonly bProbe: boolean,
         timeout: number,
         private readonly output?: OutputSink,
         private readonly limit = maxBytes,
@@ -253,7 +258,7 @@ class Execution {
         child.stdin.on('error', this.inputFailed.bind(this));
     }
 
-    public run(input: string): Promise<string> {
+    public run(input: string): Promise<ProcessOutput> {
 
         this.child.stdin.end(input, 'utf8');
 
@@ -383,18 +388,16 @@ class Execution {
             this.outcome.reject(new Error(failureMessage(diagnostics + '\n' + output, fallback)));
         } else if (this.failure) {
             this.outcome.reject(new Error(this.failure));
-        } else if (this.bProbe) {
-            this.outcome.resolve(output || diagnostics);
         } else {
-            this.outcome.resolve(output);
+            this.outcome.resolve({ output, diagnostics });
         }
     }
 }
 
 async function launch(
-    command: Command, cwd: string, input: string, signal: AbortSignal, timeout: number, bProbe: boolean,
+    command: Command, cwd: string, input: string, signal: AbortSignal, timeout: number,
     output?: OutputSink, limit = maxBytes, idleMs = 0, onActivity?: () => void
-): Promise<string> {
+): Promise<ProcessOutput> {
 
     if (signal.aborted) {
         throw new Error('CLI 已取消');
@@ -411,15 +414,15 @@ async function launch(
         throw new Error(launchMessage(error, cwd));
     }
 
-    const execution = new Execution(child, cwd, signal, bProbe, timeout, output, limit, idleMs, onActivity);
+    const execution = new Execution(child, cwd, signal, timeout, output, limit, idleMs, onActivity);
 
     return execution.run(input);
 }
 
-export async function execute(
+export async function executeCaptured(
     executable: string, args: string[], cwd: string, input: string, signal: AbortSignal, timeout: number,
-    bProbe = false, output?: OutputSink, idleMs = 0, onActivity?: () => void
-): Promise<string> {
+    output?: OutputSink, idleMs = 0, onActivity?: () => void
+): Promise<ProcessOutput> {
 
     if (signal.aborted) {
         throw new Error('CLI 已取消');
@@ -428,7 +431,18 @@ export async function execute(
     const command = resolveCommand(executable, args);
     const limit = output ? 32 * 1024 * 1024 : maxBytes;
 
-    return launch(command, cwd, input, signal, timeout, bProbe, output, limit, idleMs, onActivity);
+    return launch(command, cwd, input, signal, timeout, output, limit, idleMs, onActivity);
+}
+
+export async function execute(
+    executable: string, args: string[], cwd: string, input: string, signal: AbortSignal, timeout: number,
+    bProbe = false, output?: OutputSink, idleMs = 0, onActivity?: () => void
+): Promise<string> {
+
+    const result = await executeCaptured(executable, args, cwd, input, signal, timeout, output, idleMs, onActivity);
+    const probeText = result.output || result.diagnostics;
+
+    return bProbe ? probeText : result.output;
 }
 
 export async function runProjectScript(
@@ -476,5 +490,5 @@ export async function launchProject(
 
     const command = { file, args, env, bVerbatim };
 
-    await launch(command, cwd, '', signal, timeout, false, output, 16 * 1024 * 1024);
+    await launch(command, cwd, '', signal, timeout, output, 16 * 1024 * 1024);
 }

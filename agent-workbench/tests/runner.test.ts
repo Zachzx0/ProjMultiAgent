@@ -43,6 +43,24 @@ const fixture = [
     "    process.exitCode = 4;",
     "} else if (args[0] === 'unauthorized') {",
     "    console.log(JSON.stringify({is_error:true,result:'not logged in: secret'}));",
+    "} else if (args[0] === 'unavailable') {",
+    "    const message = \"The 'mock' model is not supported when using Codex with a ChatGPT account.\";",
+    "    console.log(JSON.stringify({type:'turn.failed',error:{message}}));",
+    "    console.error('private data');",
+    "    process.exitCode = 1;",
+    "} else if (args[0] === 'buddy') {",
+    "    console.error('AuthenticationRequiredError: Authentication required, private data');",
+    "    process.stdout.write(input);",
+    "} else if (args[0] === 'agy') {",
+    "    const {join} = require('node:path');",
+    "    const id = randomUUID();",
+    "    const dir = join(process.env.USERPROFILE, '.gemini', 'antigravity-cli', 'brain', id, '.system_generated', 'logs');",
+    "    require('node:fs').mkdirSync(dir, { recursive: true });",
+    "    const record = { status:'DONE', created_at:new Date().toISOString() };",
+    "    const user = { ...record, step_index:0, source:'USER_EXPLICIT', type:'USER_INPUT' };",
+    "    const reply = { ...record, step_index:1, source:'MODEL', type:'PLANNER_RESPONSE', content:input, model:'reported' };",
+    "    require('node:fs').writeFileSync(join(dir, 'transcript.jsonl'), [user,reply].map(JSON.stringify).join('\\n') + '\\n');",
+    "    console.log(JSON.stringify({conversation_id:id,response:input}));",
     "} else {",
     "    const command = args.indexOf('exec');",
     "    const resume = command >= 0 ? command + 1 : 0;",
@@ -282,6 +300,48 @@ async function boundRuns(): Promise<void> {
     assert.throws(decodeOutput.bind(null, 'claude', output), /^Error: CLI 尚未登录或凭据无效$/);
 }
 
+async function verifyDiagnostics(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    const codex = { ...config, template: 'codex', format: 'codex', runArgs: ['unavailable', '--model', '{model}'] };
+    await assert.rejects(runCli(codex, model, root.path, 'test', '', signal), {
+        message: 'CLI 当前 ChatGPT 登录方式不支持此 Codex 模型，请调整模型后重新验证'
+    });
+
+    const buddy = { ...config, template: 'codebuddy', format: 'claude', runArgs: ['buddy', '--model', '{model}'] };
+
+    for (const prompt of ['', 'bad-json']) {
+        await assert.rejects(runCli(buddy, model, root.path, prompt, '', signal), {
+            message: 'CLI CodeBuddy 需要登录，请在 CodeBuddy 中执行 /login，确认所选模型可用后重新验证'
+        });
+    }
+
+    const json = JSON.stringify({ result: 'ok', model: 'mock', session_id: 'test' });
+    const result = await runCli(buddy, model, root.path, json, '', signal);
+    assert.deepEqual(result, { text: 'ok', sessionId: 'test', actualModel: 'mock' });
+    const claude = { ...buddy, template: 'claude' };
+    await assert.rejects(runCli(claude, model, root.path, '', '', signal), /需要有效 JSON/);
+}
+
+async function verifyAntigravitySession(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    const agy = { ...config, template: 'antigravity', runArgs: ['agy', '--model', '{model}'] };
+    const previous = process.env;
+
+    try {
+        process.env = { ...previous, USERPROFILE: root.path };
+        const result = await runCli(agy, model, root.path, 'check', '', signal);
+        assert.equal(result.actualModel, 'reported');
+        assert.notEqual(result.actualModel, model.model);
+        assert.equal(result.text.trim(), 'check');
+    } finally {
+        process.env = previous;
+    }
+}
+
 async function verifyTimeouts(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
@@ -424,6 +484,8 @@ test('Codex 续接前重新检查本机模型缓存，拒绝已失效的 Fast �
 test('仅按固定路径解释 DSH 包装的启动入口与配置', probeHarness);
 test('CLI 启动失败区分缺失的程序和工作目录，保留脱敏提示', verifyLaunchFailures);
 test('CLI 中断、超时、输出上限和脱敏诊断', boundRuns);
+test('Codex 拒绝当前登录方式及 CodeBuddy 错误流登录提示均脱敏，成功结果优先', verifyDiagnostics);
+test('Antigravity 缺少顶层模型时核对本轮响应，不以传入的模型标识代替', verifyAntigravitySession);
 test('有效标准输出仅刷新空闲时限，诊断和空白不能延长等待', verifyTimeouts);
 test('取消父进程时终止模拟 CLI 的子进程', cancelTree);
 test('解析各 CLI 的结构化结果，忽略正文中的模型声明', verifyOutput);

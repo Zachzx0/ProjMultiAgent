@@ -83,7 +83,7 @@ function fitsViewport() {
 
     const overflow = [];
 
-    for (const item of document.querySelectorAll('html, dialog, .cli-body, .sheet')) {
+    for (const item of document.querySelectorAll('html, dialog, .cli-body, .sheet, .preparation')) {
         if (item.scrollWidth > item.clientWidth) {
             overflow.push(item.className);
         }
@@ -537,6 +537,70 @@ async function verifyBinding(page, id, calls) {
     assert.deepEqual(await page.evaluate(fitsViewport), []);
 }
 
+async function showVerificationSnapshot(task, route) {
+
+    await route.fulfill({ json: task });
+}
+
+async function checkVerificationFailures(context, url, id) {
+
+    const page = await context.newPage();
+    const path = `/api/tasks/${id}`;
+    const response = await page.request.get(new URL(path, url).href);
+    const task = await response.json();
+    const [passed] = task.bindings;
+    const reason = '连接超时。';
+    const summary = `方案设计师 · 团队入口 · local / alpha 验证失败。${reason}`;
+    const longModel = 'model' + 'x'.repeat(90);
+
+    for (const [model, message] of [['alpha', reason], ['unused', '账号未登录。'], [longModel, '服务暂不可用。']]) {
+        const verification = { ...passed.verification, model, message, bPassed: false, actualModel: '' };
+        task.bindings.push({ config: passed.config, verification });
+        task.choices.push({ ...task.choices[0], model });
+    }
+
+    task.status = 'failed';
+    task.preparation = { completed: 4, total: 4, message: summary };
+    await page.route(`**${path}`, showVerificationSnapshot.bind(null, task));
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(url);
+    const card = page.locator('.preparation');
+    const list = card.getByRole('list', { name: '模型验证失败原因' });
+    await list.waitFor();
+    await card.getByText('已检查 4 / 4').waitFor();
+    assert.deepEqual(await list.getByRole('listitem').allTextContents(), [
+        `方案设计师 · 团队入口 · local / alpha ${reason}`,
+        '团队入口 · local / unused 账号未登录。',
+        `团队入口 · local / ${longModel} 服务暂不可用。`
+    ]);
+    assert.equal((await card.innerText()).split(reason).length, 2);
+    assert.deepEqual(await page.evaluate(fitsViewport), []);
+    assert.equal(await button(card, '继续验证').isEnabled(), true);
+    await button(card, '调整模型').click();
+    await card.locator('.picker summary').click();
+    await card.getByRole('checkbox', { name: reviewer }).waitFor();
+    assert.equal(await card.getByRole('checkbox', { checked: true }).count(), 4);
+
+    task.preparation.message = '验证期间配置已变更。';
+    await page.reload();
+    await card.getByText(task.preparation.message).waitFor();
+    await list.waitFor();
+
+    task.status = 'interrupted';
+    task.preparation.message = '用户已中断模型验证。';
+    await page.reload();
+    await card.getByText(task.preparation.message).waitFor();
+    assert.equal(await list.count(), 0);
+
+    task.status = 'failed';
+    task.bindings.length = 2;
+    task.preparation = { completed: 2, total: 4, message: summary };
+    await page.reload();
+    await card.getByText(summary).waitFor();
+    assert.equal(await list.count(), 0);
+    await page.close();
+}
+
 async function confirmDeletion(dialog) {
 
     await dialog.accept();
@@ -760,6 +824,7 @@ async function exercise(context, url, root, calls) {
     assert.deepEqual(await interruptedMessages(page, id), history);
     await interruptFromAnotherTab(page, url, calls);
     await verifyBinding(page, id, calls);
+    await checkVerificationFailures(context, url, id);
 
     const dialog = page.getByRole('dialog', { name: 'CLI 管理' });
     await renameAfterSave(page, dialog);

@@ -8,11 +8,17 @@ export interface CliResult {
 
 type RecordData = Record<string, unknown>;
 
+class InvalidJson extends Error {}
+
 export function failureMessage(details: string, fallback: string): string {
 
     let message = fallback;
 
-    if (/DEEPSEEK_API_KEY (?:is )?(?:missing|required|not set|undefined)|(?:missing|set) DEEPSEEK_API_KEY\b|MISSING_CREDENTIAL.*DEEPSEEK_API_KEY/i.test(details)) {
+    if (/model is not supported when using Codex with a ChatGPT account/i.test(details)) {
+        message = 'CLI 当前 ChatGPT 登录方式不支持此 Codex 模型，请调整模型后重新验证';
+    } else if (/\bmodel_not_found\b/i.test(details)) {
+        message = 'CLI 找不到所选模型，请检查模型标识和当前账号权限';
+    } else if (/DEEPSEEK_API_KEY (?:is )?(?:missing|required|not set|undefined)|(?:missing|set) DEEPSEEK_API_KEY\b|MISSING_CREDENTIAL.*DEEPSEEK_API_KEY/i.test(details)) {
         message = 'CLI 缺少 DeepSeek 凭据，请在 Harness 的模型设置中保存 API 密钥，或在启动工作台时提供 DEEPSEEK_API_KEY';
     } else if (/not logged in|unauthenticated|unauthorized|authentication (?:required|failed)|invalid[_ ]api[_ ]key|please (?:sign|log) in|未登录/i.test(details)) {
         message = 'CLI 尚未登录或凭据无效';
@@ -54,7 +60,7 @@ function parseJson(source: string): unknown {
     try {
         value = JSON.parse(source);
     } catch {
-        throw new Error('CLI 输出格式错误，需要有效 JSON');
+        throw new InvalidJson('CLI 输出格式错误，需要有效 JSON');
     }
 
     return value;
@@ -399,6 +405,28 @@ export function decodeOutput(format: string, output: string): CliResult {
 
     if (!result.text.trim()) {
         throw new Error('CLI 未返回有效正文');
+    }
+
+    return result;
+}
+
+export function decodeCodeBuddyOutput(output: string, diagnostics: string): CliResult {
+
+    let result: CliResult;
+
+    try {
+        result = decodeOutput('claude', output);
+    } catch (error) {
+        // CodeBuddy 的 JSON 模式可能以 0 退出且只向 stderr 写错误，诊断内容不作为模型回复。
+        if (!(error instanceof InvalidJson)) {
+            throw error;
+        }
+
+        if (/AuthenticationRequiredError|authentication required|not logged in|please (?:log|sign) in|未登录/i.test(diagnostics)) {
+            throw new Error('CLI CodeBuddy 需要登录，请在 CodeBuddy 中执行 /login，确认所选模型可用后重新验证');
+        }
+
+        throw new Error(failureMessage(diagnostics, error.message));
     }
 
     return result;
