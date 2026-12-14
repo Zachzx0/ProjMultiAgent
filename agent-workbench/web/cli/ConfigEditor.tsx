@@ -293,6 +293,15 @@ export class ConfigEditor extends Component<EditorProps> {
         const automaticTip = '仅改名会保留验证记录。修改可执行文件后需要重新验证。';
         const manualTip = '仅改名会保留验证记录。修改程序、参数或模型后需要重新验证。';
         const editTip = bAutomaticDsh ? automaticTip : manualTip;
+        let modelTip = '';
+
+        if (bAutomaticDsh) {
+            modelTip = '工作台从 DeepSeek Harness 读取默认模型。请在 DeepSeek Harness 中设置默认模型，再回到工作台扫描本机。';
+        } else if (config.template === 'antigravity') {
+            modelTip = '保存后点击「扫描本机」即可补齐 Antigravity 模型。Agent 名称默认使用模型显示名，改名仅在工作台内生效。';
+        } else if (config.models.length === 0) {
+            modelTip = '可稍后绑定模型，保存后再进行验证。';
+        }
 
         return <>
             <h3>{config.id ? '编辑 CLI' : '新增 CLI'}</h3>
@@ -321,10 +330,7 @@ export class ConfigEditor extends Component<EditorProps> {
                             <Plus size={15} />添加模型
                         </button>}
                     </div>
-                    {bAutomaticDsh && <p className="cli-tip">
-                        工作台从 DeepSeek Harness 读取默认模型。请在 DeepSeek Harness 中设置默认模型，再回到工作台扫描本机。
-                    </p>}
-                    {!bAutomaticDsh && config.models.length === 0 && <p className="cli-tip">可稍后绑定模型，保存后再进行验证。</p>}
+                    {modelTip && <p className="cli-tip">{modelTip}</p>}
                     {config.models.length > 0 && <p className="cli-tip">
                         可为每个模型起名，例如「方案审核员」。留空时使用 CLI 名称和模型标识。
                     </p>}

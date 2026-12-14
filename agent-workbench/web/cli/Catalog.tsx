@@ -40,12 +40,31 @@ function verification(entry: CliEntry, model: CliModel): Verification {
     return result;
 }
 
+function needsAntigravityModels(entry: CliEntry): boolean {
+
+    const { config, check } = entry;
+    let bMissing = false;
+
+    if (config.template === 'antigravity') {
+        if (config.runArgs.includes('{model}')) {
+            if (    check.bReady
+                ||  check.bNeedsConfiguration) {
+                bMissing = config.models.length === 0;
+            }
+        }
+    }
+
+    return bMissing;
+}
+
 function localStatus(entry: CliEntry, bAutomaticDsh: boolean): ReactElement {
 
     const { check } = entry;
     let status = <small className="cli-tag">本机待检查</small>;
 
-    if (check.bNeedsConfiguration) {
+    if (needsAntigravityModels(entry)) {
+        status = <small className="cli-tag">待获取模型</small>;
+    } else if (check.bNeedsConfiguration) {
         const label = bAutomaticDsh ? '已识别，待补充信息' : '已识别，参数待配置';
         status = <small className="cli-tag">{label}</small>;
     } else if (check.checkedAt) {
@@ -274,7 +293,11 @@ export class Catalog extends Component<CatalogProps> {
         const bAutomaticDsh = config.template === 'dsh' && config.format === 'dsh';
         const automaticTip = '尚未读取到默认模型。请查看上方检查结果，处理后重新扫描本机。';
         const manualTip = '尚未绑定模型，请编辑配置添加服务商和模型。';
-        const unboundTip = bAutomaticDsh ? automaticTip : manualTip;
+        let unboundTip = bAutomaticDsh ? automaticTip : manualTip;
+
+        if (needsAntigravityModels(entry)) {
+            unboundTip = '点击「本机检查」获取可用模型，再点「编辑」设置 Agent 名称。';
+        }
 
         return <article className="cli-tool" key={config.id} aria-label={config.name}>
             <div className="cli-line">
@@ -309,7 +332,7 @@ export class Catalog extends Component<CatalogProps> {
                     <button className="primary" onClick={edit.bind(null, blankConfig())}><Plus size={16} />新增 CLI</button>
                 </div>
             </div>
-            <p className="cli-tip">扫描和本机检查会读取本机 CLI 信息。识别到 DeepSeek Harness 桌面版时，还会读取默认模型。</p>
+            <p className="cli-tip">扫描和本机检查会读取 CLI 信息及 DeepSeek Harness 默认模型。Antigravity 可能联网查询可用模型，不会发送任务内容。</p>
             {entries.length === 0 && <div className="cli-empty">
                 <SquareTerminal size={36} />
                 <h3>尚未发现 CLI</h3>

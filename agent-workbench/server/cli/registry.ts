@@ -151,7 +151,8 @@ function readEntries(path: string): CliEntry[] {
             const base = item.catalogBaseRevision;
 
             if (base !== undefined) {
-                if (config.template !== 'codex') {
+                if (    config.template !== 'codex'
+                    &&  config.template !== 'antigravity') {
                     throw new Error();
                 }
 
@@ -176,6 +177,41 @@ function readEntries(path: string): CliEntry[] {
     return entries;
 }
 
+function catalogKey(template: string, item: CliModel): string {
+
+    // agy 只用模型标识选择模型，已有行即使手填了其他服务商也能匹配。
+    return template === 'antigravity' ? item.model : item.provider + ' ' + item.model;
+}
+
+function appendCatalog(entry: CliEntry, catalog: CliModel[]): boolean {
+
+    const { config } = entry;
+    const models = [...config.models];
+    const known = new Set(models.map(catalogKey.bind(null, config.template)));
+
+    for (const model of catalog) {
+        if (models.length >= maxCliModels) {
+            break;
+        }
+
+        const key = catalogKey(config.template, model);
+
+        if (!known.has(key)) {
+            known.add(key);
+            models.push({ ...model });
+        }
+    }
+
+    const bChanged = models.length > config.models.length;
+
+    if (bChanged) {
+        entry.catalogBaseRevision ??= config.revision;
+        entry.config = validateConfig({ ...config, models, revision: config.revision + 1 });
+    }
+
+    return bChanged;
+}
+
 function appendCodexModels(overview: CliOverview, excluded: Set<string>): boolean {
 
     let bChanged = false;
@@ -196,21 +232,7 @@ function appendCodexModels(overview: CliOverview, excluded: Set<string>): boolea
                 continue;
             }
 
-            const models = [...config.models];
-
-            for (const model of template.config.models) {
-                if (models.length >= maxCliModels) {
-                    break;
-                }
-
-                if (!models.some(sameModel.bind(null, model))) {
-                    models.push({ ...model });
-                }
-            }
-
-            if (models.length > config.models.length) {
-                entry.catalogBaseRevision ??= config.revision;
-                entry.config = validateConfig({ ...config, models, revision: config.revision + 1 });
+            if (appendCatalog(entry, template.config.models)) {
                 bChanged = true;
             }
         }
@@ -396,11 +418,17 @@ export class CliRegistry {
         return propose(query, cliTemplates());
     }
 
-    public checked(id: string, revision: number, check: CliCheck, detected?: CliConfig): CliEntry {
+    public checked(id: string, revision: number, check: CliCheck, detected?: CliConfig, catalog?: CliModel[]): CliEntry {
 
         const entries = readEntries(this.path);
         const entry = current(entries, id, revision);
         validateReceipt(check);
+
+        if (catalog) {
+            if (entry.config.template === 'antigravity') {
+                appendCatalog(entry, catalog);
+            }
+        }
 
         if (detected) {
             // 默认模型与检查结果一起持久化，不允许旧模型的验证结果跨配置沿用。

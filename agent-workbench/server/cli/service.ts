@@ -18,8 +18,15 @@ import { WorkbenchStore } from '../store.js';
 import type { ExecutionOutput } from '../output.js';
 import { movedDesktopPath, signedCodex } from './desktop.js';
 import { harnessCandidate, readHarnessProfile } from './dsh.js';
+import { readAntigravityCatalog } from './antigravity.js';
 
 type Fields = Record<string, unknown>;
+
+interface CheckOptions {
+    bReadCatalog?: boolean;
+
+    bVerifying?: boolean;
+}
 
 function choiceFields(value: unknown): CliChoice {
 
@@ -121,9 +128,10 @@ function checkMapping(config: CliConfig, help: string): string {
     return message;
 }
 
-async function inspect(source: CliConfig, signal: AbortSignal) {
+async function inspect(source: CliConfig, signal: AbortSignal, bReadCatalog = false) {
 
     let config = harnessCandidate(source);
+    let catalog;
     const result: CliCheck = { bReady: false, version: '', message: '', checkedAt: '' };
 
     try {
@@ -160,9 +168,24 @@ async function inspect(source: CliConfig, signal: AbortSignal) {
         } else if (!config.runArgs.includes('{model}')) {
             result.bNeedsConfiguration = true;
             result.message = '已读取版本和帮助。请配置能用 {model} 指定模型的非交互命令，再进行验证。';
+        } else if (issue) {
+            result.message = issue;
+        } else if (config.template === 'antigravity') {
+            // agy models 可能联网，仅响应用户主动发起的扫描和本机检查。
+            if (bReadCatalog) {
+                const listing = await readAntigravityCatalog(config.executable, help, dir.path, signal);
+                catalog = listing.models;
+                result.message = listing.message;
+                result.bReady = config.models.length > 0 || catalog.length > 0;
+            } else {
+                result.bReady = config.models.length > 0;
+                result.message = result.bReady ? '程序版本、帮助和运行选项已核对。' : '请扫描本机获取 Antigravity 模型。';
+            }
+
+            result.bNeedsConfiguration = !result.bReady;
         } else {
-            result.bReady = issue === '';
-            result.message = issue || '程序版本、帮助和运行选项已核对。';
+            result.bReady = true;
+            result.message = '程序版本、帮助和运行选项已核对。';
         }
     } catch (error) {
         signal.throwIfAborted();
@@ -175,7 +198,7 @@ async function inspect(source: CliConfig, signal: AbortSignal) {
         config = source;
     }
 
-    return { config, check: result };
+    return { config, check: result, catalog };
 }
 
 export class CliService {
@@ -476,22 +499,22 @@ export class CliService {
         return { config, choice };
     }
 
-    private async check(config: CliConfig, signal: AbortSignal, bRefresh = true): Promise<CliEntry> {
+    private async check(config: CliConfig, signal: AbortSignal, options: CheckOptions = {}): Promise<CliEntry> {
 
-        const { config: candidate, check } = await inspect(config, signal);
+        const { config: candidate, check, catalog } = await inspect(config, signal, options.bReadCatalog);
         signal.throwIfAborted();
         let update;
 
         if (!sameExecution(config, candidate)) {
-            if (bRefresh) {
-                update = candidate;
-            } else {
+            if (options.bVerifying) {
                 check.bReady = false;
                 check.message = 'Harness 默认模型或配置已变化，请重新扫描本机并验证。';
+            } else {
+                update = candidate;
             }
         }
 
-        return this.registry.checked(config.id, config.revision, check, update);
+        return this.registry.checked(config.id, config.revision, check, update, catalog);
     }
 
     public async scan(signal: AbortSignal): Promise<CliOverview> {
@@ -507,7 +530,7 @@ export class CliService {
             }
 
             if (entry.config.template !== 'custom') {
-                await this.check(entry.config, signal);
+                await this.check(entry.config, signal, { bReadCatalog: true });
             }
         }
 
@@ -530,7 +553,7 @@ export class CliService {
         let entry: CliEntry;
 
         try {
-            entry = await this.check(target.config, signal, false);
+            entry = await this.check(target.config, signal, { bVerifying: true });
             let result: Verification;
 
             if (entry.check.bReady) {
@@ -660,7 +683,7 @@ export class CliService {
             this.registry.remove(config.id, config.revision);
         } else if (path === '/api/cli/check') {
             const { config } = this.get(data.id, data.revision);
-            result = await this.check(config, signal);
+            result = await this.check(config, signal, { bReadCatalog: true });
         } else if (path === '/api/cli/verify') {
             result = await this.verify(choiceFields(data.choice), signal);
         } else if (path === '/api/cli/pair') {

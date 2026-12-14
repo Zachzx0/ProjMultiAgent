@@ -674,6 +674,66 @@ async function checkCodexCatalog(page, dialog, root) {
     assert.equal(await picker.getByText(/原配置 v/).count(), 0);
 }
 
+function installAntigravity(root) {
+
+    const script = [
+        "const { appendFileSync } = require('node:fs');",
+        "const args = process.argv.slice(2);",
+        "if (args[0] === '--version') {",
+        "    console.log('Antigravity CLI 1.2.3');",
+        "} else if (args[0] === '--help') {",
+        "    console.log('Usage: agy --mode --model --output-format -p --conversation');",
+        "    console.log('  models          List available models');",
+        "} else if (args.join(' ') === 'models') {",
+        "    appendFileSync(process.env.CALLS + '.models', 'models\\n');",
+        "    console.log('gemini-4-neon-high\\tGemini 4 Neon (High)');",
+        "    console.log('claude-opus-5-5-low\\tClaude Opus 5.5 (Low)');",
+        "} else {",
+        "    appendFileSync(process.env.CALLS, 'unexpected agy invocation\\n');",
+        "    process.exitCode = 1;",
+        "}"
+    ].join('\n');
+
+    writeFileSync(join(root, 'node_modules', 'fixture', 'agy.cjs'), script);
+    writeFileSync(join(root, 'agy.cmd'), shim.replace('index.cjs', 'agy.cjs'));
+}
+
+async function checkAntigravityCatalog(page, dialog, root, calls) {
+
+    installAntigravity(root);
+    await button(page, 'CLI 管理').click();
+    await button(dialog, '扫描本机').click();
+    const entry = dialog.getByRole('article', { name: 'Antigravity CLI', exact: true });
+    await entry.getByText('本机就绪').waitFor();
+    await entry.getByText('共 2 个模型').waitFor();
+    assert.equal(readFileSync(calls + '.models', 'utf8'), 'models\n');
+
+    await button(entry, '编辑').click();
+    const first = dialog.getByLabel('Agent 名称 1', { exact: true });
+    assert.equal(await first.inputValue(), 'Gemini 4 Neon (High)');
+    assert.equal(await dialog.getByLabel('服务商 1').inputValue(), 'Antigravity');
+    assert.equal(await dialog.getByLabel('模型 1', { exact: true }).inputValue(), 'gemini-4-neon-high');
+    assert.equal(await dialog.getByLabel('Agent 名称 2').inputValue(), 'Claude Opus 5.5 (Low)');
+    assert.equal(await dialog.getByLabel('服务商 2').inputValue(), 'Antigravity');
+    assert.equal(await dialog.getByLabel('模型 2', { exact: true }).inputValue(), 'claude-opus-5-5-low');
+    await first.fill('星图设计师');
+    await button(dialog, '保存配置').click();
+    await entry.getByText('星图设计师').waitFor();
+
+    await button(dialog, '扫描本机').click();
+    await dialog.getByText(/本机扫描完成/).waitFor();
+    assert.equal(readFileSync(calls + '.models', 'utf8'), 'models\nmodels\n');
+    await entry.getByText('共 2 个模型').waitFor();
+    await entry.getByText('星图设计师').waitFor();
+    await button(dialog, '关闭 CLI 管理').click();
+
+    const picker = page.locator('.picker');
+    const choice = picker.getByRole('checkbox', { name: /星图设计师 · Antigravity CLI · Antigravity \/ gemini-4-neon-high/ });
+    await choice.check();
+    assert.equal(await choice.isChecked(), true);
+    await picker.getByRole('checkbox', { name: /Claude Opus 5\.5 \(Low\).*Antigravity \/ claude-opus-5-5-low/ }).waitFor();
+}
+
 async function exercise(context, url, root, calls) {
 
     const writes = [];
@@ -707,6 +767,7 @@ async function exercise(context, url, root, calls) {
     await verifyConversation(page);
     assert.equal(writes.length, 3);
     await checkCodexCatalog(page, dialog, root);
+    await checkAntigravityCatalog(page, dialog, root, calls);
     assert.equal(readFileSync(calls, 'utf8'), 'alpha\nbeta\nbeta\nbeta\n');
 }
 

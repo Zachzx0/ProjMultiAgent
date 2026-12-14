@@ -94,7 +94,7 @@ export function modelId(value: unknown, label: string): string {
     return text;
 }
 
-function readModel(value: unknown): CliModel {
+export function readModel(value: unknown): CliModel {
 
     const row = fields(value);
     const pair: CliModel = {
