@@ -3,7 +3,7 @@ import { cliLimits, type CliLimits } from '../../shared/timeouts.js';
 import { antigravityModel } from './agy-session.js';
 import { codexModel } from './codex.js';
 import { validateConfig } from './config.js';
-import { decodeCodeBuddyOutput, decodeOutput, dshSessionId, type CliResult } from './decode.js';
+import { decodeAntigravityOutput, decodeCodeBuddyOutput, decodeOutput, dshSessionId, type CliResult } from './decode.js';
 import { checkHarnessModel, harnessRunArgs, isDesktopHarness } from './dsh.js';
 import { dshSessionModel } from './dsh-session.js';
 import { SampleDirectory } from './workspace.js';
@@ -14,6 +14,10 @@ export type { CliResult } from './decode.js';
 
 export interface RunLimits extends CliLimits {
     onActivity?: () => void;
+}
+
+interface RunOptions extends CliOptions {
+    bReview?: boolean;
 }
 
 interface Probe {
@@ -44,7 +48,7 @@ function expandArgs(args: string[], model: CliModel, prompt: string, sessionId: 
     return expanded;
 }
 
-function optionArgs(template: string, options: CliOptions): string[] {
+function optionArgs(template: string, options: RunOptions): string[] {
 
     const { bFast, effort } = options;
     const args: string[] = [];
@@ -71,6 +75,11 @@ function optionArgs(template: string, options: CliOptions): string[] {
             args.push('--settings', JSON.stringify({ reasoningEffort: effort }));
         }
     } else if (template === 'antigravity') {
+        // 保留 plan 的权限约束，复审时不展开额外的斜杠命令或技能。
+        if (options.bReview) {
+            args.push('--disable-slash-commands');
+        }
+
         if (effort !== undefined) {
             args.push('--effort', effort);
         }
@@ -81,7 +90,7 @@ function optionArgs(template: string, options: CliOptions): string[] {
 
 export async function runCli(
     source: CliConfig, model: CliModel, cwd: string, prompt: string, sessionId: string, signal: AbortSignal,
-    onOutput?: OutputSink, options: CliOptions = {}, limits: RunLimits = cliLimits('verification')
+    onOutput?: OutputSink, options: RunOptions = {}, limits: RunLimits = cliLimits('verification')
 ): Promise<CliResult> {
 
     const config = validateConfig(source);
@@ -123,8 +132,11 @@ export async function runCli(
     );
     let result: CliResult;
 
-    if (    config.template === 'codebuddy'
-        &&  config.format === 'claude') {
+    if (    config.template === 'antigravity'
+        &&  config.format === 'json') {
+        result = await decodeAntigravityOutput(output, start, sessionId);
+    } else if (    config.template === 'codebuddy'
+               &&  config.format === 'claude') {
         result = decodeCodeBuddyOutput(output, diagnostics);
     } else {
         result = decodeOutput(config.format, output);

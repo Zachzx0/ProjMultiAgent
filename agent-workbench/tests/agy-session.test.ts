@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { antigravityModel } from '../server/cli/agy-session.js';
+import { decodeAntigravityOutput } from '../server/cli/decode.js';
 
 const sessionId = '11111111-2222-4333-8444-555555555555';
 const previousHome = process.env.USERPROFILE;
@@ -16,6 +17,16 @@ const input = {
 const reply = {
     source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: created,
     model: 'reported-model', content: '  result\n'
+};
+const readCall = { name: 'read_file', args: {} };
+const readRequest = {
+    source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: created,
+    model: reply.model, tool_calls: [readCall]
+};
+const batchRequest = { ...readRequest, tool_calls: [readCall, readCall] };
+const readResult = {
+    source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: created,
+    content: 'file contents', truncated_fields: ['content']
 };
 let home: string;
 let directory: string;
@@ -73,6 +84,21 @@ async function readTurn(): Promise<void> {
     assert.equal(await antigravityModel(sessionId, start, 'result'), reply.model);
 }
 
+async function readTurnWithTools(): Promise<void> {
+
+    const logs = [
+        transcript(input, readRequest, readResult, reply),
+        transcript(input, readRequest, readResult, readRequest, readResult, reply),
+        transcript(input, batchRequest, readResult, readResult, reply)
+    ];
+
+    for (const log of logs) {
+        await writeFile(file, log);
+        assert.equal(await antigravityModel(sessionId, start, 'result'), reply.model);
+        await expectMissing(sessionId, readResult.content);
+    }
+}
+
 async function rejectRecords(): Promise<void> {
 
     const logs = [
@@ -80,6 +106,18 @@ async function rejectRecords(): Promise<void> {
         transcript(reply),
         transcript(input, input, reply),
         transcript(input, reply, { ...reply, model: 'different' }),
+        transcript(input, readRequest, { ...readResult, status: 'FAILED' }, reply),
+        transcript(input, { ...readRequest, tool_calls: [{ name: 'run_command' }] }, readResult, reply),
+        transcript(input, { ...readRequest, model: 'different' }, readResult, reply),
+        transcript(input, readRequest, readResult, reply, reply),
+        transcript(input, readRequest, { ...readResult, content: 'result' }),
+        transcript(input, readRequest, readResult, { ...reply, truncated_fields: ['content'] }),
+        transcript(input, readRequest, readResult, { ...reply, tool_calls: [readCall] }),
+        transcript(input, readResult, reply),
+        transcript(input, readRequest, reply),
+        transcript(input, batchRequest, readResult, reply),
+        transcript(input, readRequest, readResult, readResult, reply),
+        transcript(input, readRequest, { ...readResult, step_index: 3 }, { ...reply, step_index: 4 }),
         transcript(input, { ...reply, model: undefined }),
         transcript(input, { ...reply, model: 'invalid model' }),
         transcript(input, { ...reply, status: 'RUNNING' }),
@@ -97,6 +135,28 @@ async function rejectRecords(): Promise<void> {
         await writeFile(file, log);
         await expectMissing();
     }
+}
+
+async function reportDeniedCommand(): Promise<void> {
+
+    const request = { ...readRequest, tool_calls: [{ name: 'run_command' }] };
+    const failure = { ...readResult, status: 'ERROR', error: 'permission check failed for unsandboxed "private command"' };
+    const envelope = { conversation_id: sessionId, status: 'SUCCESS', response: '  ' };
+    const empty = JSON.stringify(envelope);
+    await writeFile(file, transcript(input, readRequest, readResult, request, failure));
+
+    await assert.rejects(decodeAntigravityOutput(empty, start, ''), {
+        message: 'CLI Antigravity 拒绝了需要授权的终端命令，本轮没有生成最终回复。'
+    });
+    await assert.rejects(decodeAntigravityOutput(empty, start, 'other'), /指定会话/);
+    await assert.rejects(decodeAntigravityOutput(empty, Date.now() + 60000, ''), /未返回有效正文/);
+
+    await writeFile(file, transcript(input, readRequest, readResult, reply));
+    await assert.rejects(decodeAntigravityOutput(empty, start, ''), /未返回有效正文/);
+    const failed = JSON.stringify({ ...envelope, status: 'ERROR', response: 'result' });
+    await assert.rejects(decodeAntigravityOutput(failed, start, ''), /未成功完成/);
+    const output = '\uFEFF' + JSON.stringify({ ...envelope, response: 'result' });
+    assert.equal((await decodeAntigravityOutput(output, start, sessionId)).text, 'result');
 }
 
 async function rejectFiles(): Promise<void> {
@@ -123,5 +183,7 @@ async function rejectFiles(): Promise<void> {
 beforeEach(createProfile);
 afterEach(removeProfile);
 test('Antigravity 仅采信本轮已完成且正文一致的模型回复', readTurn);
+test('Antigravity 单次、连续或批量读取文件后仅按最终回复核验模型', readTurnWithTools);
+test('Antigravity 空正文仅从同一轮记录诊断终端拒绝，不回显命令或用日志补写正文', reportDeniedCommand);
 test('Antigravity 缺少模型、回复冲突、截断或格式错误时拒绝核验', rejectRecords);
 test('Antigravity 会话记录缺失、过期、超出大小限制或存在链接时拒绝核验', rejectFiles);

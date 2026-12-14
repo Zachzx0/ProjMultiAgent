@@ -1,3 +1,5 @@
+import { antigravityToolFailure } from './agy-session.js';
+
 export interface CliResult {
     text: string;
 
@@ -184,10 +186,7 @@ function decodeCodeBuddy(source: string): CliResult {
     return { text: stringField(last.result), sessionId, actualModel };
 }
 
-function decodeObject(format: string, source: string): CliResult {
-
-    const info = parseObject(source);
-    checkStatus(info, source);
+function objectResult(format: string, info: RecordData): CliResult {
 
     const result = {
         text: stringField(info.result),
@@ -220,6 +219,50 @@ function decodeObject(format: string, source: string): CliResult {
         }
     } else {
         throw new Error('CLI 输出格式未配置');
+    }
+
+    return result;
+}
+
+function decodeObject(format: string, source: string): CliResult {
+
+    const info = parseObject(source);
+    checkStatus(info, source);
+
+    return objectResult(format, info);
+}
+
+export async function decodeAntigravityOutput(output: string, start: number, sessionId: string): Promise<CliResult> {
+
+    const source = output.trim();
+    const info = parseObject(source);
+    const result = objectResult('json', info);
+    const bEmpty = !result.text.trim();
+
+    if (sessionId) {
+        if (result.sessionId !== sessionId) {
+            throw new Error('CLI 未返回指定会话的结果');
+        }
+    }
+
+    if (bEmpty) {
+        const failure = await antigravityToolFailure(result.sessionId, start);
+
+        if (failure) {
+            throw new Error(failure);
+        }
+    }
+
+    checkStatus(info, source);
+
+    if (info.status !== undefined) {
+        if (info.status !== 'SUCCESS') {
+            throw new Error('CLI Antigravity 本轮未成功完成');
+        }
+    }
+
+    if (bEmpty) {
+        throw new Error('CLI Antigravity 未返回有效正文，无法确认本轮结果');
     }
 
     return result;

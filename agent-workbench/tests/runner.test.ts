@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,8 @@ import { codexModel } from '../server/cli/codex.js';
 import { decodeOutput } from '../server/cli/decode.js';
 import { execute, hasActivity } from '../server/cli/process.js';
 import { probeCli, runCli } from '../server/cli/runner.js';
+import { performTurn } from '../server/turn.js';
+import { initialExecution } from '../server/workflow.js';
 import type { CliConfig, CliOptions } from '../shared/cli.js';
 
 const prefix = join(tmpdir(), 'runner fixture ');
@@ -51,6 +53,19 @@ const fixture = [
     "} else if (args[0] === 'buddy') {",
     "    console.error('AuthenticationRequiredError: Authentication required, private data');",
     "    process.stdout.write(input);",
+    "} else if (args.includes('--disable-slash-commands')) {",
+    "    const prompt = input || args.at(-1);",
+    "    let source;",
+    "    if (input) {",
+    "        source = input.trim().split('\\n').at(-1);",
+    "    } else {",
+    "        const path = prompt.split('请读取此次材料文件 ').at(-1);",
+    "        source = readFileSync(path, 'utf8');",
+    "    }",
+    "    const packet = JSON.parse(source);",
+    "    const reason = JSON.stringify({cwd:process.cwd(),args,packet,prompt});",
+    "    const response = JSON.stringify({proof:packet.proof,verdict:'accept',reason});",
+    "    console.log(JSON.stringify({conversation_id:randomUUID(),status:'SUCCESS',model:'mock',response}));",
     "} else if (args[0] === 'agy') {",
     "    const {join} = require('node:path');",
     "    const id = randomUUID();",
@@ -342,6 +357,57 @@ async function verifyAntigravitySession(): Promise<void> {
     }
 }
 
+async function reviewAntigravityPlan(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const config = prepare(root.path);
+    config.template = 'antigravity';
+    const verification = { ...model, actualModel: 'mock', bPassed: true, bSession: true, checkedAt: '', message: '' };
+    const binding = { config, verification, effort: 'xhigh' };
+    const state = initialExecution(root.path, { planReviewLimit: 3, codeReviewLimit: 3 });
+    state.authorSession = 'saved';
+    state.plan = '仅在材料里出现的排序方案';
+    const requirement = { title: '复审测试', content: '保留重复值' };
+    const turn = {
+        state, binding, requirement, member: 2, cwd: root.path, savedRoot: join(root.path, 'Saved'),
+        limits: { totalMs: 15000, idleMs: 0 }, onOutput: hasActivity
+    };
+
+    for (const stage of ['plan_review', 'code_review']) {
+        state.stage = stage;
+
+        for (const bFile of [true, false]) {
+            const args = ['--mode', 'plan', '--output-format', 'json', '--model', '{model}'];
+            config.runArgs = bFile ? [...args, '-p', '{prompt}'] : args;
+            const original = structuredClone({ state, binding });
+            const { review } = await performTurn(turn, signal);
+            assert.ok(review);
+            assert.equal(review.member, 2);
+            assert.deepEqual({ state, binding }, original);
+            const record = JSON.parse(review.reason);
+            assert.deepEqual(record.args.slice(0, 5), ['--disable-slash-commands', '--effort', 'xhigh', '--mode', 'plan']);
+            assert.equal(record.packet.plan, state.plan);
+            assert.equal(record.packet.requirement, requirement.content);
+            assert.ok(!record.args.join(' ').includes(state.plan));
+
+            if (stage === 'plan_review') {
+                assert.equal(record.packet.project, '');
+                assert.notEqual(record.cwd, root.path);
+                assert.equal(existsSync(record.cwd), false);
+
+                if (bFile) {
+                    assert.ok(record.prompt.endsWith(join(record.cwd, 'request.json')));
+                } else {
+                    assert.match(record.prompt, /直接根据下方材料/);
+                }
+            } else {
+                assert.equal(record.packet.project, root.path);
+                assert.equal(record.cwd, root.path);
+            }
+        }
+    }
+}
+
 async function verifyTimeouts(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
@@ -486,6 +552,7 @@ test('CLI 启动失败区分缺失的程序和工作目录，保留脱敏提示'
 test('CLI 中断、超时、输出上限和脱敏诊断', boundRuns);
 test('Codex 拒绝当前登录方式及 CodeBuddy 错误流登录提示均脱敏，成功结果优先', verifyDiagnostics);
 test('Antigravity 缺少顶层模型时核对本轮响应，不以传入的模型标识代替', verifyAntigravitySession);
+test('Antigravity 方案复审隔离材料，成果复审保留项目目录，两者都保留 plan 权限并关闭命令展开', reviewAntigravityPlan);
 test('有效标准输出仅刷新空闲时限，诊断和空白不能延长等待', verifyTimeouts);
 test('取消父进程时终止模拟 CLI 的子进程', cancelTree);
 test('解析各 CLI 的结构化结果，忽略正文中的模型声明', verifyOutput);
