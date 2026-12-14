@@ -12,7 +12,7 @@ import { assist } from './assist.js';
 import { readOptions, validateOptions } from './options.js';
 import { CliRegistry } from './registry.js';
 import { probeCli } from './runner.js';
-import { cliTemplates } from './templates.js';
+import { bundledCodexModels, cliTemplates } from './templates.js';
 import { cliLimits } from '../../shared/timeouts.js';
 import { WorkbenchStore } from '../store.js';
 import type { ExecutionOutput } from '../output.js';
@@ -186,6 +186,16 @@ async function inspect(source: CliConfig, signal: AbortSignal, bReadCatalog = fa
         } else {
             result.bReady = true;
             result.message = '程序版本、帮助和运行选项已核对。';
+
+            if (bReadCatalog) {
+                if (config.template === 'codex') {
+                    catalog = await bundledCodexModels(config.executable, dir.path, signal);
+
+                    if (catalog.length > 0) {
+                        result.message = '已核对 npm 版 Codex 和内置模型清单，账号能否调用以验证结果为准。';
+                    }
+                }
+            }
         }
     } catch (error) {
         signal.throwIfAborted();
@@ -558,6 +568,12 @@ export class CliService {
 
             if (entry.check.bReady) {
                 result = await verifyTarget(target, signal, limits, output);
+
+                if (!result.bPassed) {
+                    if (target.config.template === 'codex') {
+                        result.message = 'Codex ' + entry.check.version + ' · ' + result.message;
+                    }
+                }
             } else {
                 result = {
                     model: choice.model, provider: choice.provider, checkedAt: entry.check.checkedAt,

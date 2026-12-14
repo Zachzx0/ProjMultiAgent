@@ -179,6 +179,26 @@ export function discoverableEntry(path: string): string {
     return entry;
 }
 
+export function isNpmCodex(path: string): boolean {
+
+    let bMatched = false;
+
+    if (basename(path).toLowerCase() === 'codex.cmd') {
+        try {
+            const command = resolveCommand(path, []);
+            const script = join(dirname(path), 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+
+            if (command.file === process.execPath) {
+                bMatched = command.args[0].toLowerCase() === script.toLowerCase();
+            }
+        } catch {
+            // 损坏的包装脚本不能抢占仍可用的桌面版。
+        }
+    }
+
+    return bMatched;
+}
+
 function launchMessage(error: unknown, cwd: string): string {
 
     let message = 'CLI 启动失败，请检查路径和参数';

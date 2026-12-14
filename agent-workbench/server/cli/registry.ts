@@ -5,7 +5,7 @@ import type { CliCheck, CliConfig, CliEntry, CliModel, CliOverview, CliProposal,
 import { sameExecution } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
 import { maxCliModels, validateConfig } from './config.js';
-import { discoverableEntry } from './process.js';
+import { discoverableEntry, isNpmCodex } from './process.js';
 import { cliTemplates, locate, propose, searchDirectories } from './templates.js';
 
 export { validateConfig };
@@ -261,6 +261,13 @@ function discover(entries: CliEntry[], templates: CliTemplate[], excluded = new 
         }
 
         const config = validateConfig({ ...item.config, executable, id: randomUUID(), revision: 1 });
+
+        if (item.key === 'codex') {
+            if (isNpmCodex(executable)) {
+                config.name = 'Codex（npm）';
+            }
+        }
+
         entries.push(freshEntry(config));
     }
 }
@@ -425,7 +432,8 @@ export class CliRegistry {
         validateReceipt(check);
 
         if (catalog) {
-            if (entry.config.template === 'antigravity') {
+            if (    entry.config.template === 'antigravity'
+                ||  entry.config.template === 'codex') {
                 appendCatalog(entry, catalog);
             }
         }

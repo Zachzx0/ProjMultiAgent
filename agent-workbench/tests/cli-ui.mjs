@@ -542,6 +542,72 @@ async function showVerificationSnapshot(task, route) {
     await route.fulfill({ json: task });
 }
 
+async function captureRetry(requests, route) {
+
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ status: 409, json: { message: '已拦截验证请求' } });
+}
+
+async function checkCodexReselection(context, url, id) {
+
+    const page = await context.newPage();
+    const path = `/api/tasks/${id}`;
+    const response = await page.request.get(new URL(path, url).href);
+    const task = await response.json();
+    const [reviewerChoice] = task.choices;
+    const [reviewerBinding] = task.bindings;
+    const astra = { provider: 'OpenAI', model: 'gpt-6.3-astra' };
+    const sol = { provider: 'OpenAI', model: 'gpt-6.2-sol' };
+    const first = { ...astra, id: 'removed', revision: 7, bFast: true, effort: 'high' };
+    const third = { ...sol, id: 'removed', revision: 7, bFast: false, effort: 'xhigh' };
+    task.status = 'failed';
+    task.choices = [first, reviewerChoice, third];
+    task.preparation = { completed: 0, total: 3, message: '原配置已删除。' };
+
+    const current = { id: 'new-codex', revision: 2 };
+    const config = { ...reviewerBinding.config, ...current, template: 'codex', name: '新入口', models: [sol, astra] };
+    const check = { bReady: true, version: '1.2.3' };
+    const entries = [
+        { config, check, verifications: [] },
+        { config: reviewerBinding.config, check, verifications: [] },
+        { config: { ...config, id: 'offline' }, check: { bReady: false, version: '0.9.0' }, verifications: [] },
+        { config: { ...config, id: 'other', template: 'custom' }, check, verifications: [] }
+    ];
+    const requests = [];
+    const overview = { entries, templates: [], bSupportsTaskOptions: true };
+    await page.route(`**${path}`, showVerificationSnapshot.bind(null, task));
+    await page.route('**/api/cli', showVerificationSnapshot.bind(null, overview));
+    await page.route(`**${path}/retry`, captureRetry.bind(null, requests));
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(url);
+    await button(page, '调整模型').click();
+    const picker = page.locator('.picker');
+    await picker.locator('summary').click();
+    const replacement = button(picker, '改用 新入口 1.2.3');
+    await replacement.first().waitFor();
+    assert.equal(await picker.getByRole('button', { name: /^改用 / }).count(), 2);
+    const original = picker.getByRole('checkbox', { name: /原配置 v7/, checked: true });
+    assert.equal(await original.count(), 2);
+    const lead = picker.getByRole('checkbox', { name: /gpt-6\.3-astra · CLI 1\.2\.3/ });
+    assert.equal(await lead.isChecked(), false);
+    await lead.check();
+    assert.equal(await replacement.count(), 1);
+    await lead.uncheck();
+    await replacement.first().click();
+    assert.equal(await lead.isChecked(), true);
+    assert.equal(await original.count(), 1);
+    await replacement.click();
+    assert.equal(await original.count(), 0);
+    assert.equal(requests.length, 0);
+    assert.deepEqual(await page.evaluate(fitsViewport), []);
+
+    await button(page, '继续验证').click();
+    await page.getByText('已拦截验证请求').waitFor();
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0].choices, [{ ...first, ...current }, reviewerChoice, { ...third, ...current }]);
+    await page.close();
+}
+
 async function checkVerificationFailures(context, url, id) {
 
     const page = await context.newPage();
@@ -825,6 +891,7 @@ async function exercise(context, url, root, calls) {
     await interruptFromAnotherTab(page, url, calls);
     await verifyBinding(page, id, calls);
     await checkVerificationFailures(context, url, id);
+    await checkCodexReselection(context, url, id);
 
     const dialog = page.getByRole('dialog', { name: 'CLI 管理' });
     await renameAfterSave(page, dialog);

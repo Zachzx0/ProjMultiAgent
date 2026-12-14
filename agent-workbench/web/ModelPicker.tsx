@@ -172,11 +172,20 @@ export class ModelPicker extends Component<PickerProps> {
         this.props.change(Array.from(selected.values()));
     }
 
+    private replaceChoice(choice: CliChoice, replacement: CliChoice): void {
+
+        const choices = this.props.choices.slice();
+        const index = choices.indexOf(choice);
+
+        if (index >= 0) {
+            choices[index] = taskChoice(replacement);
+            this.props.change(choices);
+        }
+    }
+
     private changeOption(choice: CliChoice, event: ChangeEvent<HTMLSelectElement>): void {
 
         const { name, value } = event.currentTarget;
-        const choices = this.props.choices.slice();
-        const index = choices.indexOf(choice);
         const updated = { ...choice };
 
         if (name === 'fast') {
@@ -191,10 +200,7 @@ export class ModelPicker extends Component<PickerProps> {
             updated.effort = value;
         }
 
-        if (index >= 0) {
-            choices[index] = taskChoice(updated);
-            this.props.change(choices);
-        }
+        this.replaceChoice(choice, updated);
     }
 
     private settings(choice: CliChoice, label: string, capabilities: CliCapabilities): ReactElement {
@@ -243,16 +249,31 @@ export class ModelPicker extends Component<PickerProps> {
         </div>;
     }
 
-    private options(missing: Map<string, CliChoice>): ReactElement[] {
+    private options(missing: Map<string, CliChoice>) {
 
         const items: ReactElement[] = [];
+        const available = new Map<string, { choice: CliChoice; entry: CliEntry }>();
+        let bCanReplace = false;
+        let bCurrent = !this.state.bLoading;
 
-        for (const { config, verifications } of this.state.overview.entries) {
+        if (this.state.error) {
+            bCurrent = false;
+        }
+
+        for (const entry of this.state.overview.entries) {
+            const { config, check, verifications } = entry;
+            const bCodex = config.template === 'codex';
+            let version = '';
+
+            if (bCodex) {
+                version = check.version ? ' · CLI ' + check.version : ' · CLI 版本未知';
+            }
+
             for (const model of config.models) {
                 const choice = chooseModel(config, model);
                 const key = choiceKey(choice);
                 const selected = missing.get(key);
-                const label = describeAgent(config, model);
+                const label = describeAgent(config, model) + version;
                 let settings = <></>;
                 let status = '待验证';
 
@@ -262,6 +283,12 @@ export class ModelPicker extends Component<PickerProps> {
                     if (this.state.overview.bSupportsTaskOptions) {
                         const capabilities = cliCapabilities(config, model, this.state.overview.templates);
                         settings = this.settings(selected, label, capabilities);
+                    }
+                } else if (bCodex) {
+                    if (check.bReady) {
+                        if (bCurrent) {
+                            available.set(key, { choice, entry });
+                        }
                     }
                 }
 
@@ -285,6 +312,25 @@ export class ModelPicker extends Component<PickerProps> {
 
         for (const [key, choice] of missing) {
             const label = choice.provider + ' / ' + choice.model + ' · 原配置 v' + choice.revision;
+            const replacements: ReactElement[] = [];
+
+            for (const [candidateKey, candidate] of available) {
+                const { config, check } = candidate.entry;
+                const target = candidate.choice;
+
+                if (    target.provider !== choice.provider
+                    ||  target.model !== choice.model) {
+                    continue;
+                }
+
+                const replacement = { ...choice, ...target };
+                replacements.push(<button key={candidateKey} className="secondary" type="button"
+                    disabled={this.props.bDisabled} title={config.executable}
+                    onClick={this.replaceChoice.bind(this, choice, replacement)}>
+                    改用 {config.name} {check.version}
+                </button>);
+                bCanReplace = true;
+            }
 
             items.push(<Fragment key={key}>
                 <label>
@@ -293,11 +339,14 @@ export class ModelPicker extends Component<PickerProps> {
                     <span>{label}</span>
                     <small>取消勾选可移除</small>
                 </label>
+                {replacements.length > 0 && <div className="replacements" role="group" aria-label={'替换 ' + label}>
+                    {replacements}
+                </div>}
                 {this.state.overview.bSupportsTaskOptions && this.settings(choice, label, { bFast: false, efforts: [] })}
             </Fragment>);
         }
 
-        return items;
+        return { items, bCanReplace };
     }
 
     public render(): ReactElement {
@@ -308,7 +357,7 @@ export class ModelPicker extends Component<PickerProps> {
             missing.set(choiceKey(choice), choice);
         }
 
-        const items = this.options(missing);
+        const { items, bCanReplace } = this.options(missing);
         const { bLoading, error } = this.state;
         const count = this.props.choices.length;
         let hint = '尚无可选模型，请从侧栏的 CLI 管理添加。';
@@ -324,6 +373,10 @@ export class ModelPicker extends Component<PickerProps> {
             hint = '自动保存会保留尚未确认的选择。';
             summary = missing.size + ' 项配置已变更，请重新选择';
             warning = '请取消勾选原配置，再选择可用模型。';
+
+            if (bCanReplace) {
+                warning = '点击“改用”可保留成员顺序和参数。没有匹配项时，请取消勾选原配置再选择模型。';
+            }
         } else if (items.length > 0) {
             hint = '首位成员主办，其余成员复审。勾选后可单独设置 Fast 模式和能力等级。自动保存不会调用模型，提交时按需验证，可能消耗额度。';
 

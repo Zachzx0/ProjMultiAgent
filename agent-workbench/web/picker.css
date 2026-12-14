@@ -9,6 +9,8 @@
 .picker > div > label:hover { background: var(--hover); }
 .picker input[type=checkbox] { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--accent); }
 .picker small { white-space: nowrap; margin-left: auto; }
+.replacements { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 5px 10px 32px; }
+.replacements button { min-height: 30px; padding: 5px 9px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 .member-options { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 5px 12px 32px; font-size: 12px; }
 .member-options label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); }
 .member-options select { color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; min-width: 100px; padding: 5px; }

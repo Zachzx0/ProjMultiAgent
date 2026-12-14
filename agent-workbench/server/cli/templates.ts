@@ -3,7 +3,7 @@ import { win32 } from 'node:path';
 import { codexEfforts, type CliCapabilities, type CliConfig, type CliModel, type CliProposal, type CliTemplate } from '../../shared/cli.js';
 import { executablePath, isLocalPath, maxCliModels, modelId } from './config.js';
 import { desktopLauncher } from './desktop-launchers.js';
-import { discoverableEntry } from './process.js';
+import { discoverableEntry, execute, isNpmCodex } from './process.js';
 
 function cacheRows(): unknown[] {
 
@@ -76,18 +76,28 @@ function cachedCapabilities(row: Record<string, unknown>): CliCapabilities {
     return { bFast, efforts };
 }
 
-function codexModels(capabilities: Record<string, CliCapabilities>): CliModel[] {
+function codexModels(rows: unknown[], capabilities: Record<string, CliCapabilities>, bBundled = false): CliModel[] {
 
     const models: CliModel[] = [];
     const seen = new Set<string>();
 
-    for (const item of cacheRows()) {
+    for (const item of rows) {
         if (item === null || typeof item !== 'object') {
             continue;
         }
 
         if (!('slug' in item)) {
             continue;
+        }
+
+        if (bBundled) {
+            if (!('visibility' in item)) {
+                continue;
+            }
+
+            if (item.visibility !== 'list') {
+                continue;
+            }
         }
 
         const slug = item.slug;
@@ -120,6 +130,28 @@ function codexModels(capabilities: Record<string, CliCapabilities>): CliModel[] 
     return models;
 }
 
+export async function bundledCodexModels(executable: string, cwd: string, signal: AbortSignal): Promise<CliModel[]> {
+
+    let models: CliModel[] = [];
+
+    if (isNpmCodex(executable)) {
+        try {
+            // 多个客户端共用同一份缓存，旧客户端刷新后可能缺少 npm 版支持的模型。
+            const output = await execute(executable, ['debug', 'models', '--bundled'], cwd, '', signal, 12000);
+            const catalog = JSON.parse(output);
+
+            if (Array.isArray(catalog.models)) {
+                models = codexModels(catalog.models, {}, true);
+            }
+        } catch {
+            signal.throwIfAborted();
+            // 旧版不支持离线目录时沿用已保存的条目和本机缓存。
+        }
+    }
+
+    return models;
+}
+
 function template(key: string, name: string, aliases: string[], docs: string, format = 'text'): CliTemplate {
 
     const config: CliConfig = {
@@ -138,7 +170,7 @@ export function cliTemplates(): CliTemplate[] {
     codex.config.runArgs = ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--json', '--model', '{model}', '-'];
     codex.config.resumeArgs = ['exec', '--sandbox', 'read-only', 'resume', ...options, '{session}', '-'];
     codex.capabilities = {};
-    codex.config.models = codexModels(codex.capabilities);
+    codex.config.models = codexModels(cacheRows(), codex.capabilities);
 
     const model = ['--model', '{model}'];
     const output = ['--output-format', 'json'];
@@ -268,13 +300,40 @@ function findFile(name: string, directories: string[]): string {
     return found;
 }
 
+function findCodex(directories: string[]): string {
+
+    let found = '';
+
+    // 按目录顺序匹配原生程序和 @openai/codex 的 npm 入口，同一目录仍优先 exe。
+    for (const directory of directories) {
+        found = findFile('codex.exe', [directory]);
+
+        if (found) {
+            break;
+        }
+
+        const launcher = findFile('codex.cmd', [directory]);
+
+        if (isNpmCodex(launcher)) {
+            found = launcher;
+            break;
+        }
+    }
+
+    return found;
+}
+
 export function locate(template: CliTemplate, directories: string[], bSystem = true): string {
 
     let found = '';
     const command = template.aliases[0];
 
     if (command) {
-        found = findFile(command + '.exe', directories);
+        if (template.key === 'codex') {
+            found = findCodex(directories);
+        } else {
+            found = findFile(command + '.exe', directories);
+        }
 
         if (!found) {
             if (bSystem) {
