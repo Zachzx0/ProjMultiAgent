@@ -183,31 +183,42 @@ export class ConfigEditor extends Component<EditorProps> {
         this.update({ models });
     }
 
+    private isAutomaticDsh(): boolean {
+
+        const { config } = this.state;
+
+        return config.template === 'dsh' && config.format === 'dsh';
+    }
+
     private save(event: FormEvent<HTMLFormElement>): void {
 
         event.preventDefault();
         const { config, versionArgs, helpArgs, runArgs, resumeArgs } = this.state;
 
-        this.props.submit({
-            ...config,
-            versionArgs: argumentsList(versionArgs),
-            helpArgs: argumentsList(helpArgs),
-            runArgs: argumentsList(runArgs),
-            resumeArgs: argumentsList(resumeArgs)
-        });
+        if (this.isAutomaticDsh()) {
+            this.props.submit(config);
+        } else {
+            this.props.submit({
+                ...config,
+                versionArgs: argumentsList(versionArgs),
+                helpArgs: argumentsList(helpArgs),
+                runArgs: argumentsList(runArgs),
+                resumeArgs: argumentsList(resumeArgs)
+            });
+        }
     }
 
-    private model(item: CliModel, index: number): ReactElement {
+    private model(bAutomaticDsh: boolean, item: CliModel, index: number): ReactElement {
 
         return <div className="cli-agent-row" key={index}>
             <input name="agentName" aria-label={'Agent 名称 ' + (index + 1)} maxLength={60}
                 placeholder="Agent 名称（选填）" value={item.agentName ?? ''} onChange={this.editModel.bind(this, index)} />
             <input name="provider" aria-label={'服务商 ' + (index + 1)} placeholder="服务商" required
-                value={item.provider} onChange={this.editModel.bind(this, index)} />
+                readOnly={bAutomaticDsh} value={item.provider} onChange={this.editModel.bind(this, index)} />
             <input name="model" aria-label={'模型 ' + (index + 1)} placeholder="模型标识" required
-                value={item.model} onChange={this.editModel.bind(this, index)} />
-            <button type="button" className="icon" aria-label={'移除模型 ' + (index + 1)}
-                onClick={this.removeModel.bind(this, index)}><X size={16} /></button>
+                readOnly={bAutomaticDsh} value={item.model} onChange={this.editModel.bind(this, index)} />
+            {!bAutomaticDsh && <button type="button" className="icon" aria-label={'移除模型 ' + (index + 1)}
+                onClick={this.removeModel.bind(this, index)}><X size={16} /></button>}
         </div>;
     }
 
@@ -278,45 +289,52 @@ export class ConfigEditor extends Component<EditorProps> {
     public render(): ReactElement {
 
         const { config } = this.state;
+        const bAutomaticDsh = this.isAutomaticDsh();
+        const automaticTip = '仅改名会保留验证记录。修改可执行文件后需要重新验证。';
+        const manualTip = '仅改名会保留验证记录。修改程序、参数或模型后需要重新验证。';
+        const editTip = bAutomaticDsh ? automaticTip : manualTip;
 
         return <>
             <h3>{config.id ? '编辑 CLI' : '新增 CLI'}</h3>
-            {this.suggestion()}
+            {!bAutomaticDsh && this.suggestion()}
             <form onSubmit={this.save.bind(this)}>
                 <div className="cli-grid">
                     <label>CLI 名称<input name="name" required maxLength={120} placeholder="例如，团队开发环境"
                         value={config.name} onChange={this.field.bind(this)} /></label>
-                    <label>内置模板<select value={config.template} onChange={this.template.bind(this)}>
+                    {!bAutomaticDsh && <label>内置模板<select value={config.template} onChange={this.template.bind(this)}>
                         {this.props.templates.map(templateOption)}
-                    </select></label>
+                    </select></label>}
                     <label>可执行文件<input name="executable" required placeholder=".exe 或 .cmd 的本机绝对路径"
                         value={config.executable} onChange={this.field.bind(this)} /></label>
-                    <label>输出格式<select value={config.format} onChange={this.format.bind(this)}>
+                    {!bAutomaticDsh && <label>输出格式<select value={config.format} onChange={this.format.bind(this)}>
                         <option value="text">纯文本</option>
                         <option value="json">JSON</option>
                         <option value="codex">Codex</option>
                         <option value="claude">Claude</option>
                         <option value="gemini">Gemini</option>
-                    </select></label>
+                    </select></label>}
                 </div>
                 <section>
                     <div className="cli-line">
                         <h3>Agent 名称与模型 <span>{config.models.length}</span></h3>
-                        <button className="cli-action" type="button" onClick={this.addModel.bind(this)}>
+                        {!bAutomaticDsh && <button className="cli-action" type="button" onClick={this.addModel.bind(this)}>
                             <Plus size={15} />添加模型
-                        </button>
+                        </button>}
                     </div>
-                    {config.models.length === 0 && <p className="cli-tip">可稍后绑定模型，保存后再进行验证。</p>}
+                    {bAutomaticDsh && <p className="cli-tip">
+                        工作台从 DeepSeek Harness 读取默认模型。请在 DeepSeek Harness 中设置默认模型，再回到工作台扫描本机。
+                    </p>}
+                    {!bAutomaticDsh && config.models.length === 0 && <p className="cli-tip">可稍后绑定模型，保存后再进行验证。</p>}
                     {config.models.length > 0 && <p className="cli-tip">
                         可为每个模型起名，例如「方案审核员」。留空时使用 CLI 名称和模型标识。
                     </p>}
                     {config.models.length > 0 && <div className="cli-agent-head" aria-hidden="true">
                         <span>Agent 名称（选填）</span><span>服务商</span><span>模型标识</span>
                     </div>}
-                    {config.models.map(this.model.bind(this))}
+                    {config.models.map(this.model.bind(this, bAutomaticDsh))}
                 </section>
-                {this.arguments()}
-                {config.id && <p className="cli-tip">仅改名会保留验证记录。修改程序、参数或模型后需要重新验证。</p>}
+                {!bAutomaticDsh && this.arguments()}
+                {config.id && <p className="cli-tip">{editTip}</p>}
                 <footer className="actions">
                     <button type="button" className="secondary" onClick={this.props.back}>取消</button>
                     <button className="primary">保存配置</button>

@@ -1,14 +1,43 @@
 import assert from 'node:assert/strict';
+import childProcess, { type SpawnOptions } from 'node:child_process';
 import { mkdirSync, mkdtempDisposableSync, unlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
+import { validateConfig } from '../server/cli/config.js';
+import { parseHarnessProfile } from '../server/cli/dsh.js';
+import { runCli } from '../server/cli/runner.js';
+import { CliService } from '../server/cli/service.js';
 import { failureMessage } from '../server/cli/decode.js';
 import { desktopHarnessCommand } from '../server/cli/desktop-launchers.js';
 import { discoverableEntry } from '../server/cli/process.js';
 import { CliRegistry } from '../server/cli/registry.js';
 
 const prefix = join(tmpdir(), 'workbench-desktop-launchers-');
+const launch = childProcess.spawn;
+const profile = [
+    '- id: unrelated',
+    '    model: ignore-me',
+    '- id: agent-default-model',
+    "  name: '@deepseek-ai/dsh-agent-default-model'",
+    '  config:',
+    '    provider: deepseek-official',
+    '    model: demo-flash',
+    '- id: credentials',
+    "  name: '@deepseek-ai/dsh-credentials-local'",
+    '  disabled: true',
+    '- id: llm-deepseek',
+    "  name: '@deepseek-ai/dsh-llm-deepseek-api-key'",
+    '- id: permission',
+    "  name: '@deepseek-ai/dsh-permission-presets'",
+    '  config:',
+    '    presets:',
+    '      read-only:',
+    '        sandbox: read-only',
+    '        approval: ask',
+    '',
+].join('\r\n');
 const desktopAgy = ['.gemini', 'bin', 'agy.exe'];
 const harness = ['Programs', 'DeepSeek Harness'];
 const desktopDsh = [...harness, 'resources', 'runtime', 'cli', 'bin', 'dsh.cmd'];
@@ -51,6 +80,98 @@ function installDesktopHarness(root: string): void {
     writeFileSync(join(root, ...harness, 'DeepSeek Harness.exe'), '');
     writeFileSync(join(root, ...harnessArchive), '');
 }
+
+function probeFixture(file: string, args: string[], options: SpawnOptions) {
+
+    assert.equal(file, join(process.env.LOCALAPPDATA ?? '', ...harness, 'DeepSeek Harness.exe'));
+    const command = args.slice(2).join(' ');
+    let output = '';
+
+    if (command === '--version') {
+        output = '0.2.2-rc.5';
+    } else if (command === 'headless --help') {
+        output = '--json --permission-mode --approval-policy --session-id';
+    } else {
+        assert.equal(command, '--profile headless --dump-config');
+        output = process.env.FIXTURE_PROFILE ?? profile;
+    }
+
+    return launch(process.execPath, ['-e', 'console.log(process.env.FIXTURE_OUTPUT)'], {
+        ...options, env: { ...options.env, FIXTURE_OUTPUT: output }
+    });
+}
+
+async function scanHarness(context: TestContext): Promise<void> {
+
+    using temporary = mkdtempDisposableSync(prefix);
+    const root = temporary.path;
+    const previous = process.env;
+    const signal = new AbortController().signal;
+    const mock = context.mock.method(childProcess, 'spawn', probeFixture);
+    syncBuiltinESMExports();
+
+    try {
+        process.env = {
+            ...previous, PATH: root, APPDATA: root, LOCALAPPDATA: root, USERPROFILE: root, ProgramFiles: root,
+            DSH_HOME: root, DEEPSEEK_API_KEY: '', FIXTURE_PROFILE: profile
+        };
+
+        const service = new CliService(root);
+        const registry = new CliRegistry(root);
+        installDesktopHarness(root);
+        process.env.FIXTURE_PROFILE = profile.replace('dsh-credentials-local', 'unknown');
+        const unsupported = (await service.scan(signal)).entries[0];
+        assert.equal(unsupported.config.format, 'text');
+        assert.equal(unsupported.check.bReady, false);
+        process.env.FIXTURE_PROFILE = profile;
+        const missing = (await service.scan(signal)).entries[0];
+        assert.equal(missing.check.bReady, false);
+        assert.match(missing.check.message, /密钥/);
+        assert.equal(missing.config.format, 'dsh');
+        assert.deepEqual(missing.config.models, [{ provider: 'deepseek-official', model: 'demo-flash' }]);
+
+        const { id, revision, models } = missing.config;
+        const selected = models[0];
+        writeFileSync(join(root, '.credentials.yaml'), 'fixture-only');
+        const ready = (await service.scan(signal)).entries[0];
+        assert.equal(ready.check.bReady, true);
+        assert.equal(ready.config.id, id);
+        assert.equal(ready.config.revision, revision);
+        assert.deepEqual(ready.config.helpArgs, ['headless', '--help']);
+        assert.deepEqual(ready.config.runArgs, ['headless', '--json', '--permission-mode', 'read-only', '--approval-policy', 'never', '-']);
+        assert.throws(validateConfig.bind(null, { ...ready.config, runArgs: ['headless'] }), /只读/);
+        assert.throws(validateConfig.bind(null, { ...ready.config, template: 'custom' }), /专用/);
+        assert.throws(validateConfig.bind(null, { ...ready.config, resumeArgs: ['--session-id', '{session}'] }), /只读/);
+
+        registry.verified(id, revision, {
+            ...selected, actualModel: selected.model, bPassed: true, bSession: true, checkedAt: 'now', message: 'ok'
+        });
+        assert.equal((await service.scan(signal)).entries[0].verifications.length, 1);
+
+        process.env.FIXTURE_PROFILE = profile.replace('demo-flash', 'demo-pro');
+        await assert.rejects(runCli(ready.config, selected, root, 'private', '', signal), /与绑定不一致/);
+        const changed = (await service.scan(signal)).entries[0];
+        assert.equal(changed.config.models[0].model, 'demo-pro');
+        assert.equal(changed.config.revision, revision + 1);
+        assert.deepEqual(changed.verifications, []);
+    } finally {
+        process.env = previous;
+        mock.mock.restore();
+        syncBuiltinESMExports();
+    }
+}
+
+function rejectUnsafeProfiles(): void {
+
+    assert.throws(parseHarnessProfile.bind(null, profile + profile), /重复/);
+    assert.match(parseHarnessProfile(profile + '      read-only:\n        sandbox: workspace-write\n').issue, /只读/);
+    assert.match(parseHarnessProfile(profile.replace('sandbox: read-only', 'sandbox: workspace-write')).issue, /只读/);
+    assert.match(parseHarnessProfile(profile.replace('    model: demo-flash', '')).issue, /默认/);
+    assert.throws(parseHarnessProfile.bind(null, profile.replace('demo-flash', '!!js getModel()')));
+}
+
+test('扫描桌面版 Harness 自动绑定默认模型，重复扫描保留验证，切换模型后阻止旧调用', scanHarness);
+test('Harness 非只读预设、动态表达式和缺失或重复的模型配置不能自动通过', rejectUnsafeProfiles);
 
 function installLaunchers(root: string): void {
 

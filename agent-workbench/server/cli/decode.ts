@@ -12,8 +12,8 @@ export function failureMessage(details: string, fallback: string): string {
 
     let message = fallback;
 
-    if (/DEEPSEEK_API_KEY (?:is )?(?:missing|required|not set|undefined)|(?:missing|set) DEEPSEEK_API_KEY\b/i.test(details)) {
-        message = 'CLI 缺少 DeepSeek 凭据，请在启动工作台的环境中设置 DEEPSEEK_API_KEY';
+    if (/DEEPSEEK_API_KEY (?:is )?(?:missing|required|not set|undefined)|(?:missing|set) DEEPSEEK_API_KEY\b|MISSING_CREDENTIAL.*DEEPSEEK_API_KEY/i.test(details)) {
+        message = 'CLI 缺少 DeepSeek 凭据，请在 Harness 的模型设置中保存 API 密钥，或在启动工作台时提供 DEEPSEEK_API_KEY';
     } else if (/not logged in|unauthenticated|unauthorized|authentication (?:required|failed)|invalid[_ ]api[_ ]key|please (?:sign|log) in|未登录/i.test(details)) {
         message = 'CLI 尚未登录或凭据无效';
     } else if (/quota|insufficient[_ ]credits|rate[_ ]limit|usage limit|额度不足/i.test(details)) {
@@ -274,6 +274,108 @@ function decodeCodex(source: string): CliResult {
     return result;
 }
 
+export const dshSessionId = /^session-[a-z\d][a-z\d_-]*$/i;
+
+interface DshOutputEvent {
+    type: string;
+
+    sessionId: string;
+
+    text: string;
+}
+
+export class DshOutputReader {
+    private sessionId = '';
+
+    private text = '';
+
+    private bStarted = false;
+
+    private bCompleted = false;
+
+    public read(line: string): DshOutputEvent {
+
+        const event = parseObject(line);
+        const type = stringField(event.type);
+        let text = '';
+
+        if (type === 'error') {
+            throw new Error(failureMessage(line, 'CLI 业务返回失败'));
+        }
+
+        if (this.bCompleted) {
+            throw new Error('CLI 在本轮结束后仍返回事件');
+        }
+
+        if (!type) {
+            throw new Error('CLI 缺少事件类型');
+        }
+
+        if (!this.bStarted) {
+            if (type !== 'session') {
+                throw new Error('CLI 缺少起始会话事件');
+            }
+
+            const sessionId = stringField(event.sessionId);
+
+            if (!dshSessionId.test(sessionId)) {
+                throw new Error('CLI 未返回有效的会话编号');
+            }
+
+            this.sessionId = sessionId;
+            this.bStarted = true;
+        } else {
+            if (type === 'session') {
+                throw new Error('CLI 返回了多条会话');
+            }
+
+            if (Object.hasOwn(event, 'sessionId')) {
+                if (event.sessionId !== this.sessionId) {
+                    throw new Error('CLI 返回了不匹配的会话编号');
+                }
+            } else if (type === 'final') {
+                throw new Error('CLI 终态缺少会话编号');
+            }
+
+            if (type === 'final') {
+                if (record(event.reason).kind !== 'completed') {
+                    throw new Error(failureMessage(line, 'CLI 业务返回失败'));
+                }
+
+                this.text = stringField(event.text);
+                this.bCompleted = true;
+                text = this.text;
+            } else if (type === 'text') {
+                text = stringField(event.text);
+            }
+        }
+
+        return { type, sessionId: this.sessionId, text };
+    }
+
+    public result(): CliResult {
+
+        if (!this.bCompleted) {
+            throw new Error('CLI 本轮未完成');
+        }
+
+        return { text: this.text, sessionId: this.sessionId, actualModel: '' };
+    }
+}
+
+function decodeDsh(source: string): CliResult {
+
+    const reader = new DshOutputReader();
+
+    for (const line of source.split(/\r?\n/)) {
+        if (line.trim()) {
+            reader.read(line);
+        }
+    }
+
+    return reader.result();
+}
+
 export function decodeOutput(format: string, output: string): CliResult {
 
     const source = output.trim();
@@ -283,6 +385,8 @@ export function decodeOutput(format: string, output: string): CliResult {
         result = { text: source, sessionId: '', actualModel: '' };
     } else if (format === 'codex') {
         result = decodeCodex(source);
+    } else if (format === 'dsh') {
+        result = decodeDsh(source);
     } else if (format === 'claude') {
         if (source.startsWith('[')) {
             result = decodeCodeBuddy(source);

@@ -93,9 +93,13 @@ Windows 本地任务工作台。选择 CLI 模型并提交需求后，工作台�
 
 从左下角的 **CLI 管理** 进入，也可以从 **工作流设置** 打开。首次启动会识别本机程序，按内置模板填充配置并执行本机版本和帮助检查。首次没有检测到程序时，可安装完成后点击 **扫描本机**。扫描会补充新发现的入口，保留已编辑的配置。版本和帮助检查不会启动模型。
 
-**Antigravity 与 DeepSeek Harness 桌面版**。扫描支持 `%USERPROFILE%\.gemini\bin\agy.exe` 和 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`。已保存的 npm 目录转发脚本匹配已知格式时，重新扫描即可复用原配置。工作台直接调用目标程序，跳过无法解析的脚本，不执行转发脚本里的凭据加载命令。若 DeepSeek 需要 `DEEPSEEK_API_KEY`，请通过启动工作台的环境提供。
+**Antigravity 与 DeepSeek Harness 桌面版**。扫描支持 `%USERPROFILE%\.gemini\bin\agy.exe` 和 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`。已保存的 npm 目录转发脚本匹配已知格式时，重新扫描即可复用原配置。工作台直接调用目标程序，跳过无法解析的脚本，不执行转发脚本里的凭据加载命令。
 
-**已识别，参数待配置** 表示已读到程序版本和帮助，运行参数还缺少独立的 `{model}` 占位符。模型数量只统计已绑定项。DeepSeek Harness 的部分版本没有在 `headless --help` 中提供指定模型的选项，需要能够指定并返回实际模型的非交互配置才能完成真实验证。
+**DeepSeek Harness 自动配置**。点击 **扫描本机** 即可为未配置的桌面入口读取 `headless` 的默认服务商和模型，配置只读调用、标准输入、逐行事件和指定会话续接。已有手动参数或手动模型的配置保留原样。自动模式只跟随一个默认模型，修改模型后重新扫描，旧验证会失效。扫描不请求模型，不检查付费额度。
+
+官方 DeepSeek 服务优先使用启动环境中的 `DEEPSEEK_API_KEY`。若环境中未设置，扫描只检查本地凭据文件是否存在且非空。执行时由 Harness 自己的凭据服务读取密钥。若显示 **已识别，待补充信息**，按提示在 Harness 中补充默认模型或密钥，再扫描本机。**本机就绪** 后可点击 **验证** 检查账号与服务是否可用，可能消耗额度。
+
+自动模式会在发送任务前重新核对默认模型，结束后核对本次会话记录中的服务商和模型。当前支持第 4 版会话记录（普通 JSONL 或 Zstandard 压缩）。会话记录超过 16 MiB、压缩帧超过 4096 个或无法确认本轮实际模型时，验证不会通过。
 
 1. **手动新增**。点 **新增 CLI**，输入程序名称、目录或绝对路径，再点 **模板填充**。也可直接选择模板或自定义模式。核对可执行文件、输出格式、参数及服务商与模型，点击 **保存配置**。模型可以稍后再添加。请只使用可信的本机程序，在对应 CLI 中完成登录，不要把密钥填入参数。
 2. **AI 自动配置**。输入目标名称或路径后，选择一个已配置的模型，点击 **AI 自动配置**。后台尝试读取对应官方文档，并在临时目录中核对本机帮助。配置助手通过文件读取 [configure-cli Skill](skills/configure-cli/SKILL.md)、处理过的帮助、版本、参考片段和候选参数。无法取得官方片段时会说明。核对生成的草稿后再保存。
@@ -115,7 +119,7 @@ Windows 本地任务工作台。选择 CLI 模型并提交需求后，工作台�
 
 参数框一行一个参数。用独立的 `{model}` 指定模型，`{provider}` 表示所选服务商，`{session}` 表示要恢复的确切会话。默认使用标准输入，只有需要位置参数时才填 `{prompt}`。服务商字段用于区分组合，实际路由取决于 CLI 本机配置和参数映射。
 
-支持本机 `.exe`、可识别的 npm `.cmd` 与特定 DeepSeek Harness 启动包装。系统提取受支持的底层入口并直接传参。任意批处理、Shell 命令和外部插件均不执行。模板覆盖 Codex、Claude Code、Gemini CLI、Antigravity、CodeBuddy 和 DeepSeek Harness。模板可用性取决于本机版本和账号。DeepSeek Harness 需按已安装的非交互 profile 补充运行参数。纯文本输出若无法提供模型元数据，不能通过独立性校验。
+支持本机 `.exe`、可识别的 npm `.cmd` 与特定 DeepSeek Harness 启动包装。系统提取受支持的底层入口并直接传参。任意批处理、Shell 命令和外部插件均不执行。模板覆盖 Codex、Claude Code、Gemini CLI、Antigravity、CodeBuddy 和 DeepSeek Harness。模板可用性取决于本机版本和账号。纯文本输出若无法提供模型元数据，不能通过独立性校验。
 
 ## 从源码构建
 

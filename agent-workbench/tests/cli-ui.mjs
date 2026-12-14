@@ -112,6 +112,89 @@ async function checkScan(page, dialog, root) {
     await page.setViewportSize({ width: 1200, height: 850 });
 }
 
+const harnessArgs = ['headless', '--json', '--permission-mode', 'read-only', '--approval-policy', 'never'];
+
+async function scanAutomaticDsh(root, route) {
+
+    const config = {
+        id: 'dsh-ui-fixture', template: 'dsh', format: 'dsh', revision: 1, name: 'DeepSeek Harness',
+        executable: join(root, 'dsh.cmd'), versionArgs: ['--version'], helpArgs: ['headless', '--help'],
+        runArgs: [...harnessArgs, '-'],
+        resumeArgs: [...harnessArgs, '--session-id', '{session}', '-'],
+        models: [{ provider: 'deepseek', model: 'deepseek-v4.1-flash' }]
+    };
+    const check = { bReady: true, version: '1.2.3', message: '已读取默认模型', checkedAt: '2026-12-14T00:00:00Z' };
+    const incomplete = {
+        config: { ...config, id: 'dsh-ui-incomplete', name: '待补充的 Harness', models: [] },
+        check: { ...check, bReady: false, bNeedsConfiguration: true, message: '请先在 DeepSeek Harness 登录。' },
+        verifications: []
+    };
+
+    await route.fulfill({ json: { templates: [], entries: [{ config, check, verifications: [] }, incomplete] } });
+}
+
+async function saveAutomaticDsh(saved, route) {
+
+    const config = route.request().postDataJSON();
+    saved.push(config);
+
+    await route.fulfill({ json: {
+        config, check: { bReady: false, version: '', message: '', checkedAt: '' }, verifications: []
+    } });
+}
+
+async function checkAutomaticDsh(context, url, root) {
+
+    const page = await context.newPage();
+    const saved = [];
+
+    try {
+        await page.route('**/api/cli/scan', scanAutomaticDsh.bind(null, root));
+        await page.route('**/api/cli/save', saveAutomaticDsh.bind(null, saved));
+        await page.goto(url);
+        await button(page, 'CLI 管理').click();
+        const dialog = page.getByRole('dialog', { name: 'CLI 管理' });
+        await button(dialog, '扫描本机').click();
+
+        const incomplete = dialog.getByRole('article', { name: '待补充的 Harness' });
+        await incomplete.getByText('已识别，待补充信息').waitFor();
+        await incomplete.getByText(/请先在 DeepSeek Harness 登录/).waitFor();
+        await incomplete.getByText(/查看上方检查结果，处理后重新扫描本机/).waitFor();
+        await button(incomplete, '编辑').click();
+        await dialog.getByText(/请在 DeepSeek Harness 中设置默认模型/).waitFor();
+        assert.equal(await button(dialog, '添加模型').count(), 0);
+        await button(dialog, '取消').click();
+
+        const ready = dialog.getByRole('article', { name: 'DeepSeek Harness' });
+        await ready.getByText('deepseek / deepseek-v4.1-flash').waitFor();
+        await button(ready, '编辑').click();
+        const provider = dialog.getByLabel('服务商 1');
+        const model = dialog.getByLabel('模型 1', { exact: true });
+        assert.equal(await provider.inputValue(), 'deepseek');
+        assert.equal(await model.inputValue(), 'deepseek-v4.1-flash');
+        assert.equal(await provider.isEditable(), false);
+        assert.equal(await model.isEditable(), false);
+        assert.equal(await button(dialog, '移除模型 1').count(), 0);
+        assert.equal(await dialog.getByLabel('运行参数').count(), 0);
+        assert.equal(await dialog.getByLabel('输出格式').count(), 0);
+        await dialog.getByLabel('Agent 名称 1').fill('默认模型 Agent');
+        await dialog.getByLabel('CLI 名称').fill('团队 Harness');
+        await dialog.getByLabel('可执行文件').fill(join(root, 'renamed-dsh.cmd'));
+        await button(dialog, '保存配置').click();
+        const updated = dialog.getByRole('article', { name: '团队 Harness' });
+        await updated.getByText('默认模型 Agent').waitFor();
+
+        assert.equal(saved.length, 1);
+        assert.equal(saved[0].executable, join(root, 'renamed-dsh.cmd'));
+        assert.equal(saved[0].format, 'dsh');
+        assert.deepEqual(saved[0].helpArgs, ['headless', '--help']);
+        assert.deepEqual(saved[0].runArgs, [...harnessArgs, '-']);
+        assert.deepEqual(saved[0].resumeArgs, [...harnessArgs, '--session-id', '{session}', '-']);
+    } finally {
+        await page.close();
+    }
+}
+
 async function configure(dialog, root) {
 
     await dialog.getByLabel('内置模板').selectOption('custom');
@@ -125,6 +208,7 @@ async function configure(dialog, root) {
     await original.getByText(/尚未绑定模型/).waitFor();
     await button(original, '编辑').click();
     await dialog.getByLabel('内置模板').selectOption('dsh');
+    assert.equal(await dialog.getByLabel('输出格式').inputValue(), 'text');
     await button(dialog, '保存配置').click();
     await button(original, '本机检查').click();
     await original.getByText('已识别，参数待配置').waitFor();
@@ -610,6 +694,7 @@ async function run() {
         context.on('weberror', collectError.bind(null, errors));
 
         try {
+            await checkAutomaticDsh(context, first.value, root.path);
             await exercise(context, first.value, root.path, env.CALLS);
         } catch (error) {
             for (const page of context.pages()) {

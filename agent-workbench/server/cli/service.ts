@@ -17,6 +17,7 @@ import { cliLimits } from '../../shared/timeouts.js';
 import { WorkbenchStore } from '../store.js';
 import type { ExecutionOutput } from '../output.js';
 import { movedDesktopPath, signedCodex } from './desktop.js';
+import { harnessCandidate, readHarnessProfile } from './dsh.js';
 
 type Fields = Record<string, unknown>;
 
@@ -110,14 +111,19 @@ function checkMapping(config: CliConfig, help: string): string {
     let message = '';
 
     if (missing.size > 0) {
-        message = '本机帮助未列出 ' + Array.from(missing).join('、') + '，请核对参数。';
+        if (config.format === 'dsh') {
+            message = '当前 Harness 缺少只读调用或续接选项，请更新桌面版后重新扫描。';
+        } else {
+            message = '本机帮助未列出 ' + Array.from(missing).join('、') + '，请核对参数。';
+        }
     }
 
     return message;
 }
 
-async function inspect(config: CliConfig, signal: AbortSignal): Promise<CliCheck> {
+async function inspect(source: CliConfig, signal: AbortSignal) {
 
+    let config = harnessCandidate(source);
     const result: CliCheck = { bReady: false, version: '', message: '', checkedAt: '' };
 
     try {
@@ -130,11 +136,31 @@ async function inspect(config: CliConfig, signal: AbortSignal): Promise<CliCheck
             throw new Problem(422, '未能识别 CLI 版本号。');
         }
 
-        if (!config.runArgs.includes('{model}')) {
+        const issue = checkMapping(config, help);
+
+        if (config.format === 'dsh') {
+            if (issue) {
+                result.message = issue;
+            } else {
+                const profile = await readHarnessProfile(config, dir.path, signal);
+                const old = config.models[0];
+                const selected = profile.models[0];
+
+                if (old && selected) {
+                    if (old.agentName) {
+                        selected.agentName = old.agentName;
+                    }
+                }
+
+                config = { ...config, models: profile.models };
+                result.bReady = !profile.issue;
+                result.bNeedsConfiguration = Boolean(profile.issue);
+                result.message = profile.issue || '已读取 Harness 默认模型，已配置只读调用和会话续接。';
+            }
+        } else if (!config.runArgs.includes('{model}')) {
             result.bNeedsConfiguration = true;
             result.message = '已读取版本和帮助。请配置能用 {model} 指定模型的非交互命令，再进行验证。';
         } else {
-            const issue = checkMapping(config, help);
             result.bReady = issue === '';
             result.message = issue || '程序版本、帮助和运行选项已核对。';
         }
@@ -145,7 +171,11 @@ async function inspect(config: CliConfig, signal: AbortSignal): Promise<CliCheck
 
     result.checkedAt = new Date().toISOString();
 
-    return result;
+    if (!result.bReady && !result.bNeedsConfiguration) {
+        config = source;
+    }
+
+    return { config, check: result };
 }
 
 export class CliService {
@@ -242,7 +272,7 @@ export class CliService {
     private async relocateDesktop(config: CliConfig, path: string, signal: AbortSignal): Promise<CliEntry> {
 
         await this.confirmPublisher(path, signal);
-        const check = await inspect({ ...config, executable: path }, signal);
+        const { check } = await inspect({ ...config, executable: path }, signal);
         signal.throwIfAborted();
 
         if (!check.bReady) {
@@ -446,12 +476,22 @@ export class CliService {
         return { config, choice };
     }
 
-    private async check(config: CliConfig, signal: AbortSignal): Promise<CliEntry> {
+    private async check(config: CliConfig, signal: AbortSignal, bRefresh = true): Promise<CliEntry> {
 
-        const result = await inspect(config, signal);
+        const { config: candidate, check } = await inspect(config, signal);
         signal.throwIfAborted();
+        let update;
 
-        return this.registry.checked(config.id, config.revision, result);
+        if (!sameExecution(config, candidate)) {
+            if (bRefresh) {
+                update = candidate;
+            } else {
+                check.bReady = false;
+                check.message = 'Harness 默认模型或配置已变化，请重新扫描本机并验证。';
+            }
+        }
+
+        return this.registry.checked(config.id, config.revision, check, update);
     }
 
     public async scan(signal: AbortSignal): Promise<CliOverview> {
@@ -490,7 +530,7 @@ export class CliService {
         let entry: CliEntry;
 
         try {
-            entry = await this.check(target.config, signal);
+            entry = await this.check(target.config, signal, false);
             let result: Verification;
 
             if (entry.check.bReady) {

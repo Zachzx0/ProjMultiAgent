@@ -321,13 +321,17 @@ export class CliRegistry {
         return propose(query, cliTemplates());
     }
 
-    public checked(id: string, revision: number, check: CliCheck): CliEntry {
+    public checked(id: string, revision: number, check: CliCheck, detected?: CliConfig): CliEntry {
 
         const entries = readEntries(this.path);
         const entry = current(entries, id, revision);
         validateReceipt(check);
 
-        if (!check.bReady) {
+        if (detected) {
+            // 默认模型与检查结果一起持久化，不允许旧模型的验证结果跨配置沿用。
+            entry.config = validateConfig({ ...detected, id, revision: revision + 1 });
+            entry.verifications = [];
+        } else if (!check.bReady) {
             entry.verifications = [];
         } else if (entry.check.version !== check.version) {
             entry.verifications = [];

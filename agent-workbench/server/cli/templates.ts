@@ -361,7 +361,7 @@ export function propose(query: string, templates: CliTemplate[]): CliProposal {
     }
 
     if (config.template === 'dsh') {
-        message += ' 请按已安装的非交互 profile 补全参数。';
+        message += ' 桌面版保存后点击本机检查，即可读取 Harness 的默认模型并自动配置。';
     }
 
     return { config, message };

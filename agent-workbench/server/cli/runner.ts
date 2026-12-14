@@ -2,7 +2,10 @@ import type { CliConfig, CliModel, CliOptions } from '../../shared/cli.js';
 import { cliLimits, type CliLimits } from '../../shared/timeouts.js';
 import { codexModel } from './codex.js';
 import { validateConfig } from './config.js';
-import { decodeOutput, type CliResult } from './decode.js';
+import { decodeOutput, dshSessionId, type CliResult } from './decode.js';
+import { checkHarnessModel, harnessRunArgs, isDesktopHarness } from './dsh.js';
+import { dshSessionModel } from './dsh-session.js';
+import { SampleDirectory } from './workspace.js';
 import { validateOptions } from './options.js';
 import { execute, type OutputSink } from './process.js';
 
@@ -94,7 +97,25 @@ export async function runCli(
         input = prompt.endsWith('\n') ? prompt : prompt + '\n';
     }
 
-    const expanded = [...optionArgs(config.template, options), ...expandArgs(args, model, prompt, sessionId)];
+    let expanded = [...optionArgs(config.template, options), ...expandArgs(args, model, prompt, sessionId)];
+    let temporary;
+
+    if (config.format === 'dsh') {
+        if (sessionId) {
+            if (!dshSessionId.test(sessionId)) {
+                throw new Error('CLI Harness 会话编号无效');
+            }
+        }
+
+        temporary = new SampleDirectory('harness-run');
+    }
+
+    await using folder = temporary;
+
+    if (folder) {
+        expanded = await harnessRunArgs(config, model, expanded, cwd, folder.path, signal);
+    }
+
     const start = Date.now();
     const output = await execute(
         config.executable, expanded, cwd, input, signal, limits.totalMs, false, onOutput, limits.idleMs, limits.onActivity
@@ -107,7 +128,11 @@ export async function runCli(
         }
     }
 
-    if (config.format === 'codex') {
+    if (config.format === 'dsh') {
+        const actual = await dshSessionModel(cwd, result.sessionId, start);
+        checkHarnessModel(model, actual);
+        result.actualModel = actual.model;
+    } else if (config.format === 'codex') {
         if (!result.actualModel) {
             result.actualModel = await codexModel(result.sessionId, start);
         }
@@ -119,6 +144,13 @@ export async function runCli(
 export async function probeCli(source: CliConfig, cwd: string, signal: AbortSignal): Promise<Probe> {
 
     const config = validateConfig(source);
+
+    if (config.format === 'dsh') {
+        if (!isDesktopHarness(config.executable)) {
+            throw new Error('CLI 无法确认 DeepSeek Harness 桌面版入口，请重新扫描本机。');
+        }
+    }
+
     const version = await execute(config.executable, config.versionArgs, cwd, '', signal, 12000, true);
     const help = await execute(config.executable, config.helpArgs, cwd, '', signal, 12000, true);
 

@@ -79,8 +79,10 @@ export function parseObject(text: string): Record<string, unknown> {
 
 export function assertCanRun(config: CliConfig): void {
 
-    if (!config.runArgs.includes('{model}')) {
-        throw new Problem(422, '请在运行参数中配置独立的 {model} 占位符。');
+    if (config.format !== 'dsh') {
+        if (!config.runArgs.includes('{model}')) {
+            throw new Problem(422, '请在运行参数中配置独立的 {model} 占位符。');
+        }
     }
 }
 

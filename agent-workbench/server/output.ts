@@ -5,6 +5,7 @@ import type { LiveOutput, OutputEntry, RunTiming } from '../shared/contracts.js'
 import type { CliLimits } from '../shared/timeouts.js';
 import { describeAgent, type CliBinding } from '../shared/cli.js';
 import { codexSessionId } from './cli/codex.js';
+import { DshOutputReader } from './cli/decode.js';
 import { agentKey } from '../shared/agents.js';
 
 const previewSize = 6000;
@@ -117,6 +118,12 @@ function cleanLog(text: string): string {
 class ModelPreview {
     private readonly decoder = new StringDecoder('utf8');
 
+    private readonly dsh = new DshOutputReader();
+
+    private dshText = '';
+
+    private bDshFailed = false;
+
     private input = '';
 
     private last = 0;
@@ -139,6 +146,8 @@ class ModelPreview {
 
             if (this.format === 'codex') {
                 this.readLines(part);
+            } else if (this.format === 'dsh') {
+                this.readDshLines(part);
             } else if (this.input.length < scanLimit) {
                 this.input += part.slice(0, scanLimit - this.input.length);
                 const now = Date.now();
@@ -163,6 +172,10 @@ class ModelPreview {
 
     public [Symbol.dispose](): void {
 
+        if (this.format === 'dsh') {
+            this.readDshLines(this.decoder.end() + '\n');
+        }
+
         this.timing.finishedAt = Date.now();
         this.emit();
     }
@@ -182,6 +195,48 @@ class ModelPreview {
 
         for (const line of lines) {
             this.publish(codexMessage(line, this.saveSession));
+        }
+    }
+
+    private readDshLines(part: string): void {
+
+        if (!this.bDshFailed) {
+            const lines = part.split('\n');
+
+            if (lines.length === 1) {
+                this.input += part;
+            } else {
+                lines[0] = this.input + lines[0];
+                this.input = lines.pop() ?? '';
+
+                try {
+                    for (const line of lines) {
+                        if (line.trim()) {
+                            this.previewDshLine(line);
+                        }
+                    }
+                } catch {
+                    this.bDshFailed = true;
+                    this.input = '';
+                }
+            }
+        }
+    }
+
+    private previewDshLine(line: string): void {
+
+        const event = this.dsh.read(line);
+
+        if (event.type === 'session') {
+            if (this.saveSession) {
+                this.saveSession(event.sessionId);
+            }
+        } else if (event.type === 'text') {
+            this.dshText = cleanLog(this.dshText + event.text);
+            this.emit(this.dshText);
+        } else if (event.type === 'final') {
+            this.dshText = cleanLog(event.text);
+            this.emit(this.dshText);
         }
     }
 

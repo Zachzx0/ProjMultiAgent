@@ -3,7 +3,7 @@ import type { CliConfig, CliModel } from '../../shared/cli.js';
 import { Problem } from '../problem.js';
 
 const templates = ['codex', 'claude', 'gemini', 'antigravity', 'codebuddy', 'dsh', 'custom'];
-const formats = ['codex', 'claude', 'gemini', 'json', 'text'];
+const formats = ['codex', 'claude', 'gemini', 'json', 'text', 'dsh'];
 const shells = /^(?:cmd|command|powershell(?:_ise)?|pwsh|wscript|cscript|mshta|wsl|bash|sh|zsh|fish|dash|nu|node|npm|npx|bun|deno|py|pythonw?[\d.]*|ruby|perl|php|javaw?|runas|sudo|rundll32|regsvr32|msiexec|schtasks|wmic|curl|wget|ssh|git)$/i;
 const secret = /(?:\bsk-[\w-]{8,}|\bgh[pousr]_\w{10,}|\bAIza[\w-]{30,}|(?:api[-_]?key|access[-_]?token|password|secret|bearer)[\s:=]+)/i;
 const placeholders = new Set(['{model}', '{provider}', '{prompt}', '{session}']);
@@ -249,6 +249,36 @@ function readArguments(value: unknown, bResume: boolean): string[] {
     return args;
 }
 
+export function harnessDefaults() {
+
+    const args = ['headless', '--json', '--permission-mode', 'read-only', '--approval-policy', 'never'];
+
+    return {
+        format: 'dsh',
+        versionArgs: ['--version'],
+        helpArgs: ['headless', '--help'],
+        runArgs: [...args, '-'],
+        resumeArgs: [...args, '--session-id', '{session}', '-']
+    };
+}
+
+function harnessArguments(data: Record<string, unknown>) {
+
+    const defaults = harnessDefaults();
+
+    if (data.template !== 'dsh') {
+        throw new Problem(400, '只有 DeepSeek Harness 可以使用专用输出格式。');
+    }
+
+    for (const [key, expected] of Object.entries(defaults)) {
+        if (JSON.stringify(data[key]) !== JSON.stringify(expected)) {
+            throw new Problem(400, 'DeepSeek Harness 自动配置只能使用内置的只读参数，请重新扫描本机。');
+        }
+    }
+
+    return defaults;
+}
+
 export function validateConfig(input: unknown): CliConfig {
 
     const data = fields(input);
@@ -286,17 +316,29 @@ export function validateConfig(input: unknown): CliConfig {
         throw new Problem(400, '未知的输出格式。');
     }
 
-    return {
-        id: data.id,
-        revision,
-        name: readLabel(data.name, 'CLI 名称', 120),
-        template,
-        executable: executablePath(data.executable),
-        versionArgs: probe(data.versionArgs, ['--version', '-V', '-v', 'version'], '版本检查'),
-        helpArgs: helpProbe(data.helpArgs, template),
-        runArgs: readArguments(data.runArgs, false),
-        resumeArgs: readArguments(data.resumeArgs, true),
-        format,
-        models: readModels(data.models)
-    };
+    const name = readLabel(data.name, 'CLI 名称', 120);
+    const executable = executablePath(data.executable);
+    let options;
+
+    if (format === 'dsh') {
+        options = harnessArguments(data);
+    } else {
+        options = {
+            versionArgs: probe(data.versionArgs, ['--version', '-V', '-v', 'version'], '版本检查'),
+            helpArgs: helpProbe(data.helpArgs, template),
+            runArgs: readArguments(data.runArgs, false),
+            resumeArgs: readArguments(data.resumeArgs, true),
+            format
+        };
+    }
+
+    const models = readModels(data.models);
+
+    if (format === 'dsh') {
+        if (models.length > 1) {
+            throw new Problem(400, 'DeepSeek Harness 自动配置只使用当前默认模型。');
+        }
+    }
+
+    return { id: data.id, revision, name, template, executable, ...options, models };
 }

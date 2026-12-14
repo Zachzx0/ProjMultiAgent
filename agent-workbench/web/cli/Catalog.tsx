@@ -40,13 +40,14 @@ function verification(entry: CliEntry, model: CliModel): Verification {
     return result;
 }
 
-function localStatus(entry: CliEntry): ReactElement {
+function localStatus(entry: CliEntry, bAutomaticDsh: boolean): ReactElement {
 
     const { check } = entry;
     let status = <small className="cli-tag">本机待检查</small>;
 
     if (check.bNeedsConfiguration) {
-        status = <small className="cli-tag">已识别，参数待配置</small>;
+        const label = bAutomaticDsh ? '已识别，待补充信息' : '已识别，参数待配置';
+        status = <small className="cli-tag">{label}</small>;
     } else if (check.checkedAt) {
         const text = check.bReady ? '本机就绪' : '检查失败';
         const tone = check.bReady ? 'cli-tag ok' : 'cli-tag failed';
@@ -243,11 +244,15 @@ export class Catalog extends Component<CatalogProps> {
     private item(entry: CliEntry): ReactElement {
 
         const { config, check } = entry;
+        const bAutomaticDsh = config.template === 'dsh' && config.format === 'dsh';
+        const automaticTip = '尚未读取到默认模型。请查看上方检查结果，处理后重新扫描本机。';
+        const manualTip = '尚未绑定模型，请编辑配置添加服务商和模型。';
+        const unboundTip = bAutomaticDsh ? automaticTip : manualTip;
 
         return <article className="cli-tool" key={config.id} aria-label={config.name}>
             <div className="cli-line">
                 <h3>{config.name}</h3>
-                {localStatus(entry)}
+                {localStatus(entry, bAutomaticDsh)}
                 <small>共 {config.models.length} 个模型</small>
                 <div className="cli-buttons">
                     <button onClick={this.probe.bind(this, config)}><MonitorCheck size={15} />本机检查</button>
@@ -258,7 +263,7 @@ export class Catalog extends Component<CatalogProps> {
             </div>
             <p className="cli-path">{config.executable}</p>
             <small>{check.version} {check.message} {check.checkedAt && <time>{formatTime(check.checkedAt)}</time>}</small>
-            {config.models.length === 0 && <p className="cli-unbound">尚未绑定模型，请编辑配置添加服务商和模型。</p>}
+            {config.models.length === 0 && <p className="cli-unbound">{unboundTip}</p>}
             {this.modelList(entry)}
         </article>;
     }
@@ -277,7 +282,7 @@ export class Catalog extends Component<CatalogProps> {
                     <button className="primary" onClick={edit.bind(null, blankConfig())}><Plus size={16} />新增 CLI</button>
                 </div>
             </div>
-            <p className="cli-tip">首次启动自动识别本机 CLI。扫描和本机检查只读取版本与帮助。</p>
+            <p className="cli-tip">扫描和本机检查会读取本机 CLI 信息。识别到 DeepSeek Harness 桌面版时，还会读取默认模型。</p>
             {entries.length === 0 && <div className="cli-empty">
                 <SquareTerminal size={36} />
                 <h3>尚未发现 CLI</h3>
