@@ -246,7 +246,7 @@ export async function decodeAntigravityOutput(output: string, start: number, ses
     }
 
     if (bEmpty) {
-        const failure = await antigravityToolFailure(result.sessionId, start);
+        const failure = await antigravityToolFailure(result.sessionId, start, Boolean(sessionId));
 
         if (failure) {
             throw new Error(failure);

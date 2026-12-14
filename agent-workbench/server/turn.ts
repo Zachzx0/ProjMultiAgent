@@ -110,6 +110,36 @@ function resumeId(turn: Turn): string {
     return session;
 }
 
+function antigravityScope(state: Execution, bFile: boolean): string {
+
+    let scope = '';
+
+    const read = bFile ? '仅可用 read_file 读取本轮材料文件。' : '直接使用下方材料，不调用工具。';
+
+    if (state.stage === 'plan') {
+        scope = read + '不要列目录、查看项目、运行命令或调用其他工具。读完材料后直接返回完整方案。';
+
+        if (state.directory) {
+            scope += '执行阶段将提供目标项目路径。尚未核实的项目情况在 plan 中列为待确认项，不要猜测文件内容。';
+        }
+    } else if (state.stage === 'code') {
+        if (state.directory) {
+            scope = '仅用 read_file 读取本轮材料和指定项目内直接相关的普通文件。不要列目录或运行终端命令。' +
+                '文件变更只在 changes 中提出，由工作台核对和写入。';
+        } else {
+            scope = read + '不要列目录或运行终端命令，直接在 result 中交付完整成果。';
+        }
+    } else if (state.stage === 'plan_review') {
+        const review = bFile ? '仅可用 read_file 读取本次材料文件，读完直接给出评语。' : '直接根据下方材料给出评语，不调用工具。';
+        scope = '本轮只复审所给方案。' + review +
+            '不要制定新方案、列目录、查看项目、运行命令或调用其他工具。材料不足时在 reason 中说明。';
+    } else {
+        scope = '仅用 read_file 读取本次材料与指定项目内直接相关的普通文件，逐项核对改动。不要运行终端命令。';
+    }
+
+    return scope;
+}
+
 async function requestTurn(turn: Turn, proof: string, signal: AbortSignal): Promise<CliResult> {
 
     const { config, verification } = turn.binding;
@@ -123,15 +153,16 @@ async function requestTurn(turn: Turn, proof: string, signal: AbortSignal): Prom
     let scope = '只允许列目录或读取本次材料与指定项目内直接相关的普通文件。';
 
     if (config.template === 'antigravity') {
-        if (turn.state.stage === 'plan_review') {
-            // 方案复审不需要项目现场。将本次材料放在独立的工作目录，避免触发终端授权。
-            cwd = folder.path;
+        scope = antigravityScope(turn.state, bFile);
+
+        if (    turn.state.stage === 'plan'
+            ||  turn.state.stage === 'plan_review') {
             project = '';
-            const read = bFile ? '仅可用 read_file 读取本次材料文件，读完直接给出评语。' : '直接根据下方材料给出评语，不调用工具。';
-            scope = '本轮只复审所给方案。' + read +
-                '不要制定新方案、列目录、查看项目、运行命令或调用其他工具。材料不足时在 reason 中说明。';
-        } else if (turn.state.stage === 'code_review') {
-            scope = '仅用 read_file 读取本次材料与指定项目内直接相关的普通文件，逐项核对改动。不要运行终端命令。';
+        }
+
+        // 主办从制定方案到执行都要在同一目录续接。只有独立方案复审切换工作目录。
+        if (turn.state.stage === 'plan_review') {
+            cwd = folder.path;
         }
     }
 
@@ -154,7 +185,7 @@ async function requestTurn(turn: Turn, proof: string, signal: AbortSignal): Prom
     }
 
     signal.throwIfAborted();
-    const options = { ...turn.binding, bReview: isReview(turn.state) };
+    const options = { ...turn.binding, bTaskTurn: true };
     const response = await runCli(
         config, verification, cwd, prompt, session, signal, turn.onOutput, options, turn.limits
     );

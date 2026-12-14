@@ -10,7 +10,7 @@ import { decodeOutput } from '../server/cli/decode.js';
 import { execute, hasActivity } from '../server/cli/process.js';
 import { probeCli, runCli } from '../server/cli/runner.js';
 import { performTurn } from '../server/turn.js';
-import { initialExecution } from '../server/workflow.js';
+import { advanceReview, initialExecution } from '../server/workflow.js';
 import type { CliConfig, CliOptions } from '../shared/cli.js';
 
 const prefix = join(tmpdir(), 'runner fixture ');
@@ -54,7 +54,7 @@ const fixture = [
     "    console.error('AuthenticationRequiredError: Authentication required, private data');",
     "    process.stdout.write(input);",
     "} else if (args.includes('--disable-slash-commands')) {",
-    "    const prompt = input || args.at(-1);",
+    "    const prompt = input || args[args.indexOf('-p') + 1];",
     "    let source;",
     "    if (input) {",
     "        source = input.trim().split('\\n').at(-1);",
@@ -64,17 +64,40 @@ const fixture = [
     "    }",
     "    const packet = JSON.parse(source);",
     "    const reason = JSON.stringify({cwd:process.cwd(),args,packet,prompt});",
-    "    const response = JSON.stringify({proof:packet.proof,verdict:'accept',reason});",
-    "    console.log(JSON.stringify({conversation_id:randomUUID(),status:'SUCCESS',model:'mock',response}));",
+    "    const reply = {proof:packet.proof};",
+    "    if (packet.stage === 'plan') {",
+    "        reply.plan = reason;",
+    "    } else if (packet.stage === 'code') {",
+    "        reply.result = reason;",
+    "        if (packet.project) {",
+    "            reply.changes = [{path:'numbers.txt',before:'10 2 2',after:'2 2 10'}];",
+    "        }",
+    "    } else {",
+    "        reply.verdict = 'accept';",
+    "        reply.reason = reason;",
+    "    }",
+    "    const resume = args.indexOf('--conversation');",
+    "    const id = resume < 0 ? randomUUID() : args[resume + 1];",
+    "    console.log(JSON.stringify({conversation_id:id,status:'SUCCESS',model:'mock',response:JSON.stringify(reply)}));",
     "} else if (args[0] === 'agy') {",
     "    const {join} = require('node:path');",
-    "    const id = randomUUID();",
+    "    const resume = args.indexOf('--conversation');",
+    "    const id = resume < 0 ? randomUUID() : args[resume + 1];",
     "    const dir = join(process.env.USERPROFILE, '.gemini', 'antigravity-cli', 'brain', id, '.system_generated', 'logs');",
     "    require('node:fs').mkdirSync(dir, { recursive: true });",
     "    const record = { status:'DONE', created_at:new Date().toISOString() };",
     "    const user = { ...record, step_index:0, source:'USER_EXPLICIT', type:'USER_INPUT' };",
     "    const reply = { ...record, step_index:1, source:'MODEL', type:'PLANNER_RESPONSE', content:input, model:'reported' };",
-    "    require('node:fs').writeFileSync(join(dir, 'transcript.jsonl'), [user,reply].map(JSON.stringify).join('\\n') + '\\n');",
+    "    let steps = [user,reply];",
+    "    if (resume >= 0) {",
+    "        const old = new Date(Date.now() - 60000).toISOString();",
+    "        steps = [",
+    "            {...user,created_at:old}, {...reply,created_at:old,content:'earlier'},",
+    "            {...user,step_index:2}, {...record,step_index:3,source:'SYSTEM',type:'SYSTEM_MESSAGE',content:'notice'},",
+    "            {...reply,step_index:4}",
+    "        ];",
+    "    }",
+    "    require('node:fs').writeFileSync(join(dir, 'transcript.jsonl'), steps.map(JSON.stringify).join('\\n') + '\\n');",
     "    console.log(JSON.stringify({conversation_id:id,response:input}));",
     "} else {",
     "    const command = args.indexOf('exec');",
@@ -352,26 +375,106 @@ async function verifyAntigravitySession(): Promise<void> {
         assert.equal(result.actualModel, 'reported');
         assert.notEqual(result.actualModel, model.model);
         assert.equal(result.text.trim(), 'check');
+
+        agy.resumeArgs = [...agy.runArgs, '--conversation', '{session}'];
+        const next = await runCli(agy, model, root.path, 'continue', result.sessionId, signal);
+        assert.equal(next.sessionId, result.sessionId);
+        assert.equal(next.actualModel, 'reported');
+        assert.equal(next.text.trim(), 'continue');
     } finally {
         process.env = previous;
+    }
+}
+
+function antigravityTurn(root: string, member: number) {
+
+    const config = prepare(root);
+    config.template = 'antigravity';
+    const verification = { ...model, actualModel: 'mock', bPassed: true, bSession: true, checkedAt: '', message: '' };
+    const binding = { config, verification, effort: 'xhigh' };
+    const state = initialExecution(root, { planReviewLimit: 3, codeReviewLimit: 3 });
+    const requirement = { title: '排序测试', content: '保留重复值' };
+
+    return {
+        state, binding, requirement, member, cwd: root, savedRoot: join(root, 'Saved'),
+        limits: { totalMs: 15000, idleMs: 0 }, onOutput: hasActivity
+    };
+}
+
+async function authorAntigravityTask(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const path = join(root.path, 'numbers.txt');
+    writeFileSync(path, '10 2 2');
+
+    for (const bFile of [true, false]) {
+        const turn = antigravityTurn(root.path, 0);
+        const { state, binding } = turn;
+        const { config } = binding;
+        const args = ['--mode', 'plan', '--output-format', 'json', '--model', '{model}'];
+        config.runArgs = bFile ? [...args, '-p', '{prompt}'] : args;
+        config.resumeArgs = [...config.runArgs, '--conversation', '{session}'];
+        const original = structuredClone(binding);
+
+        await performTurn(turn, signal);
+        const session = state.authorSession;
+        assert.ok(session);
+        assert.equal(state.stage, 'plan_review');
+        const first = JSON.parse(state.plan);
+        assert.equal(first.packet.project, '');
+        assert.equal(first.packet.requirement, turn.requirement.content);
+        assert.equal(first.cwd, root.path);
+        assert.equal(first.args.includes('--conversation'), false);
+        assert.match(first.prompt, /不要列目录、查看项目、运行命令/);
+        assert.ok(!first.args.join(' ').includes(turn.requirement.content));
+
+        if (bFile) {
+            assert.match(first.prompt, /read_file/);
+        } else {
+            assert.match(first.prompt, /不调用工具/);
+        }
+
+        const review = { member: 1, reviewer: '模拟复审', verdict: 'revise', reason: '补充负数样例' };
+        advanceReview(state, review, 2);
+        await performTurn(turn, signal);
+        const revised = JSON.parse(state.plan);
+        assert.equal(revised.packet.round, 2);
+        assert.deepEqual(revised.packet.reviews, [review]);
+        assert.equal(revised.packet.project, '');
+        assert.equal(state.authorSession, session);
+
+        advanceReview(state, { ...review, verdict: 'accept' }, 2);
+        await performTurn(turn, signal);
+        const code = JSON.parse(state.result);
+        assert.equal(code.packet.project, root.path);
+        assert.equal(code.packet.plan, state.plan);
+        assert.match(code.prompt, /read_file/);
+        assert.match(code.prompt, /不要列目录或运行终端命令/);
+        assert.equal(state.stage, 'code_review');
+        assert.equal(state.authorSession, session);
+        assert.equal(state.changes[0].after, '2 2 10');
+        assert.equal(readFileSync(path, 'utf8'), '10 2 2');
+        assert.deepEqual(binding, original);
+
+        for (const record of [first, revised, code]) {
+            assert.equal(record.cwd, root.path);
+            assert.deepEqual(record.args.slice(0, 5), ['--disable-slash-commands', '--effort', 'xhigh', '--mode', 'plan']);
+
+            if (record !== first) {
+                assert.deepEqual(record.args.slice(-2), ['--conversation', session]);
+            }
+        }
     }
 }
 
 async function reviewAntigravityPlan(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
-    const config = prepare(root.path);
-    config.template = 'antigravity';
-    const verification = { ...model, actualModel: 'mock', bPassed: true, bSession: true, checkedAt: '', message: '' };
-    const binding = { config, verification, effort: 'xhigh' };
-    const state = initialExecution(root.path, { planReviewLimit: 3, codeReviewLimit: 3 });
+    const turn = antigravityTurn(root.path, 2);
+    const { state, binding, requirement } = turn;
+    const { config } = binding;
     state.authorSession = 'saved';
     state.plan = '仅在材料里出现的排序方案';
-    const requirement = { title: '复审测试', content: '保留重复值' };
-    const turn = {
-        state, binding, requirement, member: 2, cwd: root.path, savedRoot: join(root.path, 'Saved'),
-        limits: { totalMs: 15000, idleMs: 0 }, onOutput: hasActivity
-    };
 
     for (const stage of ['plan_review', 'code_review']) {
         state.stage = stage;
@@ -552,6 +655,7 @@ test('CLI 启动失败区分缺失的程序和工作目录，保留脱敏提示'
 test('CLI 中断、超时、输出上限和脱敏诊断', boundRuns);
 test('Codex 拒绝当前登录方式及 CodeBuddy 错误流登录提示均脱敏，成功结果优先', verifyDiagnostics);
 test('Antigravity 缺少顶层模型时核对本轮响应，不以传入的模型标识代替', verifyAntigravitySession);
+test('Antigravity 主办仅按材料制定和修订方案，在原目录续接同一会话并核对候选改动', authorAntigravityTask);
 test('Antigravity 方案复审隔离材料，成果复审保留项目目录，两者都保留 plan 权限并关闭命令展开', reviewAntigravityPlan);
 test('有效标准输出仅刷新空闲时限，诊断和空白不能延长等待', verifyTimeouts);
 test('取消父进程时终止模拟 CLI 的子进程', cancelTree);

@@ -107,6 +107,41 @@ async function readTurnWithTools(): Promise<void> {
     }
 }
 
+async function verifyResumedTurn(): Promise<void> {
+
+    const old = new Date(start - 5000).toISOString();
+    const history = [{ ...input, created_at: old }, { ...reply, created_at: old, content: 'earlier' }];
+    const notice = { source: 'SYSTEM', type: 'SYSTEM_MESSAGE', status: 'DONE', created_at: created, content: 'notice' };
+    const reads = [readRequest, readResult, readRequest, readResult];
+
+    await writeFile(file, transcript(...history, input, notice, ...reads, reply));
+    assert.equal(await antigravityModel(sessionId, start, 'result', true), reply.model);
+    await expectMissing();
+    assert.equal(await antigravityModel(sessionId, start, 'notice', true), '');
+    assert.equal(await antigravityModel(sessionId, start, 'earlier', true), '');
+
+    await writeFile(file, transcript(...history, input, notice, ...reads, shortReply));
+    await writeFile(fullFile, transcript(...history, fullInput, notice, ...reads, fullReply));
+    assert.equal(await antigravityModel(sessionId, start, fullReply.content, true), reply.model);
+
+    const invalid = [
+        transcript(input, notice, reply),
+        transcript(...history, input, notice, notice, reply),
+        transcript(...history, input, ...reads, notice, reply),
+        transcript(...history, input, { ...notice, status: 'ERROR' }, reply),
+        transcript(...history, input, { ...notice, model: reply.model }, reply),
+        transcript(...history, input, { ...notice, tool_calls: [readCall] }, reply),
+        transcript(...history, input, { ...notice, type: 'PLANNER_RESPONSE' }, reply),
+        transcript(...history, input, notice, { ...readRequest, model: 'other' }, readResult, reply),
+        transcript(...history, input, notice, ...reads)
+    ];
+
+    for (const log of invalid) {
+        await writeFile(file, log);
+        assert.equal(await antigravityModel(sessionId, start, 'result', true), '');
+    }
+}
+
 async function verifyLongReply(): Promise<void> {
 
     await writeFile(file, transcript(input, { ...reply, truncated_fields: ['thinking'] }));
@@ -265,6 +300,7 @@ beforeEach(createProfile);
 afterEach(removeProfile);
 test('Antigravity 仅采信本轮已完成且正文一致的模型回复', readTurn);
 test('Antigravity 单次、连续或批量读取文件后仅按最终回复核验模型', readTurnWithTools);
+test('Antigravity 仅在指定会话续接时接受紧跟本轮输入的单条系统通知，仍核对最终模型与正文', verifyResumedTurn);
 test('Antigravity 仅正文截断时需要完整记录，支持中文长回复和工具读取', verifyLongReply);
 test('Antigravity 两份记录步骤、时间、模型、正文或省略字节数冲突时拒绝核验', rejectConflictingReplies);
 test('Antigravity 长回复的完整记录缺失、过期或存在硬链接时拒绝核验', rejectUnverifiedFullFile);

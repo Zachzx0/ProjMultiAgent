@@ -84,7 +84,19 @@ function finalResponse(steps: Step[]) {
     return { model: event.model, text: event.content, bTruncated: isContentTruncated(event) };
 }
 
-async function currentTurn(sessionId: string, start: number, bFull = false): Promise<Step[]> {
+function checkResumeNotice(event: Step): void {
+
+    requireEvidence(event.type === 'SYSTEM_MESSAGE');
+    requireEvidence(event.status === 'DONE');
+    requireEvidence(event.model === undefined);
+    requireEvidence(event.error === undefined);
+    requireEvidence(event.tool_calls === undefined);
+    requireEvidence(event.truncated_fields === undefined);
+    requireEvidence(typeof event.content === 'string');
+    requireEvidence(event.content.trim().length > 0);
+}
+
+async function currentTurn(sessionId: string, start: number, bResumed: boolean, bFull = false): Promise<Step[]> {
 
     requireEvidence(Number.isSafeInteger(start));
     requireEvidence(start > 0);
@@ -113,6 +125,12 @@ async function currentTurn(sessionId: string, start: number, bFull = false): Pro
             requireEvidence(event.source === 'USER_EXPLICIT');
             requireEvidence(event.type === 'USER_INPUT');
             requireEvidence(event.status === 'DONE');
+        } else if (event.source === 'SYSTEM') {
+            // 指定旧会话续接时，agy 可能紧接本轮输入写入一条系统通知。保留步骤用于两份记录的比对。
+            requireEvidence(bResumed);
+            requireEvidence(index > 1);
+            requireEvidence(steps.length === 1);
+            checkResumeNotice(event);
         } else {
             requireEvidence(event.source === 'MODEL');
         }
@@ -130,7 +148,9 @@ function checkReads(steps: Step[], model: string): void {
 
     let pending = 0;
 
-    for (let index = 1; index < steps.length - 1; index++) {
+    const first = steps[1].source === 'SYSTEM' ? 2 : 1;
+
+    for (let index = first; index < steps.length - 1; index++) {
         const step = steps[index];
         requireEvidence(step.status === 'DONE');
         requireEvidence(step.error === undefined);
@@ -186,12 +206,12 @@ function checkExcerpt(excerpt: string, text: string): void {
     requireEvidence(omitted === Number(marker[1]));
 }
 
-export async function antigravityToolFailure(sessionId: string, start: number): Promise<string> {
+export async function antigravityToolFailure(sessionId: string, start: number, bResumed: boolean): Promise<string> {
 
     let message = '';
 
     try {
-        const steps = await currentTurn(sessionId, start);
+        const steps = await currentTurn(sessionId, start, bResumed);
         const last = steps[steps.length - 1];
         const request = steps[steps.length - 2];
         requireEvidence(request.type === 'PLANNER_RESPONSE');
@@ -214,18 +234,18 @@ export async function antigravityToolFailure(sessionId: string, start: number): 
     return message;
 }
 
-export async function antigravityModel(sessionId: string, start: number, text: string): Promise<string> {
+export async function antigravityModel(sessionId: string, start: number, text: string, bResumed = false): Promise<string> {
 
     let model = '';
 
     try {
         const reply = text.trim();
         requireEvidence(reply.length > 0);
-        const steps = await currentTurn(sessionId, start);
+        const steps = await currentTurn(sessionId, start, bResumed);
         let response = finalResponse(steps);
 
         if (response.bTruncated) {
-            const full = await currentTurn(sessionId, start, true);
+            const full = await currentTurn(sessionId, start, bResumed, true);
             checkSameTurn(steps, full);
             const original = finalResponse(full);
             requireEvidence(!original.bTruncated);

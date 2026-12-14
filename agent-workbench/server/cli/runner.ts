@@ -17,7 +17,7 @@ export interface RunLimits extends CliLimits {
 }
 
 interface RunOptions extends CliOptions {
-    bReview?: boolean;
+    bTaskTurn?: boolean;
 }
 
 interface Probe {
@@ -75,8 +75,8 @@ function optionArgs(template: string, options: RunOptions): string[] {
             args.push('--settings', JSON.stringify({ reasoningEffort: effort }));
         }
     } else if (template === 'antigravity') {
-        // 保留 plan 的权限约束，复审时不展开额外的斜杠命令或技能。
-        if (options.bReview) {
+        // 工作台已指定本轮职责。保留 plan 权限，不让额外展开的 /plan 引导模型调用终端。
+        if (options.bTaskTurn) {
             args.push('--disable-slash-commands');
         }
 
@@ -159,7 +159,7 @@ export async function runCli(
     } else if (    config.template === 'antigravity'
                &&  config.format === 'json') {
         if (!result.actualModel) {
-            result.actualModel = await antigravityModel(result.sessionId, start, result.text);
+            result.actualModel = await antigravityModel(result.sessionId, start, result.text, Boolean(sessionId));
         }
     }
 
