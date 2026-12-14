@@ -314,6 +314,10 @@ export class ExecutionOutput {
 
     private readonly entries = new Map<string, OutputEntry>();
 
+    private readonly busyAgentIds = new Set<string>();
+
+    private readonly failedAgentIds = new Set<string>();
+
     private sequence = 0;
 
     private last = 0;
@@ -345,6 +349,8 @@ export class ExecutionOutput {
 
         if (bClear) {
             this.entries.clear();
+            this.busyAgentIds.clear();
+            this.failedAgentIds.clear();
         }
 
         this.publish();
@@ -375,9 +381,29 @@ export class ExecutionOutput {
         return new ModelPreview(this.taskId, config.format, timing, this.preview.bind(this, signal, key, entry), saveSession);
     }
 
+    public memberStarted(key: string): void {
+
+        this.busyAgentIds.add(key);
+        this.failedAgentIds.delete(key);
+        this.schedule();
+    }
+
+    public memberFinished(key: string, bFailed: boolean): void {
+
+        if (this.busyAgentIds.delete(key)) {
+            if (bFailed) {
+                this.failedAgentIds.add(key);
+            }
+
+            this.schedule();
+        }
+    }
+
     public forget(key: string): void {
 
         this.entries.delete(key);
+        this.busyAgentIds.delete(key);
+        this.failedAgentIds.delete(key);
     }
 
     private preview(signal: AbortSignal, member: string, entry: OutputEntry, text?: string): void {
@@ -395,12 +421,12 @@ export class ExecutionOutput {
 
     public script(name: string): ScriptLog {
 
-        return new ScriptLog(this.update.bind(this, 'script', name));
+        return new ScriptLog(this.update.bind(this, name, Date.now()));
     }
 
-    private update(member: string, name: string, text: string): void {
+    private update(name: string, startedAt: number, text: string): void {
 
-        this.entries.set(member, { name, text });
+        this.entries.set('script', { name, startedAt, text });
         this.schedule();
     }
 
@@ -429,7 +455,10 @@ export class ExecutionOutput {
 
     private send(client: ServerResponse): void {
 
-        const data: LiveOutput = { sequence: this.sequence, entries: [...this.entries.values()] };
+        const data: LiveOutput = {
+            sequence: this.sequence, entries: [...this.entries.values()],
+            busyAgentIds: [...this.busyAgentIds], failedAgentIds: [...this.failedAgentIds]
+        };
 
         if (!client.write('event: output\ndata: ' + JSON.stringify(data) + '\n\n')) {
             client.destroy();

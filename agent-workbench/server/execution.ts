@@ -16,7 +16,7 @@ import { prepareBaseline } from './versioning.js';
 import { beginRepair, checkLabel, confirmScripts, prepareChecks, projectStep } from './checks.js';
 import { profileDigest, runProfileCommand } from './profiles.js';
 import { cliLimits } from '../shared/timeouts.js';
-import { agentKey } from '../shared/agents.js';
+import { agentKey, maxParallelMembers } from '../shared/agents.js';
 import type { TeamChange } from './team.js';
 
 interface Environment {
@@ -337,6 +337,8 @@ export class TaskExecution implements Job {
         let role = 'system';
 
         if (status === 'running') {
+            delete state.failedAgentIds;
+
             if (state.stage === 'apply') {
                 if (!this.bRecoverWrite) {
                     prepareBaseline(state, this.env.savedRoot);
@@ -579,6 +581,7 @@ export class TaskExecution implements Job {
         const controller = new AbortController();
         const signal = AbortSignal.any([parent, controller.signal]);
         this.active.set(key, controller);
+        this.output.memberStarted(key);
 
         try {
             await this.memberTurn(member, cwd, signal);
@@ -588,6 +591,7 @@ export class TaskExecution implements Job {
             }
         } finally {
             this.active.delete(key);
+            this.output.memberFinished(key, this.failures.has(key));
             this.wake.resolve();
         }
     }
@@ -601,7 +605,7 @@ export class TaskExecution implements Job {
         }
 
         for (const member of members) {
-            if (this.active.size >= 4) {
+            if (this.active.size >= maxParallelMembers) {
                 break;
             }
 
@@ -693,6 +697,8 @@ export class TaskExecution implements Job {
             if (this.signal.aborted) {
                 status = 'execution_interrupted';
                 state.message = this.controller.signal.aborted ? '用户已中断执行。' : '服务退出，执行已中断。';
+            } else if (this.failures.size > 0) {
+                state.failedAgentIds = [...this.failures.keys()];
             }
 
             if (this.task.status === 'running') {

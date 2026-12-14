@@ -1,6 +1,7 @@
 import React from 'react';
 import { canRetryFresh, type LiveOutput, type ProjectChange, type TaskSnapshot } from '@workbench/contracts';
-import type { CliChoice } from '@workbench/cli';
+import { describeAgent, type CliChoice } from '@workbench/cli';
+import { memberStates } from '@workbench/member-status';
 import { TaskActions } from '../advanced';
 import { Confirm } from '../advanced/common';
 import { Team } from './team';
@@ -8,9 +9,11 @@ import { Conversation } from './conversation';
 import { Icon } from './icons';
 import { describeError, Launch, type TaskProps } from './launch';
 
-interface DetailProps extends TaskProps {
+interface MemberProps extends TaskProps {
     output: LiveOutput;
+}
 
+interface DetailProps extends MemberProps {
     reload(): void;
 }
 
@@ -251,26 +254,63 @@ function showChanges(changes: ProjectChange[], props: TaskProps): React.ReactEle
     return rows;
 }
 
-export function Members(props: TaskProps): React.ReactElement {
+function memberBadge(status: string, t: TaskProps['t']): React.ReactElement {
 
-    const { task, t } = props;
-    const members = [];
+    return <span className="wb-member-state" data-state={status}>{t(`wbMember_${status}`)}</span>;
+}
 
-    for (const { verification, config, effort, bFast } of task.bindings ?? []) {
-        members.push(<div key={members.length}>
-            <strong>{t(members.length ? 'wbReviewer' : 'wbLead')}</strong> · {config.name} · {verification.provider} / {verification.model}
-            {effort && ` · ${effort}`}
-            {bFast !== undefined && ` · ${t('wbFast')} ${t(bFast ? 'wbOn' : 'wbOff')}`}
-            {!verification.bPassed && <p className="wb-error">{verification.message}</p>}
-        </div>);
+function memberStrip({ task, output, t }: MemberProps): React.ReactNode {
+
+    const items = [];
+
+    for (const { id, name, index, status } of memberStates(task, output)) {
+        const role = index === 0 ? t('wbLead') : `${t('wbReviewer')} ${index}`;
+        items.push(<span className="wb-member" key={id}>
+            <span title={name}>{role} · {name}</span>
+            {memberBadge(status, t)}
+        </span>);
     }
 
-    if (!members.length) {
-        for (const choice of task.choices ?? []) {
-            members.push(<div key={members.length}>
-                {t(members.length ? 'wbReviewer' : 'wbLead')} · {choice.provider} / {choice.model}
-            </div>);
+    return items.length > 0 && <div className="wb-member-strip" role="group" aria-label={t('wbMemberStates')} tabIndex={0}>
+        {items}
+    </div>;
+}
+
+export function Members(props: MemberProps): React.ReactElement {
+
+    const { task, output, t } = props;
+    const states = memberStates(task, output);
+    const members = [];
+
+    const choices = task.choices ?? [];
+
+    for (const { id, index, name, status, binding } of states) {
+        const choice = choices[index];
+        let label = name;
+        let options: React.ReactNode = null;
+        let failure: React.ReactNode = null;
+
+        if (binding) {
+            const { verification, config, effort, bFast } = binding;
+            label = describeAgent(config, verification);
+            options = <>
+                {effort && ` · ${effort}`}
+                {bFast !== undefined && ` · ${t('wbFast')} ${t(bFast ? 'wbOn' : 'wbOff')}`}
+            </>;
+
+            if (!verification.bPassed) {
+                failure = <p className="wb-error">{verification.message}</p>;
+            }
+        } else if (choice) {
+            const prefix = choice.agentName ? `${choice.agentName} · ` : '';
+            label = `${prefix}${choice.provider} / ${choice.model}`;
         }
+
+        members.push(<div key={id}>
+            <strong>{t(index ? 'wbReviewer' : 'wbLead')}</strong> · {label}{options}
+            {memberBadge(status, t)}
+            {failure}
+        </div>);
     }
 
     return <div className="wb-stack">{members}</div>;
@@ -349,6 +389,7 @@ export function Details(props: DetailProps): React.ReactElement {
     }
 
     return <div className="wb-form wb-details">
+        {memberStrip(props)}
         <Conversation key={task.id} t={t} task={task} output={output} />
         <Decision key={key} {...props} />
     </div>;

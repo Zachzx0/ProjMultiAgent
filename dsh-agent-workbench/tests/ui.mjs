@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { checkAdvanced } from './advanced.mjs';
 import { checkScroll } from './scroll.mjs';
 import { checkRecovery } from './recovery.mjs';
-import { checkDraftConflict, checkService, checkWorkspace } from './workspace.mjs';
+import { checkDraftConflict, checkMemberRefresh, checkService, checkWorkspace } from './workspace.mjs';
 
 const root = 'http://127.0.0.1:32740/';
 const client = readFileSync('dist/client.js', 'utf8');
@@ -159,6 +159,7 @@ try {
     await run(browser, checkService);
     await run(browser, checkWorkspace);
     await run(browser, checkDraftConflict);
+    await run(browser, checkMemberRefresh);
     await run(browser, checkScroll);
     await run(browser, checkRecovery);
     await run(browser, checkAdvanced);

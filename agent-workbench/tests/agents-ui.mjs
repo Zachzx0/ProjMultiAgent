@@ -132,6 +132,32 @@ async function snapshot(page) {
     return response.json();
 }
 
+function checkStripBounds(strip) {
+
+    strip.scrollLeft = strip.scrollWidth;
+
+    return {
+        bScrolled: strip.scrollLeft > 0,
+        bFits: document.documentElement.scrollWidth <= window.innerWidth,
+        bLastVisible: strip.lastElementChild.getBoundingClientRect().right <= window.innerWidth
+    };
+}
+
+async function verifyMemberStrip(page) {
+
+    const strip = page.getByRole('list', { name: '成员状态' });
+    const expected = ['空闲', '异常'];
+    assert.deepEqual(await strip.locator('.member-badge').allInnerTexts(), expected);
+    await page.locator('.bindings summary').click();
+    assert.deepEqual(await page.locator('.bindings .member-badge').allInnerTexts(), expected);
+    await page.locator('.bindings summary').click();
+
+    const original = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 760 });
+    assert.deepEqual(await strip.evaluate(checkStripBounds), { bScrolled: true, bFits: true, bLastVisible: true });
+    await page.setViewportSize(original);
+}
+
 async function start(page) {
 
     await button(page, '切换侧栏').click();
@@ -149,6 +175,7 @@ async function start(page) {
     assert.equal(task.execution.stage, 'plan_review');
     assert.equal(task.bindings[0].verification.model, primary);
     assert.equal(task.bindings[1].verification.model, reviewer);
+    await verifyMemberStrip(page);
 
     return task;
 }
@@ -173,6 +200,7 @@ async function replaceReviewer(page, before) {
     assert.equal(task.bindings[1].verification.model, primary);
     assert.ok(task.bindings[1].agentId);
     assert.notEqual(task.bindings[1].agentId, task.bindings[0].agentId);
+    assert.deepEqual(await page.locator('.member-strip .member-badge').allInnerTexts(), ['空闲', '空闲']);
 
     return task;
 }
@@ -193,7 +221,10 @@ async function chat(page, before) {
     const task = await snapshot(page);
     assert.equal(task.status, before.status);
     assert.deepEqual(task.execution, before.execution);
-    const message = task.events.at(-1).messages.at(-1);
+    const event = task.events.at(-1);
+    const message = event.messages.at(-1);
+    const replyTime = message.createdAt ?? event.createdAt;
+    assert.equal(await reply.locator('time').getAttribute('datetime'), replyTime);
     assert.equal(message.agentId, before.bindings[1].agentId);
     assert.equal(message.sessionId, 'chat');
 
@@ -210,6 +241,7 @@ async function chat(page, before) {
 
     await page.reload();
     await reply.waitFor();
+    assert.equal(await reply.locator('time').getAttribute('datetime'), replyTime);
     await button(page, '继续执行').click();
     await page.locator('.execution h2').filter({ hasText: /^完成/ }).waitFor();
     assert.equal((await snapshot(page)).status, 'completed');

@@ -45,9 +45,10 @@ class RecoveryServer {
     task = {
         id, title, content, status: 'execution_failed', sequence: 7, events: taskHistory(),
         preview: failure, updatedAt: new Date().toISOString(),
-        bindings: [binding('开发助手', 'Code'), binding('规则审查', 'Review')],
+        bindings: [{ ...binding('开发助手', 'Code'), agentId: 'developer' }, binding('规则审查', 'Review')],
         execution: {
             stage: 'code', round: 1, message: failure, directory: 'E:\\Projects\\EvolveGame',
+            failedAgentIds: ['developer'],
             authorSession: 'code-demo-01', changes: [], reviews: [], plan: '先检查强化入口，再核实回退条件。',
         },
     };
@@ -101,10 +102,13 @@ export async function checkRecovery(page) {
         await page.getByRole('button', { name: '用新会话重试' }).waitFor();
         await page.getByRole('button', { name: '继续执行' }).waitFor();
         await page.getByRole('button', { name: '角色/模型管理' }).waitFor();
+        const states = page.locator('.wb-member-strip .wb-member-state');
+        assert.deepEqual(await states.allTextContents(), ['异常', '空闲']);
         await page.screenshot({ path: '.test-data/recovery.png', animations: 'disabled' });
         await page.getByRole('button', { name: '协作成员' }).click();
         const popup = page.getByRole('dialog');
         await popup.getByText(/开发助手/).waitFor();
+        assert.deepEqual(await popup.locator('.wb-member-state').allTextContents(), ['异常', '空闲']);
         await popup.press('Escape');
         await page.getByRole('button', { name: '任务需求' }).click();
         await popup.getByText(content).waitFor();

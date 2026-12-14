@@ -430,6 +430,8 @@ async function interruptVerification(page, id, calls) {
     await page.getByRole('progressbar', { name: '模型验证进度' }).waitFor();
     const timing = page.locator('.preparation .run-timing');
     await timing.getByText('连续无有效输出满 10 分钟时提醒').waitFor();
+    await page.getByRole('list', { name: '成员状态' }).getByText('忙碌中').waitFor();
+    assert.match(await page.locator('.preparation .live-output time').innerText(), /\d{2}:\d{2}:\d{2}$/);
     assert.doesNotMatch(await timing.innerText(), /时限|超时/);
     assert.equal(await page.locator('.preparation .live-output pre').count(), 0);
     await verifySingleTask(page, id, 'preparing');
@@ -485,6 +487,7 @@ async function interruptedMessages(page, id) {
     await log.locator('.msg-user').first().waitFor();
     await log.locator('.msg-dispatch').filter({ hasText: '核对 local / beta' }).first().waitFor();
     await log.locator('.system-line').filter({ hasText: '中断' }).last().waitFor();
+    assert.match(await log.locator('.system-line time').last().innerText(), /\d{2}:\d{2}:\d{2}$/);
     assert.equal(await log.locator('.requirement p').textContent(), draftContent);
 
     return log.locator('.msg-user, .msg-dispatch, .system-line').allInnerTexts();
@@ -518,6 +521,13 @@ async function verifyConversation(page) {
     const messages = log.locator('.msg-user, .msg-dispatch, .msg-agent');
     const roles = await messages.evaluateAll(conversationOrder);
     assert.deepEqual(roles, ['user', 'dispatch', 'user', 'dispatch', 'dispatch', 'agent', 'dispatch']);
+    const timestamps = await messages.locator('.speaker time').allInnerTexts();
+    assert.equal(timestamps.length, roles.length);
+
+    for (const timestamp of timestamps) {
+        assert.match(timestamp, /^(?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}$/);
+    }
+
     await log.locator('.msg-dispatch').last().getByText('已通过全部模型验证。').waitFor();
 }
 
@@ -528,6 +538,7 @@ async function verifyBinding(page, id, calls) {
     await verifyConversation(page);
     await verifySnapshot(page);
     await page.locator('.bindings li').getByText('已验证').waitFor();
+    await page.locator('.bindings li').getByText('空闲').waitFor();
     await page.locator('.bindings summary').click();
     await button(page, '开始执行').click();
     const dialog = page.getByRole('dialog', { name: '确认执行范围' });
@@ -582,11 +593,25 @@ async function checkCodexReselection(context, url, id) {
     await page.route(`**${path}/retry`, captureRetry.bind(null, requests));
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(url);
+    await page.locator('.bindings summary').click();
+    const rows = page.locator('.bindings li');
+    assert.deepEqual(await rows.locator('.badge').allInnerTexts(), ['待验证', '待验证', '待验证']);
+    assert.equal(await rows.locator('.member-badge').count(), 3);
+    assert.match(await rows.nth(1).innerText(), /local \/ beta/);
+    await page.locator('.bindings summary').click();
+
     await button(page, '调整模型').click();
     const picker = page.locator('.picker');
-    await picker.locator('summary').click();
+
+    // 挂载和展开各读取一次配置，第二次读取期间会暂时隐藏“改用”按钮。
+    await picker.locator('summary').getByText('2 项配置已变更，请重新选择').waitFor();
+    await Promise.all([
+        page.waitForResponse('**/api/cli'),
+        picker.locator('summary').click()
+    ]);
+
     const replacement = button(picker, '改用 新入口 1.2.3');
-    await replacement.first().waitFor();
+    await replacement.nth(1).waitFor();
     assert.equal(await picker.getByRole('button', { name: /^改用 / }).count(), 2);
     const original = picker.getByRole('checkbox', { name: /原配置 v7/, checked: true });
     assert.equal(await original.count(), 2);
@@ -666,6 +691,10 @@ async function checkVerificationFailures(context, url, id) {
     await page.reload();
     await card.getByText(summary).waitFor();
     assert.equal(await list.count(), 0);
+    await page.locator('.bindings summary').click();
+    const rows = page.locator('.bindings li');
+    assert.deepEqual(await rows.locator('.badge').allInnerTexts(), ['已验证', '未通过', '待验证', '待验证']);
+    assert.deepEqual(await rows.locator('.member-badge').allInnerTexts(), ['空闲', '异常', '空闲', '空闲']);
     await page.close();
 }
 

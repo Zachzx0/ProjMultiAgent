@@ -19,6 +19,10 @@ export interface NoteInput {
 }
 
 export interface ChatMessage {
+    createdAt?: string;
+
+    bCancelled?: boolean;
+
     agentId?: string;
 
     requestId?: string;
@@ -77,6 +81,8 @@ export interface Preparation {
 }
 
 export interface TaskSnapshot extends TaskSummary {
+    chattingAgentIds?: string[];
+
     content: string;
 
     events: TaskEvent[];
@@ -133,6 +139,8 @@ export interface AppliedFile {
 }
 
 export interface Execution {
+    failedAgentIds?: string[];
+
     profile?: ProjectProfile;
 
     profileHash?: string;
@@ -196,9 +204,15 @@ export interface LiveOutput {
     sequence: number;
 
     entries: OutputEntry[];
+
+    busyAgentIds?: string[];
+
+    failedAgentIds?: string[];
 }
 
 export interface OutputEntry {
+    startedAt?: number;
+
     name: string;
 
     text: string;

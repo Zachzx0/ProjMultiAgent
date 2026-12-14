@@ -1,3 +1,33 @@
+.awb .wb-member-strip {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #535758 transparent;
+    padding: 5px var(--wb-gutter);
+    font-size: 12px;
+}
+.awb .wb-member {
+    flex: none;
+    display: flex;
+    align-items: center;
+    padding: 3px 9px;
+    background: var(--wb-pane);
+    border: 1px solid var(--wb-line);
+    border-radius: 14px;
+    white-space: nowrap;
+}
+.awb .wb-member > :first-child { max-width: min(22em, 50cqw); overflow: hidden; text-overflow: ellipsis; }
+.awb .wb-member-state {
+    margin-inline-start: 8px;
+    color: var(--wb-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.awb .wb-member-state::before { content: '●'; margin-inline-end: 4px; font-size: 9px; }
+.awb .wb-member-state[data-state=busy] { color: var(--wb-accent); }
+.awb .wb-member-state[data-state=error] { color: #ff969c; }
 .awb .wb-thread {
     position: relative;
     flex: 1 1 0;
@@ -24,16 +54,18 @@
 }
 .awb .wb-messages:focus-visible { outline: 1px solid #58b494; outline-offset: -1px; }
 .awb .wb-messages > li + li { margin-top: 17px; }
-.awb .wb-messages time, .awb .wb-system-line {
+.awb .wb-messages time { color: var(--wb-muted); font-variant-numeric: tabular-nums; }
+.awb .wb-system-line time { margin-inline-start: 9px; }
+.awb .wb-system-line {
     display: block;
     max-width: 78%;
-    margin: 4px auto 16px;
+    margin: 4px auto 0;
+    white-space: pre-wrap;
     text-align: center;
     color: var(--wb-muted);
     font-size: 12px;
     line-height: 1.6;
 }
-.awb .wb-system-line { margin-bottom: 0; white-space: pre-wrap; }
 .awb .wb-message { display: flex; gap: 14px; align-items: flex-start; }
 .awb .wb-message[data-role=user] { flex-direction: row-reverse; }
 .awb .wb-message .wb-avatar {

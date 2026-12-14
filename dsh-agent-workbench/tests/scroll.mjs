@@ -4,6 +4,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 const pattern = '**/api/agent-workbench';
 const logSelector = '.wb-messages[role="log"]';
 const confirmation = '已核对全部入口，下一步检查任务切换时的滚动位置。';
+const instructionTime = '2026-12-14T07:29:55.000Z';
+const liveTime = '2026-12-14T07:30:01.000Z';
+
+function binding(agentName) {
+
+    const selection = { agentName, provider: 'local', model: agentName };
+    const config = { id: agentName, name: agentName, models: [selection], resumeArgs: [] };
+    return { agentId: agentName, config, verification: { ...selection, bPassed: true } };
+}
 
 function runningTask() {
 
@@ -28,7 +37,8 @@ function runningTask() {
     const updatedAt = '2026-12-14T07:30:00.000Z';
     const messages = [
         { role: 'agent', name: '代码审查', text: `用例标识\n${'ScrollDuringLiveOutput'.repeat(12)}` },
-        { role: 'user', text: '继续检查新消息到达时的表现。' },
+        { role: 'user', text: '继续检查新消息到达时的表现。', createdAt: instructionTime },
+        { role: 'system', text: '任务已继续。' },
         { role: 'dispatch', text: '请主办检查实时输出，审查员核对历史消息。' },
         { role: 'agent', name: '主办', model: 'Codex', text: '我会在向上滚动后追加消息，核对当前阅读位置。' },
     ];
@@ -37,9 +47,10 @@ function runningTask() {
 
     return {
         createdAt, updatedAt, content, events, sequence,
+        bindings: [binding('主办'), binding('代码审查'), binding('文档审查'), binding('验收检查')],
         id: '24f0a7ea-1b7a-4e6b-81e3-58da2d611ca3', status: 'running', title: '任务记录滚动体验检查',
         execution: {
-            stage: 'test', round: 1, message: '正在验证长对话中的实时更新', directory: 'C:/example',
+            stage: 'code', round: 1, message: '正在验证长对话中的实时更新', directory: 'C:/example',
             settings: { planReviewLimit: 3, codeReviewLimit: 3 },
             plan: '', result: '', changes: [], reviews: [], feedback: '', authorSession: '',
         },
@@ -73,8 +84,8 @@ class ConversationServer {
 
             const { sequence } = this.task;
             const text = `${this.progress} · 第 ${this.preview} 次采样`;
-            const timing = { reminderMinutes: this.reminderMinutes };
-            const output = { sequence, entries: [{ name: '主办', text, timing }] };
+            const timing = { startedAt: Date.parse(liveTime), reminderMinutes: this.reminderMinutes };
+            const output = { sequence, busyAgentIds: ['主办'], entries: [{ name: '主办', text, timing }] };
             await route.fulfill({ json: { output, epoch: 'scroll', preview: this.preview, revision: sequence } });
         } else {
             await route.fallback();
@@ -129,7 +140,35 @@ function inspectWidth(log) {
         errors.push('任务记录横向溢出');
     }
 
+    const strip = document.querySelector('.wb-member-strip');
+    strip.scrollLeft = strip.scrollWidth;
+
+    if (strip.scrollLeft === 0) {
+        errors.push('窄屏未能横向滚动查看其余成员');
+    }
+
     return errors;
+}
+
+async function checkMessageTimes(log, task) {
+
+    assert.equal(await log.locator('li').count(), await log.locator('li time').count());
+
+    const checks = [
+        ['[data-role=user]', instructionTime],
+        ['.wb-system-line', task.updatedAt],
+        ['[data-role=dispatch]', task.updatedAt],
+        ['[data-role=agent]', task.updatedAt],
+        ['[data-role=live]', liveTime],
+    ];
+
+    for (const [selector, expected] of checks) {
+        const time = log.locator(selector).last().locator('time');
+        assert.equal(await time.getAttribute('datetime'), expected);
+        assert.match(await time.innerText(), /\d{2}:\d{2}:\d{2}$/);
+    }
+
+    assert.equal(await log.locator('.wb-member-state').count(), 0);
 }
 
 async function readHistory(page, log, server) {
@@ -177,6 +216,9 @@ export async function checkScroll(page) {
         await log.locator('[data-role="user"]').getByText('继续检查新消息到达时的表现。').waitFor();
         await log.locator('[data-role="dispatch"]').getByText('请主办检查实时输出').waitFor();
         await log.locator('[data-role="agent"]').getByText('我会在向上滚动后追加消息').waitFor();
+        await checkMessageTimes(log, server.task);
+        const states = page.locator('.wb-member-strip .wb-member-state');
+        assert.deepEqual(await states.allTextContents(), ['忙碌中', '空闲', '空闲', '空闲']);
         await page.waitForFunction(atBottom, logSelector);
         assert.ok(await log.evaluate(scrollPosition) > 900, '打开长任务时应显示最新消息');
         await page.screenshot({ path: '.test-data/task.png' });

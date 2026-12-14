@@ -149,6 +149,7 @@ class WorkbenchApi {
         // 读完请求体后再检查所有窗口的作业及尚未完成的写请求，随后同步阻止新请求。
         if (    this.bRestarting
             ||  this.jobs.size > 0
+            ||  this.agents.bChatting
             ||  this.activeWrites > 0) {
             throw new Problem(409, '工作台仍有任务或操作进行中，请完成后再重启。');
         }
@@ -199,7 +200,7 @@ class WorkbenchApi {
         } else if (path === '/api/tasks') {
             sendJson(response, 200, this.store.list());
         } else if (task !== null) {
-            sendJson(response, 200, this.store.get(task[1]));
+            this.replyTask(response, 200, this.store.get(task[1]));
         } else {
             await serveWeb(this.webRoot, path, response);
         }
@@ -284,7 +285,7 @@ class WorkbenchApi {
             const controller = new AbortController();
             response.once('close', controller.abort.bind(controller));
             const signal = AbortSignal.any([controller.signal, this.lifetime]);
-            sendJson(response, 200, await this.agents.handle(agent[1], fields, signal));
+            this.replyTask(response, 200, await this.agents.handle(agent[1], fields, signal));
         } else if (instruct) {
             const job = this.jobs.get(instruct[1]);
             const { expectedSequence, text } = noteInput(fields);
@@ -293,7 +294,7 @@ class WorkbenchApi {
                 throw new Problem(409, '任务已停止，无法追加需求。');
             }
 
-            sendJson(response, 200, job.instruct(expectedSequence, text));
+            this.replyTask(response, 200, job.instruct(expectedSequence, text));
         } else if (version) {
             this.version(version[1], fields, response);
         } else if (execution !== null) {
@@ -304,7 +305,7 @@ class WorkbenchApi {
                 throw new Problem(409, '任务已更新，请刷新后重试。');
             }
 
-            sendJson(response, 200, this.execute(task, fields));
+            this.replyTask(response, 200, this.execute(task, fields));
         } else if (retry !== null) {
             const sequence = expectedSequence(fields.expectedSequence);
             let choices;
@@ -323,7 +324,7 @@ class WorkbenchApi {
 
             const sequence = expectedSequence(fields.expectedSequence);
             const task = await this.interrupt(interrupt[1], sequence);
-            sendJson(response, 200, task);
+            this.replyTask(response, 200, task);
         } else if (edit !== null) {
             this.sendTask(response, 200, this.store.update(edit[1], draftUpdate(fields)));
         } else if (note !== null) {
@@ -477,7 +478,12 @@ class WorkbenchApi {
     private sendTask(response: ServerResponse, status: number, task: TaskSnapshot): void {
 
         this.feed.taskChanged(task);
-        sendJson(response, status, task);
+        this.replyTask(response, status, task);
+    }
+
+    private replyTask(response: ServerResponse, status: number, task: TaskSnapshot): void {
+
+        sendJson(response, status, this.agents.withActivity(task));
     }
 }
 

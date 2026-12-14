@@ -2,20 +2,16 @@ import { PureComponent, createRef, type ReactElement } from 'react';
 import { ArrowDown, Bot, Network, UserRound } from 'lucide-react';
 import type { ChatMessage, TaskEvent, TaskSnapshot } from '../shared/contracts';
 import { Changes } from './Changes';
-import { formatTime } from './api';
+import { formatMessageTime } from '../shared/message-time';
 
 interface Entry extends ChatMessage {
     key: string;
-
-    time: string;
 
     caption: string;
 
     dispatch: string;
 
     bRequirement: boolean;
-
-    bTime: boolean;
 
     avatar: string;
 }
@@ -87,7 +83,6 @@ function historyOf(task: TaskSnapshot): Entry[] {
     const agents = new Map<string, number>();
     const entries: Entry[] = [];
     let latest = 0;
-    let previous = 0;
 
     for (const event of task.events) {
         if (isRequirement(event)) {
@@ -96,8 +91,6 @@ function historyOf(task: TaskSnapshot): Entry[] {
     }
 
     for (const event of task.events) {
-        const time = event.createdAt;
-        const current = Date.parse(time);
         const messages = messagesOf(event, task, latest);
         let dispatch = '验证调度';
 
@@ -114,15 +107,21 @@ function historyOf(task: TaskSnapshot): Entry[] {
                 bRequirement = message.role === 'user';
             }
 
+            let createdAt = message.createdAt ?? event.createdAt;
+
+            if (entries.length === 0) {
+                if (!createdAt) {
+                    createdAt = task.createdAt;
+                }
+            }
+
             entries.push({
-                ...message, time, bRequirement,
+                ...message, createdAt, bRequirement,
                 dispatch,
                 key: event.sequence + '-' + index,
                 caption: captionOf(event, message),
-                avatar: avatarOf(message, agents),
-                bTime: current - previous >= 300000
+                avatar: avatarOf(message, agents)
             });
-            previous = current;
         }
     }
 
@@ -131,10 +130,11 @@ function historyOf(task: TaskSnapshot): Entry[] {
 
 function renderMessage(item: Entry): ReactElement {
 
-    const { role, caption, time, bRequirement } = item;
+    const { role, caption, createdAt, bRequirement } = item;
     const bUser = role === 'user';
     const bDispatch = role === 'dispatch';
-    const clock = formatTime(time);
+    const clock = formatMessageTime(createdAt ?? '');
+    const timestamp = clock && <time dateTime={createdAt}>{clock}</time>;
     let stage = item.stage;
 
     if (stage) {
@@ -151,7 +151,7 @@ function renderMessage(item: Entry): ReactElement {
         avatar = <Network size={21} />;
     }
 
-    let content = <div className="system-line">{item.text}</div>;
+    let content = <div className="system-line">{timestamp}<span>{item.text}</span></div>;
 
     if (role !== 'system') {
         content = <div className={'message msg-' + role}>
@@ -162,6 +162,7 @@ function renderMessage(item: Entry): ReactElement {
                     {bDispatch && <small>{item.dispatch}</small>}
                     {stage && <small>{stage}</small>}
                     {item.model && <span className="model">{item.model}</span>}
+                    {timestamp}
                 </div>
                 <div className={bRequirement ? 'balloon requirement' : 'balloon'}>
                     <p>{item.text}</p>
@@ -172,10 +173,7 @@ function renderMessage(item: Entry): ReactElement {
         </div>;
     }
 
-    return <li key={item.key} title={clock}>
-        {item.bTime && <time dateTime={time}>{clock}</time>}
-        {content}
-    </li>;
+    return <li key={item.key}>{content}</li>;
 }
 
 interface HistoryProps {

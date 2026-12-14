@@ -138,6 +138,55 @@ function pauseWatch(resolve) {
     setTimeout(resolve, 250);
 }
 
+export async function checkMemberRefresh(page) {
+
+    const server = new TaskServer();
+    const handler = server.route.bind(server);
+    const lead = { id: 'local', revision: 1, provider: 'mock', model: 'lead' };
+    const choices = [lead, { ...lead, model: 'checking' }, { ...lead, model: 'queued' }];
+    const config = { id: lead.id, name: 'Local', models: choices, resumeArgs: [] };
+    const binding = { agentId: 'lead-id', config, verification: { ...lead, bPassed: true } };
+    const createdAt = new Date().toISOString();
+    server.task = {
+        choices, createdAt, updatedAt: createdAt, bindings: [binding], status: 'preparing',
+        id: '66f4ad5d-e833-479d-a249-b20c70ec0251', sequence: 1, title: '成员刷新测试',
+        content: '检查成员状态', events: [], preparation: { completed: 1, total: 3, message: '验证中' },
+    };
+    await page.route(routePattern, handler);
+
+    try {
+        const refresh = page.getByRole('button', { name: '刷新', exact: true });
+        await refresh.click();
+        await page.locator('.wb-row').filter({ hasText: server.task.title }).click();
+        const team = page.getByRole('button', { name: '协作成员' });
+        assert.equal((await team.textContent()).trim(), '3');
+        await team.click();
+        const popup = page.getByRole('dialog');
+        await popup.getByText('mock / queued').waitFor();
+        assert.deepEqual(await popup.locator('.wb-member-state').allTextContents(), ['空闲', '忙碌中', '空闲']);
+        await popup.press('Escape');
+
+        const execution = { ...fakeExecution(), stage: 'done' };
+        server.task = {
+            ...server.task, execution, status: 'completed', sequence: 2, preparation: undefined,
+            choices: [lead], chattingAgentIds: [binding.agentId],
+        };
+        await refresh.click();
+        const strip = page.locator('.wb-member-strip');
+        await page.locator('.wb-task-status').filter({ hasText: '已完成' }).waitFor();
+        await strip.getByText('忙碌中').waitFor();
+
+        server.task = { ...server.task, chattingAgentIds: [] };
+        await page.getByRole('button', { name: '重启本地服务' }).click();
+        await page.getByRole('button', { name: '确认重启' }).click();
+        await strip.getByText('空闲').waitFor();
+        assert.equal(server.restarts.length, 1);
+        assert.deepEqual(server.errors, []);
+    } finally {
+        await page.unroute(routePattern, handler);
+    }
+}
+
 class DraftServer extends TaskServer {
     original;
 

@@ -398,6 +398,7 @@ async function sendReminderPreview(sequence, route) {
 
     const finished = { ...entries[0].timing, finishedAt: now };
     entries.push({ name: '已完成成员', text: '', timing: finished });
+    entries.push({ name: '无计时器的输出', text: '固定时间样例', startedAt: 946684800000 });
 
     await route.fulfill({
         contentType: 'text/event-stream',
@@ -429,6 +430,9 @@ async function verifyReminderPreview(page, preview) {
     await page.route(feed, notices);
     await page.reload();
     await preview.getByText('已完成成员').waitFor();
+    const fixed = preview.locator('time').last();
+    assert.equal(await fixed.getAttribute('datetime'), '2000-01-01T00:00:00.000Z');
+    assert.match(await fixed.innerText(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 
     const reminders = preview.locator('.silence-reminder');
     assert.equal(await reminders.count(), 4);
@@ -461,6 +465,8 @@ async function replan(page, gate, target) {
     const preview = page.locator('.live-output');
     const log = page.locator('.messages');
     await preview.getByText('初版正在起草').waitFor();
+    const badges = page.locator('.member-strip .member-badge');
+    assert.deepEqual(await badges.allInnerTexts(), ['忙碌中', '空闲']);
     await page.locator('.execution').getByText('项目配置 · 隔离构建配置').waitFor();
     await page.locator('.execution').getByText('自动修复 · 0 / 2 轮').waitFor();
     const timing = preview.locator('.run-timing');
@@ -486,6 +492,7 @@ async function replan(page, gate, target) {
 
     await page.locator('.execution h2').filter({ hasText: /^完成/ }).waitFor();
     assert.equal(await preview.count(), 0);
+    assert.deepEqual(await badges.allInnerTexts(), ['空闲', '空闲']);
     assert.equal(readFileSync(target, 'utf8'), '43\n');
     const history = await log.innerText();
     assert.doesNotMatch(history, /初版正在起草/);

@@ -8,8 +8,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { CliRegistry } from '../server/cli/registry.js';
 import { createWorkbenchServer } from '../server/http.js';
 import { WorkbenchStore } from '../server/store.js';
+import { agentKey } from '../shared/agents.js';
 import { chooseModel, type CliChoice } from '../shared/cli.js';
-import type { TaskSnapshot } from '../shared/contracts.js';
+import type { LiveOutput, TaskSnapshot } from '../shared/contracts.js';
+import { memberStates } from '../shared/member-status.js';
 import { cliLimits, defaultTimeouts } from '../shared/timeouts.js';
 
 const prefix = join(tmpdir(), 'workbench execution ');
@@ -218,6 +220,29 @@ class Fixture {
         return body as TaskSnapshot;
     }
 
+    public async output(id: string): Promise<LiveOutput> {
+
+        const response = await fetch(this.origin + '/api/tasks/' + id + '/stream', {
+            headers: { Origin: this.origin }, signal: AbortSignal.timeout(5000)
+        });
+        assert.equal(response.status, 200);
+        assert.ok(response.body);
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let data = '';
+
+        try {
+            while (!data.includes('\n\n')) {
+                const chunk = await reader.read();
+                assert.ok(!chunk.done);
+                data += chunk.value;
+            }
+        } finally {
+            await reader.cancel();
+        }
+
+        return JSON.parse(data.split('\n')[1].slice('data: '.length));
+    }
+
     public async submit(title: string): Promise<TaskSnapshot> {
 
         return this.post('', { ...draft, title, choices: this.choices, bExecute: true, directory: this.directory }, 201);
@@ -372,6 +397,7 @@ async function interruptAndResume(): Promise<void> {
     const failed = await fixture.wait(task.id, 'execution_failed');
     assert.ok(failed.execution);
     assert.equal(failed.execution.stage, 'apply');
+    assert.equal(failed.execution.failedAgentIds, undefined);
     assert.equal(failed.execution.directory, fixture.directory);
     assert.equal(readFileSync(fixture.file, 'utf8'), 'user old');
     assert.deepEqual(fixture.calls().slice(6).map(identify), ['beta/code_review']);
@@ -399,6 +425,11 @@ async function waitForPeer(fixture: Fixture): Promise<TaskSnapshot> {
 
     assert.equal(task.execution.stage, 'code_review');
     assert.equal(task.execution.reviews[0].member, 2);
+    assert.ok(task.bindings);
+    const output = await fixture.output(task.id);
+    assert.equal(output.sequence, task.sequence);
+    assert.deepEqual(output.busyAgentIds, [agentKey(task.bindings[1])]);
+    assert.equal(memberStates(task, output)[2].status, 'idle');
 
     return task;
 }
@@ -444,6 +475,8 @@ async function chatDuringReview(fixture: Fixture, task: TaskSnapshot): Promise<T
     assert.ok(question);
     assert.equal(question.kind, 'agent_chat');
     assert.ok(question.messages);
+    assert.deepEqual(sent.chattingAgentIds, [question.messages[0].agentId]);
+    assert.equal(fixture.store.get(task.id).chattingAgentIds, undefined);
     const requestId = question.messages[0].requestId;
     assert.ok(requestId);
 
@@ -612,6 +645,10 @@ async function validateReceipts(): Promise<void> {
         assert.ok(failed.execution);
         assert.match(failed.execution.message, message);
         assert.equal(failed.execution.stage, 'code_review');
+        assert.ok(failed.bindings);
+        assert.deepEqual(failed.execution.failedAgentIds, [agentKey(failed.bindings[1])]);
+        const [lead, first, second] = memberStates(failed);
+        assert.deepEqual([lead.status, first.status, second.status], ['idle', 'error', 'idle']);
         assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
     }
 }

@@ -1,3 +1,4 @@
+import { pendingMembers } from '../shared/agents.js';
 import { describeAgent, type CliBinding } from '../shared/cli.js';
 import type { ChatMessage, Execution, ProjectChange, Review, Settings, TaskSnapshot } from '../shared/contracts.js';
 import { Problem } from './problem.js';
@@ -28,25 +29,7 @@ export function isReview(state: Execution): boolean {
            ||  state.stage === 'code_review';
 }
 
-// 旧快照按选择顺序串行复审。新回执携带成员下标，可乱序返回。
-export function pendingMembers(state: Execution, teamSize: number): number[] {
-
-    const members: number[] = [];
-    const first = teamSize === 1 ? 0 : 1;
-    const finished = new Set<number>();
-
-    for (const [index, review] of state.reviews.entries()) {
-        finished.add(review.member ?? index + first);
-    }
-
-    for (let index = first; index < teamSize; index++) {
-        if (!finished.has(index)) {
-            members.push(index);
-        }
-    }
-
-    return members;
-}
+export { pendingMembers };
 
 function reviewLimit(state: Execution): number {
 

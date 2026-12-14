@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ChatMessage, LiveOutput, ProjectChange, TaskEvent, TaskSnapshot } from '@workbench/contracts';
+import { formatMessageTime, liveStart } from '@workbench/message-time';
 import './conversation.css';
 
 type Translate = (key: string) => string;
@@ -19,7 +20,13 @@ interface ScrollState {
 }
 
 const requirementKinds = ['created', 'submitted', 'edited'];
-const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+
+function messageTime(iso = ''): React.ReactNode {
+
+    const text = formatMessageTime(iso);
+
+    return text && <time dateTime={iso}>{text}</time>;
+}
 
 function messagesOf(event: TaskEvent, task: TaskSnapshot, latest: number): ChatMessage[] {
 
@@ -134,6 +141,7 @@ function messageView(item: ChatMessage, kind: string, tone: number, t: Translate
                 {badge && <small>{badge}</small>}
                 {stage.length > 0 && <small>{stage.join(' · ')}</small>}
                 {model && <span className="wb-model">{model}</span>}
+                {messageTime(item.createdAt)}
             </div>
             <div className="wb-bubble"><p>{item.text}</p>{changes}</div>
             {sessionId && <span className="wb-session-id">{t('wbSession')} · {sessionId}</span>}
@@ -145,8 +153,6 @@ function renderHistory({ task, t }: HistoryProps): React.ReactElement {
 
     const agents = new Map<string, number>();
     const rows = [];
-    const today = new Date().toDateString();
-    let previous = -Infinity;
     let latest = -1;
 
     for (const event of task.events) {
@@ -157,24 +163,13 @@ function renderHistory({ task, t }: HistoryProps): React.ReactElement {
 
     if (latest === -1) {
         if (task.content) {
-            const brief = { role: 'user', text: task.content };
+            const brief = { role: 'user', text: task.content, createdAt: task.createdAt };
             rows.push(<li key="brief">{messageView(brief, 'created', 0, t)}</li>);
         }
     }
 
     for (const event of task.events) {
         const messages = messagesOf(event, task, latest);
-        const date = new Date(event.createdAt);
-        const current = date.getTime();
-        let time = '';
-
-        if (Number.isFinite(current)) {
-            time = clock.format(date);
-
-            if (date.toDateString() !== today) {
-                time = `${date.toLocaleDateString()} ${time}`;
-            }
-        }
 
         for (const [index, item] of messages.entries()) {
             let tone = 0;
@@ -185,18 +180,16 @@ function renderHistory({ task, t }: HistoryProps): React.ReactElement {
                 agents.set(id, tone);
             }
 
-            let body = <div className="wb-system-line">{item.text}</div>;
+            const createdAt = item.createdAt ?? event.createdAt;
+            let body;
 
-            if (item.role !== 'system') {
-                body = messageView(item, event.kind, tone % 8, t);
+            if (item.role === 'system') {
+                body = <div className="wb-system-line">{item.text}{messageTime(createdAt)}</div>;
+            } else {
+                body = messageView({ ...item, createdAt }, event.kind, tone % 8, t);
             }
 
-            rows.push(<li key={`${event.sequence}-${index}`} title={time}>
-                {current - previous >= 300000 && <time dateTime={event.createdAt}>{time}</time>}
-                {body}
-            </li>);
-
-            previous = current;
+            rows.push(<li key={`${event.sequence}-${index}`}>{body}</li>);
         }
     }
 
@@ -220,7 +213,7 @@ function liveRows({ task, output, t }: ConversationProps): React.ReactElement[] 
                 const ordinal = counts.get(name) ?? 0;
                 counts.set(name, ordinal + 1);
 
-                const message = { role: 'live', name, text: entry.text || t('wbWaiting') };
+                const message = { role: 'live', name, text: entry.text || t('wbWaiting'), createdAt: liveStart(entry) };
                 let reminder = '';
 
                 if (entry.timing) {

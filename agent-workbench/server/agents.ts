@@ -99,6 +99,29 @@ export class AgentActions {
 
     }
 
+    public get bChatting(): boolean {
+
+        return this.pending.size > 0;
+    }
+
+    // 单独提问可以与执行并行。只在返回快照时补充当前进程仍在等待的成员。
+    public withActivity(task: TaskSnapshot): TaskSnapshot {
+
+        const chattingAgentIds: string[] = [];
+
+        for (const binding of task.bindings ?? []) {
+            const controller = this.pending.get(chatKey(task.id, binding));
+
+            if (controller) {
+                if (!controller.signal.aborted) {
+                    chattingAgentIds.push(agentKey(binding));
+                }
+            }
+        }
+
+        return chattingAgentIds.length ? { ...task, chattingAgentIds } : task;
+    }
+
     private save(task: TaskSnapshot, messages: ChatMessage[], change?: TeamChange): TaskSnapshot {
 
         const job = this.jobs.get(task.id);
@@ -146,6 +169,10 @@ export class AgentActions {
         } catch (error) {
             const detail = signal.aborted ? '对话已取消。' : failureMessage(error);
             reply = { role: 'system', agentId: agentKey(binding), requestId, text: nameOf(binding, command.member) + ' · ' + detail };
+
+            if (signal.aborted) {
+                reply.bCancelled = true;
+            }
         }
 
         try {

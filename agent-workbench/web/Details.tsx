@@ -1,27 +1,44 @@
 import {
-    Component, createRef, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactElement
+    Component, createRef, type ChangeEvent, type ContextType, type FormEvent, type KeyboardEvent, type ReactElement
 } from 'react';
 import { ChevronDown, LockKeyhole, SendHorizontal, UsersRound } from 'lucide-react';
 import type { TaskSnapshot } from '../shared/contracts';
 import { errorText, instruct, recordNote } from './api';
-import { describeAgent, describeOptions, type CliBinding } from '../shared/cli';
+import { describeAgent, describeOptions, type CliChoice } from '../shared/cli';
+import type { MemberState } from '../shared/member-status';
 import { ExecutionPanel } from './ExecutionPanel';
 import { TaskProgress } from './TaskProgress';
 import { Conversation } from './Conversation';
+import { MemberBadge, MemberStrip, StatesContext } from './MemberStatus';
 import { AgentTools } from './AgentTools';
 import { roleName } from './AgentCommand';
 import './conversation.css';
 
-function renderBinding(binding: CliBinding, index: number): ReactElement {
+function renderBinding(choices: CliChoice[], member: MemberState): ReactElement {
 
-    const { config, verification } = binding;
-    const { bPassed, message } = verification;
+    const { id, binding, index, name, status } = member;
+    let description = name;
+    let result = status === 'busy' ? '验证中' : '待验证';
+    let message = '';
+    let bPassed = false;
 
-    return <li key={index}>
+    if (binding) {
+        const { config, verification } = binding;
+        description = describeAgent(config, verification) + describeOptions(binding);
+        bPassed = verification.bPassed;
+        result = bPassed ? '已验证' : '未通过';
+        message = verification.message;
+    } else if (choices[index]) {
+        const choice = choices[index];
+        description = choice.provider + ' / ' + choice.model + describeOptions(choice);
+    }
+
+    return <li key={id}>
         <b>@{roleName(index)}</b>
-        <span className={bPassed ? 'badge' : 'badge pending'}>{bPassed ? '已验证' : '未通过'}</span>
-        <span>{describeAgent(config, verification)}{describeOptions(binding)}</span>
-        <small>{message}</small>
+        <MemberBadge index={index} />
+        <span className={bPassed ? 'badge' : 'badge pending'}>{result}</span>
+        <span>{description}</span>
+        {message && <small>{message}</small>}
     </li>;
 }
 
@@ -78,7 +95,11 @@ interface DetailsProps {
     onBusy: (bBusy: boolean) => void;
 }
 
-export class Members extends Component<{ bindings: CliBinding[] }> {
+export class Members extends Component<{ choices: CliChoice[] }> {
+    public static contextType = StatesContext;
+
+    public declare context: ContextType<typeof StatesContext>;
+
     private readonly panel = createRef<HTMLDetailsElement>();
 
     private readonly dismiss = this.outside.bind(this);
@@ -113,17 +134,17 @@ export class Members extends Component<{ bindings: CliBinding[] }> {
 
     public render(): ReactElement {
 
-        const { bindings } = this.props;
+        const states = this.context;
         let members = <></>;
 
-        if (bindings.length > 0) {
+        if (states.length > 0) {
             members = <details ref={this.panel} className="bindings" onKeyDown={this.close.bind(this)}>
-                <summary aria-label="当前 CLI 配置" title="查看任务中已检查的 Agent">
-                    <UsersRound size={17} />{bindings.length}<ChevronDown size={14} />
+                <summary aria-label="当前 CLI 配置" title="查看任务成员和验证结果">
+                    <UsersRound size={17} />{states.length}<ChevronDown size={14} />
                 </summary>
                 <section>
                     <h2>当前 CLI 配置</h2>
-                    <ul>{bindings.map(renderBinding)}</ul>
+                    <ul>{states.map(renderBinding.bind(null, this.props.choices))}</ul>
                 </section>
             </details>;
         }
@@ -384,6 +405,7 @@ export class Details extends Component<DetailsProps> {
         }
 
         return <article className="details">
+            <MemberStrip />
             <Conversation task={task} ref={this.conversation} />
             {bShowProgress && <TaskProgress key={progressKey(task)} task={task}
                 onBusy={this.props.onBusy} onSaved={this.progressSaved.bind(this)} bDisabled={bDisabled} />}

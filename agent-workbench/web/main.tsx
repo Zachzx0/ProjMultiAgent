@@ -7,6 +7,7 @@ import { Editor, isNewTask } from './Editor';
 import { recoverDrafts, saveSeparateDraft } from './DraftBackup';
 import { Sidebar } from './Sidebar';
 import { Details, Members } from './Details';
+import { MemberStatusProvider } from './MemberStatus';
 import { statusLabel } from './TaskProgress';
 import { SettingsDialog } from './SettingsDialog';
 import { ModelReminders, ReminderContext } from './ModelReminders';
@@ -375,7 +376,7 @@ class Workbench extends Component {
                     <h1 title={task.title}>{task.title}</h1>
                     <span className={'stage ' + task.status}>{statusLabel(task)}</span>
                     <div className="tools">
-                        <Members key={task.id} bindings={task.bindings ?? []} />
+                        <Members key={task.id} choices={task.choices ?? []} />
                         <button type="button" className="icon" title="编辑任务" aria-label="编辑任务"
                             disabled={task.status === 'preparing' || task.status === 'running'} onClick={this.toggleEdit.bind(this)}>
                             <PencilLine size={17} />
@@ -398,7 +399,7 @@ class Workbench extends Component {
                 showCli={this.openCli.bind(this)}
                 showSettings={this.openSettings.bind(this)} onClose={this.toggleSidebar.bind(this)} />
             {bSidebar && <button className="scrim" aria-label="收起导航" onClick={this.toggleSidebar.bind(this)} />}
-            <div className="surface">
+            <MemberStatusProvider task={task}><div className="surface">
                 <header className="bar">
                     <button className="icon" aria-label="切换侧栏" aria-expanded={bSidebar} onClick={this.toggleSidebar.bind(this)}>
                         <PanelLeft size={18} />
@@ -420,7 +421,7 @@ class Workbench extends Component {
                     </div>}
                     {this.workspace()}
                 </main>
-            </div>
+            </div></MemberStatusProvider>
             {bSettings && <SettingsDialog close={this.closeSettings.bind(this)} showCli={this.openCli.bind(this)} />}
             {this.state.bCli && <CliManager close={this.closeCli.bind(this)} />}
         </div></ReminderContext>;

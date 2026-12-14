@@ -1,4 +1,6 @@
-import { Component, type ReactElement } from 'react';
+import { Component, type ContextType, type ReactElement } from 'react';
+import { formatMessageTime, liveStart } from '../shared/message-time';
+import { OutputContext } from './MemberStatus';
 import {
     idleReminderMinutes, reminderDuration, type LiveOutput, type OutputEntry, type RunTiming, type TaskSnapshot
 } from '../shared/contracts';
@@ -78,15 +80,25 @@ class RunClock extends Component<{ timing: RunTiming }> {
 
 function preview(entry: OutputEntry, index: number): ReactElement {
 
+    const iso = liveStart(entry);
+    const timestamp = iso && <time dateTime={iso}>{formatMessageTime(iso)}</time>;
+
     return <div key={index}>
         <strong>{entry.name}</strong>
+        {timestamp}
         {entry.timing && <RunClock timing={entry.timing} />}
         {entry.text && <pre>{entry.text}</pre>}
     </div>;
 }
 
 export class StreamPreview extends Component<{ task: TaskSnapshot }> {
+    public static contextType = OutputContext;
+
+    public declare context: ContextType<typeof OutputContext>;
+
     private stream?: EventSource;
+
+    private memberSignature = '';
 
     public state = { output: { sequence: -1, entries: [] } as LiveOutput, bOffline: false };
 
@@ -143,6 +155,18 @@ export class StreamPreview extends Component<{ task: TaskSnapshot }> {
         // 推送可能先于任务详情刷新到达，保留下一阶段的预览直到序列匹配。
         if (output.sequence >= this.state.output.sequence) {
             this.setState({ output, bOffline: false });
+
+            // 文本分片不改变成员状态，避免每个分片都重新遍历会话历史。
+            const { sequence, busyAgentIds, failedAgentIds } = output;
+            const signature = JSON.stringify([sequence, busyAgentIds, failedAgentIds]);
+
+            if (signature !== this.memberSignature) {
+                if (this.context.publish) {
+                    const status = { sequence, busyAgentIds, failedAgentIds, entries: [] };
+                    this.context.publish({ taskId: this.props.task.id, output: status });
+                    this.memberSignature = signature;
+                }
+            }
         }
     }
 

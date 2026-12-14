@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CliOverview } from '@workbench/cli';
 import type { TaskSnapshot, TaskSummary, LiveOutput } from '@workbench/contracts';
+import { taskMembers } from '@workbench/member-status';
 import type { WorkbenchProps } from '../api';
 import { SettingsPanel } from '../advanced';
 import { Launch, describeError, type DraftFields } from './launch';
@@ -146,7 +147,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
             if (section === 'wbRestart') {
                 popup = this.restartPrompt();
             } else if (section === 'wbTeam') {
-                popup = <Members {...props} />;
+                popup = <Members {...props} output={output} />;
             } else if (section === 'wbBrief') {
                 popup = <div className="wb-requirement">{task.content}</div>;
             } else if (section) {
@@ -265,7 +266,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
     private tools(task: TaskSnapshot): React.ReactElement {
 
         const { t } = this.props;
-        const count = task.bindings ? task.bindings.length : (task.choices ?? []).length;
+        const count = taskMembers(task).length;
 
         return <>
             <span className="wb-task-status" data-status={task.status}>{t(`wbStatus_${task.status ?? 'ready'}`)}</span>
@@ -551,6 +552,11 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
 
                 if (previous) {
                     bRead = previous.sequence !== item.sequence;
+
+                    // 服务重启会清掉内存中的定向对话，任务记录的版本可能不变。
+                    if ((previous.chattingAgentIds ?? []).length > 0) {
+                        bRead = true;
+                    }
 
                     if (previous.status === 'draft') {
                         if (this.state.bBusy) {
