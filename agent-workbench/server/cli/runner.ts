@@ -6,10 +6,12 @@ import { validateConfig } from './config.js';
 import { decodeAntigravityOutput, decodeCodeBuddyOutput, decodeOutput, dshSessionId, type CliResult } from './decode.js';
 import { checkHarnessModel, harnessRunArgs, isDesktopHarness } from './dsh.js';
 import { dshSessionModel } from './dsh-session.js';
+import { CallMeter } from './metrics.js';
 import { SampleDirectory } from './workspace.js';
 import { validateOptions } from './options.js';
 import { execute, executeCaptured, type OutputSink } from './process.js';
 import { SilenceWatch, type ModelActivity } from './silence.js';
+import { runHost } from './host.js';
 
 export type { CliResult } from './decode.js';
 
@@ -93,6 +95,23 @@ export async function runCli(
     onOutput?: OutputSink, options: RunOptions = {}, limits: RunLimits = cliLimits('verification')
 ): Promise<CliResult> {
 
+    let result: CliResult;
+
+    if (source.source) {
+        validateOptions(source, model, options);
+        result = await runHost(source, model, prompt, signal, limits, onOutput);
+    } else {
+        result = await runProcess(source, model, cwd, prompt, sessionId, signal, onOutput, options, limits);
+    }
+
+    return result;
+}
+
+async function runProcess(
+    source: CliConfig, model: CliModel, cwd: string, prompt: string, sessionId: string, signal: AbortSignal,
+    onOutput: Parameters<typeof runCli>[6], options: RunOptions, limits: RunLimits
+): Promise<CliResult> {
+
     const config = validateConfig(source);
     validateOptions(config, model, options);
     const args = sessionId ? config.resumeArgs : config.runArgs;
@@ -128,10 +147,15 @@ export async function runCli(
 
     const start = Date.now();
     using watch = new SilenceWatch(describeAgent(config, model), limits);
+    let meter;
+
+    if (options.bTaskTurn) {
+        meter = new CallMeter(config.format);
+    }
 
     // 旧调用方可能仍传入正数时限。模型调用只保留活动通知。
     const { output, diagnostics } = await executeCaptured(
-        config.executable, expanded, cwd, input, signal, 0, onOutput, 0, watch.activity.bind(watch)
+        config.executable, expanded, cwd, input, signal, 0, onOutput, 0, watch.activity.bind(watch), meter
     );
     let result: CliResult;
 
@@ -140,9 +164,9 @@ export async function runCli(
         result = await decodeAntigravityOutput(output, start, sessionId);
     } else if (    config.template === 'codebuddy'
                &&  config.format === 'claude') {
-        result = decodeCodeBuddyOutput(output, diagnostics);
+        result = decodeCodeBuddyOutput(output, diagnostics, meter);
     } else {
-        result = decodeOutput(config.format, output);
+        result = decodeOutput(config.format, output, meter);
     }
 
     if (sessionId) {
@@ -164,6 +188,10 @@ export async function runCli(
         if (!result.actualModel) {
             result.actualModel = await antigravityModel(result.sessionId, start, result.text, Boolean(sessionId));
         }
+    }
+
+    if (meter) {
+        result.metrics = meter.metrics;
     }
 
     return result;

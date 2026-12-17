@@ -1,0 +1,109 @@
+.menu-cover, .backdrop, .shade { position: fixed; inset: 0; z-index: 9; }
+button.menu-cover, button.menu-cover:hover, button.backdrop, button.backdrop:hover {
+  border-radius: 0; background: transparent; border: 0; width: 100%; height: 100%; padding: 0;
+}
+.menu, .dialog { box-shadow: 0 14px 60px var(--shadow),0 2px 7px var(--small-shadow); border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.menu { position: fixed; z-index: 10; width: 218px; max-height: min(455px, calc(100dvh - 16px)); overflow: auto; padding: 6px; }
+.menu button:not(:hover) { background: transparent; }
+.menu button { padding: 8px 11px; width: 100%; font-size: 13px; justify-content: flex-start; border: none; gap: 12px; }
+.menu button svg { color: var(--secondary); }
+.menu-note { margin: 1px 10px 4px; font-size: 11px; color: var(--muted); padding: 2px 0 8px; border-bottom: 1px solid var(--line); }
+.shade { background: var(--shade); display: grid; place-items: center; padding: 12px; }
+.dialog { display: flex; flex-direction: column; width: min(455px, 100%); min-width: 0; position: relative; z-index: 10; max-height: 88dvh; }
+.dialog-filters, .dialog-export { width: min(630px, 100%); }
+.dialog > header, .dialog footer, .actions, .tabs, .chips, .dates, .saved { display: flex; align-items: center; gap: 8px; }
+.dialog header { padding: 14px 18px 13px 23px; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.dialog h2 { font-size: 16px; }
+.dialog h3 { font-size: 15px; margin-bottom: 11px; overflow-wrap: anywhere; }
+.dialog-body { padding: 20px 23px; overflow-y: auto; min-height: 0; line-height: 1.6; }
+.dialog > form { display: flex; flex-direction: column; min-height: 0; }
+.dialog footer { padding: 13px 23px; border-top: 1px solid var(--line); justify-content: flex-end; flex-wrap: wrap; }
+.dialog .help, .dialog ul { color: var(--secondary); font-size: 13px; margin-bottom: 15px; }
+.dialog .current { gap: 8px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
+.field { margin: 13px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 550; }
+.appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 600; }
+.field input, .field textarea, .dates input, .field select, .appearance select { width: 100%; font-size: 14px; min-width: 0; border: 1px solid var(--control-line);
+  border-radius: 9px; padding: 9px 11px; font-weight: 400; background: var(--input); color: var(--text); }
+.appearance select { width: auto; min-width: 135px; }
+.field textarea { resize: vertical; min-height: 75px; }
+.dialog hr { border: none; border-top: 1px solid var(--line); margin: 22px 0; }
+.chips, .tabs, .actions, .dates { flex-wrap: wrap; }
+.chips { margin-top: 12px; }
+.chips .chip { font-size: 12.5px; padding: 5px 10px; overflow-wrap: anywhere; }
+.chips .change { font-size: 14px; padding: 7px 14px; color: var(--accent); }
+.tabs button[aria-pressed="true"], .chips button[aria-pressed="true"], .change:hover {
+  background: var(--selected); border-color: var(--selected-line); color: var(--emphasis);
+}
+button.danger { color: var(--danger); }
+.group { margin-bottom: 18px; }
+.group .chips { margin-top: 6px; max-height: 160px; overflow: auto; }
+.group b { font-size: 13px; }
+.dates input { width: auto; max-width: 100%; padding: 6px; }
+.dates { margin-top: 6px; }
+.dialog-filters .group { margin-bottom: 14px; }
+.dialog-filters .date-range { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dialog-filters .dates { margin-top: 0; flex: 1 1 325px; }
+.dialog-filters .dates input { flex: 1 1 100px; }
+.dialog-filters [role="alert"] { color: var(--danger); margin-bottom: 10px; }
+.choices { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.choices summary, .save-option summary { cursor: pointer; font-size: 13px; }
+.choices summary span { float: right; max-width: 64%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); }
+.choices .chip { text-align: left; max-width: 100%; }
+.temporary-paths { width: 100%; color: var(--secondary); }
+.group .temporary-paths .chips { max-height: none; overflow: visible; }
+.save-option summary { color: var(--accent); }
+.save-option .field { margin: 8px 0 0; }
+.saved { padding: 4px 0; }
+.saved .grow { justify-content: space-between; color: var(--text); }
+.add-filter { width: 100%; margin-top: 12px; }
+.info > div { display: grid; grid-template-columns: 78px 1fr; gap: 8px; margin: 7px 0; font-size: 13px; }
+.info dt { color: var(--muted); }
+.batch-row { display: flex; align-items: center; gap: 9px; padding: 9px; border-bottom: 1px solid var(--line); }
+.batch-row small { display: block; color: var(--muted); word-break: break-all; }
+.info dd { overflow-wrap: anywhere; }
+.preview { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; padding: 15px; background: var(--inset); }
+.offline, .notice { position: fixed; z-index: 20; color: var(--notice-text); font-size: 13px; background: var(--notice); border-radius: 12px; max-width: 90vw;
+  padding: 7px 10px 7px 16px; display: flex; align-items: center; gap: 8px; top: 18px; left: 50%; transform: translateX(-50%);
+  box-shadow: 0 8px 24px var(--shadow); }
+.notice button, .notice .bare { color: var(--notice-text); background: transparent; padding: 5px; border: 0; white-space: nowrap; }
+.notice.problem, .offline { background: var(--notice-error); }
+.notice button:hover, .notice button.bare:hover { background: var(--notice-hover); color: var(--notice-text); }
+@media(max-width: 540px) {
+  .shade { display: flex; align-items: center; justify-content: center; }
+  .dialog { max-height: 94dvh; }
+  .dialog-body { padding: 16px; }
+  .notice { width: max-content; }
+}
+
+.compose-wrap { max-height: 68dvh; overflow: auto; }
+.toolbar, .reference, .queued { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.toolbar { margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.toolbar select, .selected-skill { border-radius: 6px; border: 1px solid var(--line); background: var(--inset); font-size: 12px; padding: 4px 5px; max-width: 160px; }
+.permission-warning { color: var(--amber); background: var(--amber-bg); padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.6; }
+.toolbar label { display: flex; align-items: center; gap: 3px; }
+.live, .commands, .references { font-size: 13px; overflow-wrap: anywhere; line-height: 1.65; }
+.live { overflow-y: auto; max-height: 36dvh; }
+.outgoing { margin: 0 0 8px auto; width: fit-content; max-width: 81%; text-align: right; }
+.outgoing div { white-space: pre-wrap; text-align: left; padding: 10px 16px; background: var(--user); color: var(--user-text); border-radius: 15px 4px 15px 15px; }
+.outgoing small { color: var(--muted); }
+.live .output { white-space: pre-wrap; padding: 12px 19px; color: var(--text); border-left: 2px solid var(--accent); margin-bottom: 12px; }
+.live .issue { background: var(--amber-bg); color: var(--amber); margin: 5px 0; padding: 9px 15px; border-radius: 8px; }
+.commands { max-height: 22dvh; overflow: auto; padding: 7px; background: var(--inset); border-radius: 9px; }
+.commands summary, .reference summary { cursor: pointer; }
+.commands details { padding: 5px; }
+.references { margin-bottom: 5px; overflow: auto; max-height: 22dvh; }
+.reference, .queued { background: var(--sidebar); padding: 2px 8px; border-radius: 8px; margin-bottom: 4px; }
+.reference details, .queued span { flex: 1; min-width: 0; }
+.reference img { max-height: 18dvh; max-width: 100%; }
+.reference img.thumb { width: 42px; height: 36px; object-fit: contain; border-radius: 5px; background: var(--inset); vertical-align: middle; }
+.reference pre, .approval pre { white-space: pre-wrap; max-height: 20dvh; overflow: auto; }
+.approval { padding: 14px 15px; background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: 14px; margin-bottom: 9px; }
+.approval .actions { justify-content: flex-end; }
+.editor-source { border-radius: 8px; background: var(--sidebar); padding: 6px; font-size: 12px; }
+.editor-source button.grow { word-break: break-all; text-align: left; justify-content: flex-start; color: var(--accent); }
+.editor-source pre { max-height: 14dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 8px; }
+@media(max-width: 760px) {
+  .notice { top: auto; bottom: 12px; }
+  .toolbar { font-size: 11px; }
+  .toolbar select { max-width: 113px; }
+}

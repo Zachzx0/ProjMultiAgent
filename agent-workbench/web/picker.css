@@ -13,6 +13,7 @@
 .replacements button { min-height: 30px; padding: 5px 9px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 .member-options { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 5px 12px 32px; font-size: 12px; }
 .member-options label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); }
+.member-options strong { align-self: center; color: var(--accent); }
 .member-options select { color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; min-width: 100px; padding: 5px; }
 .member-options select:disabled { cursor: default; color: var(--muted); }
 .member-options select:focus-visible { outline: 2px solid var(--accent); }

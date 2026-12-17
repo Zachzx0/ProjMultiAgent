@@ -122,9 +122,15 @@ class SessionItems {
 
                 for (const task of tasks) {
                     if (ids.includes(task.id)) {
+                        let text = task.title || this.t('wbUnnamed');
+
+                        if (task.status === 'completed') {
+                            text += ' · ' + this.t('wbOpenResult');
+                        }
+
                         items.push({
                             id: task.id,
-                            text: task.title || this.t('wbUnnamed'),
+                            text,
                             status: states.get(task.status ?? '') ?? 'inactive',
                             time: Date.parse(task.updatedAt),
                             action: { kind: 'goto', onClick: this.select.bind(this, task.id) }

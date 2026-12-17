@@ -128,13 +128,14 @@ export async function checkRecovery(page) {
         await page.locator('.wb-close-list').click();
         await page.locator('.wb-sidebar').waitFor({ state: 'hidden' });
 
-        const input = page.getByLabel('添加备注');
+        const input = page.getByLabel('向主 Agent 提问');
         await input.fill('先保留成果');
         await input.press('Shift+Enter');
         await input.pressSequentially('hello');
         assert.deepEqual(server.notes, []);
-        await input.press('Enter');
+        await page.getByRole('button', { name: '添加备注' }).click();
         await page.getByRole('log').getByText('先保留成果 hello').waitFor();
+        await page.getByRole('log').getByText('本地备注').waitFor();
         assert.deepEqual(server.notes, ['先保留成果\nhello']);
     } finally {
         await page.unroute(endpoint, route);

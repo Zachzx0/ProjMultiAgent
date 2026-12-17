@@ -71,6 +71,10 @@
     background: var(--wb-pane); color: var(--wb-ink); padding: 24px;
     border: 1px solid var(--wb-line); border-radius: 16px; margin: auto; overflow: auto;
 }
+.awb .task-review-settings { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-top: 6px; min-width: 0; }
+.awb .task-review-settings legend { color: var(--wb-ink); font-weight: 600; }
+.awb .task-review-settings .review-mode { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.awb .task-review-settings input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--wb-accent); }
 .awb dialog::backdrop { background: var(--dsw-alias-bg-mask-1); }
 .awb details { padding: 0 12px; border: 1px solid var(--wb-line); border-radius: 10px; }
 .awb details[open] { padding-bottom: 12px; }

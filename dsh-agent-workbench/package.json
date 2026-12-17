@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-agent-workbench",
-  "version": "0.1.0",
+  "version": "0.2.10",
   "private": true,
   "type": "module",
   "description": "Agent Workbench for DeepSeek Harness Desktop",
@@ -17,6 +17,7 @@
   "files": [
     "dist/index.js",
     "dist/client.js",
+    "dist/WorkbenchCli.exe",
     "dist/THIRD-PARTY-NOTICES.txt",
     "cordis.patch.yml",
     "locale/*.json",
@@ -40,6 +41,8 @@
     "test": "npm run build && node --test \"tests/*.test.mjs\"",
     "test:ui": "npm run build && node tests/ui.mjs",
     "test:integration": "npm run build && node tests/integration.mjs",
+    "pack:local": "npm run build && npm pack --ignore-scripts --pack-destination dist",
+    "test:packed": "npm run pack:local && node tests/packed.mjs",
     "test:native": "npm run build && powershell.exe -NoProfile -File tests/native.ps1"
   },
   "devDependencies": {

@@ -41,6 +41,12 @@ interface FilePlan {
     destination?: FilePlan;
 }
 
+interface DraftRevision {
+    base: FilePlan;
+
+    creation: ProjectChange;
+}
+
 function projectProblem(error: unknown): Problem {
 
     let problem = new Problem(409, '项目文件访问失败，请检查目录、文件占用和权限。');
@@ -248,10 +254,76 @@ function readChange(value: unknown): ProjectChange {
     return change;
 }
 
-function registerEdit(plan: FilePlan, change: ProjectChange): void {
+function needsDraft(file: FilePlan, change: ProjectChange): boolean {
 
-    if ((plan.digest === '') !== (change.before === '')) {
-        throw new Problem(409, '新文件必须尚不存在，已有文件必须指定原文。');
+    let bNeeded = false;
+
+    if (change.operation === undefined) {
+        if (file.digest === '') {
+            bNeeded = change.before !== '';
+        }
+    }
+
+    return bNeeded;
+}
+
+// 只把上轮未写入的新文件当作局部替换的原文。实际写入仍以磁盘上的“文件不存在”为基线。
+function draftPlan(file: FilePlan, path: string, previous: ProjectChange[]): FilePlan {
+
+    const key = path.toUpperCase();
+    const sources: ProjectChange[] = [];
+
+    for (const item of previous) {
+        if (item.path.replaceAll('\\', '/').toUpperCase() === key) {
+            sources.push(item);
+        }
+    }
+
+    if (!sources.length) {
+        throw new Problem(409, `磁盘上没有“${path}”。新建文件请将 before 留空，在 after 提交全文。`);
+    }
+
+    if (sources.length > 1) {
+        throw new Problem(409, `“${path}”有多个候选版本，无法确定修改依据，请核对原文。`);
+    }
+
+    const [source] = sources;
+    const candidate = readChange(source);
+
+    if (candidate.path !== path) {
+        throw new Problem(409, `“${path}”与候选路径的大小写不一致。`);
+    }
+
+    if (candidate.operation !== undefined) {
+        throw new Problem(409, `“${path}”的候选是删除或重命名，不能作为新文件修改。`);
+    }
+
+    if (    source.digest !== ''
+        ||  candidate.before !== '') {
+        throw new Problem(409, `“${path}”原本是已有文件，请核对磁盘版本。`);
+    }
+
+    const version = digest(candidate.after);
+
+    if (source.outputDigest !== version) {
+        throw new Problem(409, `“${path}”的候选版本校验失败，请重新提交完整新文件。`);
+    }
+
+    return { ...file, original: candidate.after, digest: version, edits: [] };
+}
+
+function registerEdit(plan: FilePlan, change: ProjectChange, bDraft = false): void {
+
+    if (change.before === '') {
+        if (bDraft) {
+            throw new Problem(400, `“${change.path}”已提交候选局部修改，不能同时提交完整新文件。`);
+        }
+
+        if (plan.digest !== '') {
+            throw new Problem(409, `磁盘上已有“${change.path}”，请在 before 提供能唯一定位的原文。`);
+        }
+    } else if (plan.digest === '') {
+        throw new Problem(400, `“${change.path}”已提交完整新文件，不能同时提交候选局部修改。`);
     }
 
     if (    plan.original.includes('\r\n')
@@ -264,7 +336,9 @@ function registerEdit(plan: FilePlan, change: ProjectChange): void {
 
     if (    start < 0
         ||  start !== plan.original.lastIndexOf(change.before)) {
-        throw new Problem(409, '无法在文件中唯一定位原文。');
+        const location = bDraft ? '上轮候选' : '磁盘文件';
+        const reason = start < 0 ? '找不到 before 原文' : 'before 原文出现多次';
+        throw new Problem(409, `${location}“${change.path}”中${reason}，请提供能唯一定位的原文。`);
     }
 
     const end = start + change.before.length;
@@ -272,11 +346,11 @@ function registerEdit(plan: FilePlan, change: ProjectChange): void {
     for (const edit of plan.edits) {
         if (    start < edit.end
             &&  end > edit.start) {
-            throw new Problem(400, '同一文件中的修改范围重叠。');
+            throw new Problem(400, `“${change.path}”中的修改范围重叠。`);
         }
 
         if (plan.digest === '') {
-            throw new Problem(400, '同一文件不能重复创建。');
+            throw new Problem(400, `“${change.path}”不能重复创建。`);
         }
     }
 
@@ -374,7 +448,9 @@ function checkBatchSize(bytes: number): void {
     }
 }
 
-function planChanges(root: string, input: unknown, savedRoot: string, changes: ProjectChange[]): FilePlan[] {
+function planChanges(
+    root: string, input: unknown, savedRoot: string, changes: ProjectChange[], previous: ProjectChange[] = []
+): FilePlan[] {
 
     if (!Array.isArray(input)) {
         throw new Problem(400, '需要文件改动列表。');
@@ -386,6 +462,7 @@ function planChanges(root: string, input: unknown, savedRoot: string, changes: P
     }
 
     const files = new Map<string, FilePlan>();
+    const revisions = new Map<FilePlan, DraftRevision>();
     let originalBytes = 0;
     let replacementBytes = 0;
 
@@ -396,7 +473,18 @@ function planChanges(root: string, input: unknown, savedRoot: string, changes: P
 
         if (plan === undefined) {
             plan = reserveFile(files, path);
-            originalBytes += Buffer.byteLength(plan.original);
+
+            if (needsDraft(plan, change)) {
+                const base = draftPlan(plan, change.path, previous);
+                const creation = { path: change.path, before: '', after: base.original, digest: '' };
+                registerEdit(plan, creation);
+                revisions.set(plan, { base, creation });
+                changes.push(creation);
+                originalBytes += Buffer.byteLength(base.original);
+            } else {
+                originalBytes += Buffer.byteLength(plan.original);
+            }
+
             checkBatchSize(originalBytes);
         } else {
             if (plan.path !== path) {
@@ -411,9 +499,17 @@ function planChanges(root: string, input: unknown, savedRoot: string, changes: P
         }
 
         if (change.operation === undefined) {
-            registerEdit(plan, change);
+            const revision = revisions.get(plan);
+
+            if (revision) {
+                registerEdit(revision.base, change, true);
+            } else {
+                registerEdit(plan, change);
+                changes.push(change);
+            }
         } else {
             registerRemoval(plan, change, item);
+            changes.push(change);
 
             if (change.destination !== undefined) {
                 const target = reserveFile(files, targetPath(root, change.destination, savedRoot));
@@ -431,13 +527,19 @@ function planChanges(root: string, input: unknown, savedRoot: string, changes: P
 
         replacementBytes += Buffer.byteLength(change.after);
         checkBatchSize(replacementBytes);
-        changes.push(change);
     }
 
     const plans = Array.from(files.values());
     let outputBytes = 0;
 
     for (const plan of plans) {
+        const revision = revisions.get(plan);
+
+        if (revision) {
+            renderPlan(revision.base);
+            revision.creation.after = revision.base.output;
+        }
+
         if (plan.edits.length > 0) {
             renderPlan(plan);
         }
@@ -449,13 +551,15 @@ function planChanges(root: string, input: unknown, savedRoot: string, changes: P
     return plans;
 }
 
-export function prepareChanges(directory: string, input: unknown, savedRoot: string): ProjectChange[] {
+export function prepareChanges(
+    directory: string, input: unknown, savedRoot: string, previous: ProjectChange[] = []
+): ProjectChange[] {
 
     const root = projectDirectory(directory, savedRoot);
     const changes: ProjectChange[] = [];
 
     try {
-        planChanges(root, input, savedRoot, changes);
+        planChanges(root, input, savedRoot, changes, previous);
     } catch (error) {
         throw projectProblem(error);
     }

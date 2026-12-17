@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { presetProfile, type ProjectCommand } from '../shared/project.js';
+import { prepareCommand } from '../server/cli/project-command.js';
 import { parseProfile, profileDigest, readProfile, runProfileCommand, saveProfile } from '../server/profiles.js';
 
 function fixture(context: TestContext) {
@@ -89,6 +90,86 @@ function checkDraft(): void {
         assert.throws(parseProfile.bind(null, { ...input, build: { ...build, ...fields } }));
     }
 }
+
+function resolvedNode(context: TestContext): void {
+
+    const { root, saved, other } = fixture(context);
+    const alias = join(other, 'current');
+    const version = join(other, 'v1');
+    mkdirSync(version);
+    symlinkSync(version, alias, 'junction');
+    const binary = join(version, 'node.exe');
+    const active = join(alias, 'node.exe');
+    writeFileSync(binary, 'test runtime');
+    writeFileSync(join(root, 'run.cjs'), '');
+    const command = { file: 'node', args: ['run.cjs'], cwd: '.', minutes: 1 };
+    const original = process.execPath;
+
+    try {
+        process.execPath = active;
+        const resolved = prepareCommand(command, root, saved);
+        assert.equal(resolved.file, realpathSync.native(binary));
+        assert.equal(prepareCommand({ ...command, file: active }, root, saved).file, resolved.file);
+        writeFileSync(binary, 'changed runtime');
+        assert.notEqual(prepareCommand(command, root, saved).digest, resolved.digest);
+
+        const redirect = join(root, 'redirect');
+        symlinkSync(version, redirect, 'junction');
+        const linked = { ...command, file: join(redirect, 'node.exe') };
+        assert.throws(prepareCommand.bind(null, linked, root, saved), /链接/);
+
+        const unsafe = join(root, 'node.exe');
+        writeFileSync(unsafe, 'project program');
+        process.execPath = unsafe;
+        assert.throws(prepareCommand.bind(null, command, root, saved), /待检查项目/);
+    } finally {
+        process.execPath = original;
+    }
+}
+
+test('只解析当前 Node 运行程序的目录联接，核对真实程序版本，拒绝隐式使用项目中的程序', resolvedNode);
+
+function verifyHostNode(context: TestContext): void {
+
+    const { root, saved, other } = fixture(context);
+    const active = join(other, 'active');
+    const alternate = join(other, 'alternate');
+    const alias = join(other, 'current');
+    const file = join(alias, 'node.exe');
+    mkdirSync(active);
+    mkdirSync(alternate);
+    symlinkSync(active, alias, 'junction');
+    const binary = join(active, 'node.exe');
+    writeFileSync(binary, 'host node');
+    writeFileSync(join(alternate, 'node.exe'), 'other node');
+    writeFileSync(join(root, 'run.cjs'), '');
+    const command = { file, cwd: '.', args: ['run.cjs'], minutes: 1 };
+    const previous = process.env;
+    const versions = Object.getOwnPropertyDescriptor(process.versions, 'electron');
+
+    try {
+        Object.defineProperty(process.versions, 'electron', { configurable: true, value: 'fixture' });
+        process.env = { ...previous, PATH: alias, NVM_SYMLINK: alias };
+        const selected = prepareCommand(command, root, saved);
+        assert.equal(selected.file, realpathSync.native(binary));
+        assert.equal(prepareCommand({ ...command, file: 'node' }, root, saved).digest, selected.digest);
+
+        // 宿主当前运行时已变化，不能用原来的目录联接偷偷选择另一份程序。
+        process.env.PATH = alternate;
+        assert.throws(prepareCommand.bind(null, command, root, saved), /链接/);
+        assert.notEqual(prepareCommand({ ...command, file: 'node' }, root, saved).digest, selected.digest);
+    } finally {
+        process.env = previous;
+
+        if (versions) {
+            Object.defineProperty(process.versions, 'electron', versions);
+        } else {
+            Reflect.deleteProperty(process.versions, 'electron');
+        }
+    }
+}
+
+test('DSH 仅解析宿主当前选中的外部 Node 入口，其他目录联接不放行', { skip: process.platform !== 'win32' }, verifyHostNode);
 
 function rejectLinks(context: TestContext): void {
 

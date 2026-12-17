@@ -3,6 +3,7 @@ import type {
     AgentUpdate, ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, TaskEvent, TaskSnapshot, TaskSummary
 } from '../../shared/contracts.js';
 import { Problem } from '../problem.js';
+import { withMemberRole } from '../../shared/agents.js';
 import { agentName, chooseModel, taskChoice, taskOptions, type CliBinding, type CliChoice } from '../../shared/cli.js';
 
 type Operation<T> = (database: DatabaseSync) => T;
@@ -641,6 +642,51 @@ function checkTeamTransition(current: TaskSummary, stage: string, update: AgentU
     }
 }
 
+function teamChoices(bindings: CliBinding[]): CliChoice[] {
+
+    const choices: CliChoice[] = [];
+
+    for (const binding of bindings) {
+        choices.push({ ...chooseModel(binding.config, binding.verification), ...taskOptions(binding) });
+    }
+
+    return choices;
+}
+
+// 已验证、尚未执行的任务没有执行进度。切换角色只改成员快照和选择，不创建执行记录。
+export function saveReadyRole(
+    id: string, expectedSequence: number, member: number, bExecutor: boolean, messages: ChatMessage[], database: DatabaseSync
+): TaskSnapshot {
+
+    const current = readSummary(id, database);
+
+    if (current.status !== 'ready') {
+        throw new Problem(409, '任务进度已变化，请重新确认角色。');
+    }
+
+    const bindings = readBindings(database);
+    const binding = bindings[member];
+
+    if (member === 0) {
+        throw new Problem(400, '请选择非主办成员。');
+    }
+
+    if (!binding) {
+        throw new Problem(400, '找不到指定的成员。');
+    }
+
+    if (!binding.verification.bPassed) {
+        throw new Problem(409, '请先完成成员验证。');
+    }
+
+    advanceSequence(database, id, expectedSequence);
+    bindings[member] = withMemberRole(binding, bExecutor);
+    database.prepare('UPDATE task SET choices = ? WHERE id = ?').run(JSON.stringify(teamChoices(bindings)), id);
+    replaceBindings(database, bindings);
+
+    return recordEvent(database, id, 'team', '已修改成员角色。', messages);
+}
+
 function saveTeam(database: DatabaseSync, current: TaskSummary, update: AgentUpdate): void {
 
     if (!hasExecutionSchema(database)) {
@@ -654,12 +700,7 @@ function saveTeam(database: DatabaseSync, current: TaskSummary, update: AgentUpd
     }
 
     checkTeamTransition(current, String(row.stage), update);
-    const choices: CliChoice[] = [];
-
-    for (const binding of update.bindings) {
-        choices.push({ ...chooseModel(binding.config, binding.verification), ...taskOptions(binding) });
-    }
-
+    const choices = teamChoices(update.bindings);
     const { preparation } = readState(current, database);
     let progress = null;
 

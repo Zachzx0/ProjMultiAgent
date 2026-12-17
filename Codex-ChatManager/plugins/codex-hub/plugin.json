@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "codex-hub",
+  "version": "0.3.0",
+  "description": "按工作区查找本机 Codex 会话，贴图续聊、控制执行并管理任务阶段。",
+  "author": { "name": "Codex Hub" },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Codex Hub",
+        "shortDescription": "跨项目搜索本机 Codex 会话、跟踪任务进度",
+        "longDescription": "按创建或激活时间、主工作区、Git 仓库、来源、阶段和状态筛选本机会话。可续聊、贴图、追加和停止当前任务。",
+        "developerName": "Codex Hub",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write", "Interactive"],
+        "logo": "./assets/logo.svg",
+        "defaultPrompt": ["打开 Codex Hub", "在本机 Codex 会话里搜索 GuideController.ts"]
+      }
+    }
+  }
+}

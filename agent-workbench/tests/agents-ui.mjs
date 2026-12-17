@@ -24,7 +24,12 @@ function respond(packet) {
     let sessionId = 'author';
     let text = '';
 
-    if (question) {
+    if (question === '为什么是这个结果？') {
+        assert.equal(packet.member, 0);
+        assert.equal(args.includes('--resume'), false);
+        sessionId = 'lead-' + packet.status;
+        text = '主办已答疑 ' + packet.status;
+    } else if (question) {
         assert.equal(packet.member, 1);
         assert.equal(question, '进度如何？');
         assert.equal(args.includes('--resume'), false);
@@ -158,15 +163,113 @@ async function verifyMemberStrip(page) {
     await page.setViewportSize(original);
 }
 
+async function chooseRoles(page) {
+
+    const first = page.getByRole('checkbox', { name: /gpt-6\.3-astra/ });
+    const second = page.getByRole('checkbox', { name: /hy4flash-free/ });
+    const role = page.getByRole('combobox', { name: '角色' });
+    await first.check();
+    await second.check();
+    assert.equal(await role.inputValue(), 'reviewer');
+    await role.selectOption('executor');
+    await button(page, '提交并执行').click();
+    const dialog = page.getByRole('dialog', { name: '确认执行范围' });
+    await dialog.getByText('执行1', { exact: true }).waitFor();
+    await dialog.getByText(/独立会话自审/).waitFor();
+    await button(dialog, '取消').click();
+
+    await first.uncheck();
+    assert.equal(await role.count(), 0);
+    await page.getByRole('group', { name: /hy4flash-free/ }).getByText('主 Agent').waitFor();
+    await second.uncheck();
+    await first.check();
+    await second.check();
+    assert.equal(await role.inputValue(), 'reviewer');
+}
+
+async function blockCatalog(calls, route) {
+
+    calls.push(route.request().url());
+    await route.abort();
+}
+
+async function switchRole(page, before, bExecutor) {
+
+    await button(page, '角色/模型管理').click();
+    const dialog = page.getByRole('dialog', { name: '角色/模型管理' });
+    const confirm = button(dialog, '确认修改角色');
+    const target = dialog.getByLabel('目标成员');
+    assert.equal(await button(dialog, '修改角色').getAttribute('aria-pressed'), 'true');
+    assert.equal(await confirm.isDisabled(), true);
+    assert.equal(await target.locator('option[value="0"]').isDisabled(), true);
+    assert.equal(await dialog.getByLabel('替换模型').count(), 0);
+
+    if (before.status === 'ready') {
+        assert.equal(await button(dialog, '替换模型').count(), 0);
+        assert.equal(await button(dialog, '移除成员').count(), 0);
+    } else {
+        await button(dialog, '移除成员').click();
+        await target.selectOption('0');
+        await button(dialog, '修改角色').click();
+        assert.equal(await target.inputValue(), '-1');
+    }
+
+    await target.selectOption('1');
+    const change = bExecutor ? '当前为复审 → 改为执行' : '当前为执行 → 改为复审';
+    await dialog.getByText(change).waitFor();
+    assert.equal((await snapshot(page)).sequence, before.sequence);
+
+    const request = page.waitForRequest('**/api/tasks/' + before.id + '/agents');
+    await confirm.click();
+    assert.deepEqual((await request).postDataJSON(), {
+        expectedSequence: before.sequence, action: 'role', member: 1, bExecutor, confirmed: true
+    });
+    await dialog.waitFor({ state: 'hidden' });
+
+    const role = bExecutor ? '@执行1' : '@复审1';
+    await page.locator('.member-strip').getByText(role).waitFor();
+    const after = await snapshot(page);
+    assert.equal(after.status, before.status);
+    assert.deepEqual(after.bindings[0], before.bindings[0]);
+    assert.equal(Boolean(after.bindings[1].bExecutor), bExecutor);
+    assert.deepEqual(after.bindings[1].verification, before.bindings[1].verification);
+    assert.equal(after.bindings[1].agentId, before.bindings[1].agentId);
+
+    return after;
+}
+
+async function verifyRoleChanges(page, before) {
+
+    const input = page.getByLabel('会话消息');
+    const draft = '尚未发送的消息。';
+    const calls = [];
+    const block = blockCatalog.bind(null, calls);
+    await page.route('**/api/cli', block);
+    await input.fill(draft);
+    const assigned = await switchRole(page, before, true);
+    assert.equal(await input.inputValue(), draft);
+    const restored = await switchRole(page, assigned, false);
+    assert.equal(await input.inputValue(), draft);
+    await input.fill('');
+    await page.unroute('**/api/cli', block);
+    assert.deepEqual(calls, []);
+
+    return restored;
+}
+
 async function start(page) {
 
     await button(page, '切换侧栏').click();
     await page.getByLabel('任务名称').fill('成员替换验收');
     await page.getByLabel('需求内容').fill('交付方案。');
     await page.getByText(/关联 CLI 模型/).click();
-    await page.getByRole('checkbox', { name: /gpt-6\.3-astra/ }).check();
-    await page.getByRole('checkbox', { name: /hy4flash-free/ }).check();
-    await button(page, '提交并执行').click();
+    await chooseRoles(page);
+    await button(page, '保存草稿').click();
+    await button(page, '开始执行').waitFor();
+    const ready = await snapshot(page);
+    assert.equal(ready.status, 'ready');
+    await verifyRoleChanges(page, ready);
+    await button(page, '开始执行').click();
     const dialog = page.getByRole('dialog', { name: '确认执行范围' });
     await button(dialog, '确认执行').click();
     await button(page, '继续执行').waitFor();
@@ -247,6 +350,47 @@ async function chat(page, before) {
     assert.equal((await snapshot(page)).status, 'completed');
 }
 
+async function rejectLead(route) {
+
+    await route.fulfill({ status: 409, json: { message: '任务刚刚更新，请重试。' } });
+}
+
+async function askLead(page, bUseEnter) {
+
+    const input = page.getByLabel('会话消息');
+    const question = '为什么是这个结果？';
+    const before = await snapshot(page);
+    const path = '**/api/tasks/' + before.id + '/agents';
+    await input.fill(question);
+
+    if (bUseEnter) {
+        await page.route(path, rejectLead, { times: 1 });
+        await input.press('Enter');
+        await page.getByRole('alert').filter({ hasText: '任务刚刚更新，请重试。' }).waitFor();
+        assert.equal(await input.inputValue(), question);
+    }
+
+    const request = page.waitForRequest(path);
+
+    if (bUseEnter) {
+        await input.press('Enter');
+    } else {
+        await button(page, '发送').click();
+    }
+
+    assert.deepEqual((await request).postDataJSON(), {
+        expectedSequence: before.sequence, action: 'lead', member: 0, confirmed: true, text: question
+    });
+    await page.locator('.messages .msg-user').filter({ hasText: question }).first().waitFor();
+    await page.locator('.messages .msg-agent').filter({ hasText: '主办已答疑 ' + before.status }).waitFor();
+    assert.equal(await input.inputValue(), '');
+    const after = await snapshot(page);
+    assert.equal(after.status, before.status);
+    assert.deepEqual(after.execution, before.execution);
+
+    return after;
+}
+
 async function run() {
 
     using root = mkdtempDisposableSync(join(tmpdir(), 'awb agents ui '));
@@ -268,9 +412,16 @@ async function run() {
 
         try {
             await page.goto(first.value);
-            const task = await start(page);
+            await start(page);
+            const task = await askLead(page, true);
             const updated = await replaceReviewer(page, task);
-            await chat(page, updated);
+            const restored = await verifyRoleChanges(page, updated);
+            await chat(page, restored);
+            await askLead(page, false);
+            await page.getByLabel('会话消息').fill('仅留存到本地。');
+            await button(page, '本地备注').click();
+            await page.locator('.messages .msg-user').filter({ hasText: '仅留存到本地。' }).waitFor();
+            assert.equal((await snapshot(page)).events.at(-1).kind, 'note');
             assert.deepEqual(errors, []);
         } catch (error) {
             console.error(await page.locator('body').innerText(), errors);
@@ -288,4 +439,4 @@ async function run() {
 }
 
 await run();
-console.log('成员界面验收通过，已覆盖命令确认、同模型独立替换、定向对话、刷新恢复和继续执行。');
+console.log('成员界面验收通过，已覆盖成员分工、启动前和暂停时修改角色、主 Agent 答疑、发送失败重试、本地备注、成员替换、定向对话、刷新恢复和继续执行。');

@@ -110,6 +110,137 @@ test('project prepares without writing and preserves CRLF and BOM', editFiles);
 test('project rejects invalid, ambiguous, overlapping and linked edits', rejectUnsafeEdits);
 test('project checks every digest before writing', preserveConcurrentChanges);
 
+function revisePendingFiles(): void {
+
+    using temporary = mkdtempDisposableSync(prefix);
+    const root = temporary.path;
+    const saved = join(root, 'Saved');
+    const path = '材料/草案.md';
+    const draft = { path, before: '', after: '\uFEFF标题\r\n甲\r\n乙\r\n结尾\r\n' };
+    const untouched = { ...draft, path: '未选用.md' };
+    const previous = prepareChanges(root, [draft, untouched], saved);
+    const original = structuredClone(previous);
+    const edits = [
+        { path, before: '结尾', after: '附录' },
+        create,
+        { path: '材料\\草案.md', before: '甲\n乙', after: '一\n二\n三' }
+    ];
+    const expected = { ...draft, after: '\uFEFF标题\r\n一\r\n二\r\n三\r\n附录\r\n' };
+    const changes = prepareChanges(root, edits, saved, previous);
+
+    assert.deepEqual(changes, prepareChanges(root, [expected, create], saved));
+    assert.deepEqual(previous, original);
+    assert.equal(edits[2].before, '甲\n乙');
+    assert.equal(existsSync(join(root, '材料')), false);
+    assert.equal(alreadyApplied(root, changes, saved), false);
+    checkBaseline(root, changes, saved);
+    applyChanges(root, changes, saved);
+    assert.equal(alreadyApplied(root, changes, saved), true);
+    assert.equal(readFileSync(join(root, path), 'utf8'), expected.after);
+    assert.equal(existsSync(join(root, untouched.path)), false);
+}
+
+function rejectUnverifiedDrafts(): void {
+
+    using temporary = mkdtempDisposableSync(prefix);
+    const root = temporary.path;
+    const saved = join(root, 'Saved');
+    const path = 'draft.md';
+    const [draft] = prepareChanges(root, [{ path, before: '', after: '内容' }], saved);
+    const edit = { path, before: '内容', after: '修订' };
+    const propose = prepareChanges.bind(null, root, [edit], saved);
+
+    assert.throws(propose, /磁盘上没有“draft\.md”/);
+    assert.throws(propose.bind(null, [{ ...draft, path: 'other.md' }]), /磁盘上没有/);
+    assert.throws(propose.bind(null, [{ ...draft, path: 'DRAFT.md' }]), /大小写/);
+    assert.throws(propose.bind(null, [draft, draft]), /多个候选/);
+    assert.throws(propose.bind(null, [{ ...draft, outputDigest: undefined }]), /校验失败/);
+    assert.throws(propose.bind(null, [{ ...draft, after: '其他内容' }]), /校验失败/);
+    assert.throws(propose.bind(null, [{ ...draft, digest: 'a'.repeat(64) }]), /已有文件/);
+    assert.throws(propose.bind(null, [{ ...draft, before: '内容' }]), /已有文件/);
+    assert.throws(propose.bind(null, [{ ...draft, operation: 'delete' }]), /删除或重命名/);
+
+    const invalid = { ...draft, ...edit };
+    assert.throws(checkBaseline.bind(null, root, [invalid], saved), /磁盘上没有/);
+    assert.throws(applyChanges.bind(null, root, [invalid], saved), /磁盘上没有/);
+    assert.equal(existsSync(join(root, path)), false);
+}
+
+function rejectConflictingDraftEdits(): void {
+
+    using temporary = mkdtempDisposableSync(prefix);
+    const root = temporary.path;
+    const saved = join(root, 'Saved');
+    const path = 'draft.md';
+    const draft = { path, before: '', after: '甲乙丙甲' };
+    const previous = prepareChanges(root, [draft], saved);
+    const edit = { path, before: '乙丙', after: '丁' };
+    const overlap = { ...edit, before: '甲乙' };
+    const propose = prepareChanges.bind(null, root);
+
+    const ambiguous = { ...edit, before: '甲' };
+    const missing = { ...edit, before: '不存在' };
+    assert.throws(propose.bind(null, [ambiguous], saved, previous), /上轮候选“draft\.md”中.*出现多次/);
+    assert.throws(propose.bind(null, [missing], saved, previous), /上轮候选“draft\.md”中找不到/);
+
+    assert.throws(propose.bind(null, [edit, overlap], saved, previous), /修改范围重叠/);
+    assert.throws(propose.bind(null, [edit, draft], saved, previous), /不能同时提交/);
+    assert.throws(propose.bind(null, [draft, edit], saved, previous), /不能同时提交/);
+    assert.throws(propose.bind(null, [{ ...remove, path }], saved, previous), /需要已有文件/);
+    assert.throws(propose.bind(null, [{ ...move, path }], saved, previous), /需要已有文件/);
+    assert.throws(propose.bind(null, [edit, { ...remove, path }], saved, previous), /路径与其他改动冲突/);
+    assert.equal(existsSync(join(root, path)), false);
+}
+
+function protectDraftBaseline(): void {
+
+    using temporary = mkdtempDisposableSync(prefix);
+    const root = temporary.path;
+    const saved = join(root, 'Saved');
+    const path = 'draft.md';
+    const previous = prepareChanges(root, [{ path, before: '', after: '草案原文' }], saved);
+    const edit = { path, before: '原文', after: '修订' };
+    const changes = prepareChanges(root, [create, edit], saved, previous);
+    const file = join(root, path);
+    writeFileSync(file, '用户另存的内容');
+
+    assert.throws(checkBaseline.bind(null, root, changes, saved), /磁盘上已有“draft\.md”/);
+    assert.throws(applyChanges.bind(null, root, changes, saved), /磁盘上已有/);
+    assert.throws(prepareChanges.bind(null, root, [edit], saved, previous), /磁盘文件“draft\.md”/);
+    assert.equal(existsSync(join(root, create.path)), false);
+    assert.equal(readFileSync(file, 'utf8'), '用户另存的内容');
+
+    const diskEdit = { ...edit, before: '用户' };
+    assert.deepEqual(prepareChanges(root, [diskEdit], saved, previous), prepareChanges(root, [diskEdit], saved));
+}
+
+function limitDraftRevisions(): void {
+
+    using temporary = mkdtempDisposableSync(prefix);
+    const root = temporary.path;
+    const saved = join(root, 'Saved');
+    const path = 'large.md';
+    const draft = { path, before: '', after: 'a'.repeat((8 * 1024 * 1024) - 3) + 'old' };
+    const previous = prepareChanges(root, [draft], saved);
+    const edit = { path, before: 'old', after: 'longer' };
+    const tooMany = Array(257).fill(edit);
+    const propose = prepareChanges.bind(null, root);
+
+    assert.throws(propose.bind(null, tooMany, saved, previous), /256 项/);
+    assert.throws(propose.bind(null, [edit], saved, previous), /8 MiB/);
+    assert.throws(propose.bind(null, [{ ...edit, after: 'old' }], saved, previous), /不能为空/);
+
+    const changes = prepareChanges(root, [{ ...edit, after: 'new' }], saved, previous);
+    assert.equal(changes[0].after.length, 8 * 1024 * 1024);
+    assert.equal(existsSync(join(root, path)), false);
+}
+
+test('合成候选新文件仍限制原始提案数和完整文件大小，拒绝无变化修改', limitDraftRevisions);
+test('上轮候选的新文件可分段修订，按首次出现顺序复审全文，不带入未选用文件', revisePendingFiles);
+test('候选缺失、重名、版本无效或已存在时拒绝作为新文件，写入阶段不接受片段', rejectUnverifiedDrafts);
+test('候选片段必须唯一、不重叠，不能和整份新建、删除或重命名混用', rejectConflictingDraftEdits);
+test('复审前后出现同名磁盘文件时以磁盘为准，不允许用候选覆盖', protectDraftBaseline);
+
 function restoreEarlierFiles(): void {
 
     using temporary = mkdtempDisposableSync(prefix);

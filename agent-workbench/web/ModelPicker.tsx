@@ -169,7 +169,18 @@ export class ModelPicker extends Component<PickerProps> {
             selected.set(key, choice);
         }
 
-        this.props.change(Array.from(selected.values()));
+        const choices = Array.from(selected.values());
+        const lead = choices[0];
+
+        if (lead) {
+            if (lead.bExecutor !== undefined) {
+                const promoted = { ...lead };
+                delete promoted.bExecutor;
+                choices[0] = promoted;
+            }
+        }
+
+        this.props.change(choices);
     }
 
     private replaceChoice(choice: CliChoice, replacement: CliChoice): void {
@@ -188,7 +199,13 @@ export class ModelPicker extends Component<PickerProps> {
         const { name, value } = event.currentTarget;
         const updated = { ...choice };
 
-        if (name === 'fast') {
+        if (name === 'role') {
+            if (value === 'executor') {
+                updated.bExecutor = true;
+            } else {
+                delete updated.bExecutor;
+            }
+        } else if (name === 'fast') {
             if (value === '') {
                 delete updated.bFast;
             } else {
@@ -228,8 +245,17 @@ export class ModelPicker extends Component<PickerProps> {
         const fastLabel = choice.bFast ? '开启' : '关闭';
         const bFastDisabled = this.props.bDisabled ? true : bFastUnavailable;
         const bEffortDisabled = this.props.bDisabled ? true : bEffortUnavailable;
+        const index = this.props.choices.indexOf(choice);
 
         return <div className="member-options" role="group" aria-label={label}>
+            {index === 0 && <strong>主 Agent</strong>}
+            {index > 0 && <label>角色
+                <select name="role" value={choice.bExecutor ? 'executor' : 'reviewer'}
+                    disabled={this.props.bDisabled} onChange={change}>
+                    <option value="reviewer">复审{index}</option>
+                    <option value="executor">执行{index}</option>
+                </select>
+            </label>}
             <label>Fast 模式
                 <select name="fast" value={fast} disabled={bFastDisabled} onChange={change}>
                     <option value="">{bFastUnavailable ? '不支持' : '跟随 CLI'}</option>
@@ -378,7 +404,7 @@ export class ModelPicker extends Component<PickerProps> {
                 warning = '点击“改用”可保留成员顺序和参数。没有匹配项时，请取消勾选原配置再选择模型。';
             }
         } else if (items.length > 0) {
-            hint = '首位成员主办，其余成员复审。勾选后可单独设置 Fast 模式和能力等级。自动保存不会调用模型，提交时按需验证，可能消耗额度。';
+            hint = '第一位勾选的成员是主 Agent，其余成员可选执行或复审，默认复审。自动保存不会调用模型，提交时按需验证，可能消耗额度。';
 
             if (!this.state.overview.bSupportsTaskOptions) {
                 hint = '当前后台仅支持选择模型。要设置 Fast 模式和能力等级，请在任务结束后从托盘停止服务，再重新打开工作台。';

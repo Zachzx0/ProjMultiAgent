@@ -72,23 +72,62 @@ function avatar(role: string, tone: number): React.ReactElement {
     </span>;
 }
 
-function changeView(change: ProjectChange, index: number, t: Translate): React.ReactElement {
+export function changeTitle(change: ProjectChange, t: Translate): string {
 
     let action = change.before ? 'wbReplace' : 'wbAddFile';
-    let bEdit = true;
 
     if (change.operation === 'delete') {
         action = 'wbDeleteFile';
-        bEdit = false;
     } else if (change.operation === 'rename') {
         action = 'wbRenameFile';
-        bEdit = false;
     }
 
+    const destination = change.destination ? ` → ${change.destination}` : '';
+
+    return `${t(action)} · ${change.path}${destination}`;
+}
+
+function changeView(change: ProjectChange, index: number, t: Translate): React.ReactElement {
+
+    const bEdit = (change.operation ?? 'edit') === 'edit';
+
     return <details key={`${change.path}-${index}`} className="wb-change">
-        <summary>{t(action)} · {change.path}{change.destination && ` → ${change.destination}`}</summary>
+        <summary>{changeTitle(change, t)}</summary>
         {change.before && <><strong>{t('wbBefore')}</strong><pre className="wb-before">{change.before}</pre></>}
         {bEdit && <><strong>{t('wbAfter')}</strong><pre>{change.after || t('wbDeletePart')}</pre></>}
+    </details>;
+}
+
+function sourceView(item: ChatMessage, t: Translate): React.ReactNode {
+
+    const rows = [];
+    const changes = item.changes ?? [];
+
+    for (const source of item.reviewSources ?? []) {
+        const { member, provider, model, transport, bResultQuoted, matchingChanges } = source;
+        const count = source.toolCalls ?? t('wbUsageUnknown');
+        const matches = [];
+
+        for (const index of matchingChanges) {
+            const change = changes[index];
+
+            if (change) {
+                matches.push(<li key={index}>#{index + 1} · {change.path}</li>);
+            }
+        }
+
+        rows.push(<li key={member}>
+            <strong>{t('wbExecutor')} {member} · {provider} / {model}</strong>
+            <p>{transport} · {t('wbObservedCalls')} {count}</p>
+            <p>{t(bResultQuoted ? 'wbSourceQuoted' : 'wbSourceNotQuoted')}</p>
+            {matches.length > 0 && <>{t('wbSourceMatches')}<ul>{matches}</ul></>}
+        </li>);
+    }
+
+    return rows.length > 0 && <details className="wb-change wb-sources">
+        <summary>{t('wbSourceRecords')} · {rows.length}</summary>
+        <ul>{rows}</ul>
+        <small>{t('wbSourceLimits')}</small>
     </details>;
 }
 
@@ -103,6 +142,8 @@ function messageView(item: ChatMessage, kind: string, tone: number, t: Translate
 
         if (requirementKinds.includes(kind)) {
             name += ` · ${t(kind === 'edited' ? 'wbUpdatedBrief' : 'wbBrief')}`;
+        } else if (kind === 'note') {
+            badge = t('wbLocal');
         }
     } else if (role === 'dispatch') {
         name = t('wbDispatch');
@@ -143,7 +184,11 @@ function messageView(item: ChatMessage, kind: string, tone: number, t: Translate
                 {model && <span className="wb-model">{model}</span>}
                 {messageTime(item.createdAt)}
             </div>
-            <div className="wb-bubble"><p>{item.text}</p>{changes}</div>
+            <div className="wb-bubble">
+                <p>{item.text}</p>
+                {changes}
+                {item.reviewSources && sourceView(item, t)}
+            </div>
             {sessionId && <span className="wb-session-id">{t('wbSession')} · {sessionId}</span>}
         </div>
     </div>;

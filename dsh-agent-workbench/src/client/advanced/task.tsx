@@ -1,7 +1,9 @@
 import React from 'react';
-import { chooseModel, describeAgent, type CliBinding, type CliChoice, type CliOverview } from '@workbench/cli';
+import { chooseModel, describeAgent, type CliConfig, type CliBinding, type CliChoice, type CliOverview } from '@workbench/cli';
 import type { Execution, TaskSnapshot } from '@workbench/contracts';
+import { canChangeRole, executorMembers, reviewerMembers } from '@workbench/agents';
 import { Confirm, errorMessage, type PanelProps } from './common';
+import { modelCapabilities, roleKey, supportsRole } from '../workspace/team';
 
 interface TaskProps extends PanelProps {
     task: TaskSnapshot;
@@ -11,6 +13,8 @@ interface TaskState {
     bBusy: boolean;
 
     error: string;
+
+    shared: string;
 
     diff: string;
 
@@ -26,7 +30,7 @@ interface TaskState {
 
     message: string;
 
-    models: Map<string, string>;
+    models: Map<string, { label: string; config: CliConfig }>;
 }
 
 function isVerified(binding: CliBinding): boolean {
@@ -65,12 +69,14 @@ interface ControlProps extends TaskProps {
 
     bEditable: boolean;
 
+    bRole: boolean;
+
     gitExecution?: Execution;
 }
 
 class TaskControls extends React.Component<ControlProps, TaskState> {
     public state: TaskState = {
-        bBusy: false, error: '', diff: '', diffSequence: -1, member: '', action: '', model: '',
+        bBusy: false, error: '', shared: '', diff: '', diffSequence: -1, member: '', action: '', model: '',
         text: '', message: this.props.task.title.slice(0, 200), models: new Map(),
     };
 
@@ -78,19 +84,35 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
 
     public render(): React.ReactElement {
 
-        const { task, t, bContact, bEditable, gitExecution } = this.props;
+        const { task, t, bContact, bEditable, bRole, gitExecution } = this.props;
         const { action, bBusy, error } = this.state;
         let title = t('advActions');
         let content = <></>;
+        let management: React.ReactNode = null;
 
-        if (action === 'git') {
+        if (bRole) {
+            management = this.trigger('role', 'advManage');
+        } else if (bEditable) {
+            management = this.trigger('replace', 'advManage');
+        }
+
+        if (action === 'share') {
+            title = t('wbShare');
+            content = <section>
+                <strong>{task.title}</strong>
+                <p>{t('wbShareInfo')}</p>
+                {this.state.shared && <p role="status">{t('wbShareDone')} · {this.state.shared}</p>}
+                {!this.state.shared && <button type="button" className="wb-primary"
+                    onClick={this.share.bind(this)}>{t('wbShareConfirm')}</button>}
+            </section>;
+        } else if (action === 'git') {
             title = t('advGit');
 
             if (gitExecution) {
                 content = this.git(gitExecution);
             }
         } else if (action) {
-            const bManage = ['replace', 'remove'].includes(action);
+            const bManage = ['role', 'replace', 'remove'].includes(action);
             title = t(bManage ? 'advManage' : `adv${action}`);
             content = this.members(task.bindings ?? []);
         }
@@ -99,7 +121,8 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
             <div className="wb-agent-bar" role="group" aria-label={t('advActions')}>
                 {bContact && this.trigger('chat', 'advMention')}
                 {bEditable && this.trigger('instruct', 'advinstruct')}
-                {bEditable && this.trigger('replace', 'advManage')}
+                {this.props.sessionId && task.id && this.trigger('share', 'wbShare')}
+                {management}
                 {gitExecution && this.trigger('git', 'advGit')}
             </div>
             <dialog className="wb-agent-dialog" ref={this.dialog} aria-label={title} onCancel={this.cancel.bind(this)}>
@@ -122,7 +145,7 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
 
     private open(action: string): void {
 
-        this.setState({ action }, this.showDialog);
+        this.setState({ action, shared: '' }, this.showDialog);
     }
 
     private showDialog(): void {
@@ -158,18 +181,38 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
         this.setState({ action: '', text: '', member: '', model: '', error: '', diff: '' });
     }
 
+    private async share(): Promise<void> {
+
+        const { api, sessionId, task } = this.props;
+        this.setState({ bBusy: true, error: '' });
+
+        try {
+            const { id } = await api.send<{ id: string }>({
+                action: 'share', sessionId, taskId: task.id, data: { confirmed: true },
+            });
+            this.setState({ shared: id });
+        } catch (error) {
+            this.setState({ error: errorMessage(error) });
+        } finally {
+            this.setState({ bBusy: false });
+        }
+    }
+
     private async loadModels(): Promise<void> {
 
         this.setState({ bBusy: true, error: '', model: '', models: new Map() });
 
         try {
             const overview = await this.props.api.request<CliOverview>('/api/cli');
-            const models = new Map<string, string>();
+            const models = new Map<string, { label: string; config: CliConfig }>();
 
             for (const { config } of overview.entries) {
                 for (const item of config.models) {
                     const choice = chooseModel(config, item);
-                    models.set(JSON.stringify(choice), describeAgent(config, item));
+                    const description = describeAgent(config, item);
+                    const capabilities = modelCapabilities(config, this.props.t);
+                    const label = `${description} · ${capabilities}`;
+                    models.set(JSON.stringify(choice), { label, config });
                 }
             }
 
@@ -255,7 +298,15 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
         const { name, value } = event.currentTarget;
 
         if (name === 'action') {
-            this.setState({ action: value, text: '', model: '', error: '' });
+            let { member } = this.state;
+
+            if (value === 'role') {
+                if (member === '0') {
+                    member = '';
+                }
+            }
+
+            this.setState({ action: value, member, model: '', error: '' });
 
             if (value === 'replace') {
                 void this.loadModels();
@@ -278,9 +329,16 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
 
         if (action !== 'chat') {
             detail = t('advEditWarning');
+            const team = task.bindings ?? [];
+            const executors = executorMembers(team);
+            const bExecutor = executors.includes(member);
 
             if (action === 'instruct') {
-                detail += t(member === 0 ? 'advLeadInstruction' : 'advReviewInstruction');
+                if (member === 0) {
+                    detail += t('advLeadInstruction');
+                } else {
+                    detail += t(bExecutor ? 'advExecutorInstruction' : 'advReviewInstruction');
+                }
             } else if (action === 'replace') {
                 detail += t('advReplaceWarning');
 
@@ -289,7 +347,11 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
                 }
             } else if (member === 0) {
                 detail = t('advStop');
-            } else if ((task.bindings ?? []).length === 2) {
+            } else if (bExecutor) {
+                if (executors.length === 1) {
+                    detail += t('wbLeadExecutes');
+                }
+            } else if (reviewerMembers(team).length === 1) {
                 detail += t('advSelfReview');
             }
         }
@@ -297,39 +359,153 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
         return detail;
     }
 
-    private members(bindings: CliBinding[]): React.ReactElement {
+    private roleNotice(bindings: CliBinding[], bExecutor: boolean): string {
 
         const { t, task } = this.props;
-        const { action, member, model, text, models } = this.state;
-        const actions = ['chat'];
+        const lines = [];
+
+        if (task.status === 'ready') {
+            lines.push(t('advRoleReady'));
+        } else if (task.execution) {
+            const { stage } = task.execution;
+
+            if (stage === 'code' || stage === 'code_review') {
+                lines.push(t('advRoleRedistribute'));
+            } else if (stage === 'plan_review') {
+                lines.push(t('advRolePlanReview'));
+            } else {
+                lines.push(t('advRolePlan'));
+            }
+
+            if (task.status !== 'running') {
+                lines.push(t('advRolePaused'));
+            }
+        }
+
+        if (bExecutor) {
+            if (reviewerMembers(bindings).length === 1) {
+                lines.push(t('wbSolo'));
+            }
+        } else if (executorMembers(bindings).length === 1) {
+            lines.push(t('wbLeadExecutes'));
+        }
+
+        return lines.join('\n');
+    }
+
+    private changeRole(bindings: CliBinding[], member: number, recipient: string): React.ReactNode {
+
+        const { t, task } = this.props;
+        let controls: React.ReactNode = <p>{t('advFixedLead')}</p>;
+
+        if (member > 0) {
+            const binding = bindings[member];
+
+            if (binding) {
+                const bExecutor = !binding.bExecutor;
+                const data = { action: 'role', member, bExecutor };
+                const label = t(bExecutor ? 'advToExecutor' : 'advToReviewer');
+                const current = t(roleKey(member, binding));
+                const target = t(roleKey(member, data));
+                const summary = `${current} → ${target}`;
+                const notice = this.roleNotice(bindings, bExecutor);
+
+                const directory = task.execution ? task.execution.directory : '';
+
+                if (supportsRole(binding.config, member, bExecutor, directory)) {
+                    controls = <>
+                        <strong>{summary}</strong>
+                        <p>{notice}</p>
+                        <Confirm key={JSON.stringify([task.sequence, data])} t={t} label={label}
+                            detail={recipient + ' → ' + target} run={this.send.bind(this, 'agents', data)} />
+                    </>;
+                } else {
+                    controls = <p role="alert">{t('wbUnsupported')} · {modelCapabilities(binding.config, t)}</p>;
+                }
+            }
+        }
+
+        return controls;
+    }
+
+    private members(bindings: CliBinding[]): React.ReactElement {
+
+        const { t, bRole, bEditable } = this.props;
+        const { action, member } = this.state;
         const targets = [];
-        const available = [];
         const choices = [];
         const selected = Number(member);
         let recipient = '';
 
-        if (this.props.bEditable) {
-            actions.push('instruct', 'replace', 'remove');
-        }
-
         for (const [index, binding] of bindings.entries()) {
-            const role = index === 0 ? t('advLead') : `${t('advReviewer')} ${index}`;
+            const title = t(roleKey(index, binding));
+            const role = index === 0 ? title : `${title} ${index}`;
             const label = `${role} · ${describeAgent(binding.config, binding.verification)}`;
-            targets.push(<option key={index} value={index}>{label}</option>);
+            let bFixed = false;
+
+            if (action === 'role') {
+                bFixed = index === 0;
+            }
+
+            targets.push(<option key={index} value={index} disabled={bFixed}>{label}</option>);
 
             if (member === String(index)) {
                 recipient = label;
             }
         }
 
-        if (['replace', 'remove'].includes(action)) {
-            for (const name of ['replace', 'remove']) {
-                choices.push(<option key={name} value={name}>{t(`adv${name}`)}</option>);
+        if (['role', 'replace', 'remove'].includes(action)) {
+            if (bRole) {
+                choices.push(<option key="role" value="role">{t('advrole')}</option>);
+            }
+
+            if (bEditable) {
+                for (const name of ['replace', 'remove']) {
+                    choices.push(<option key={name} value={name}>{t(`adv${name}`)}</option>);
+                }
             }
         }
 
-        for (const [key, label] of models) {
-            available.push(<option key={key} value={key}>{label}</option>);
+        const change = this.select.bind(this);
+        let controls: React.ReactNode = null;
+
+        if (action === 'role') {
+            if (bRole) {
+                controls = this.changeRole(bindings, selected, recipient);
+            }
+        } else {
+            controls = this.memberCommand(selected, recipient);
+        }
+
+        return <section>
+            {choices.length > 0 && <label>{t('advAction')}
+                <select name="action" value={action} onChange={change}>{choices}</select>
+            </label>}
+            <label>{t('advMember')}<select name="member" value={member} onChange={change}>
+                <option value="">{t('advChoose')}</option>{targets}
+            </select></label>
+            {controls}
+        </section>;
+    }
+
+    private memberCommand(selected: number, recipient: string): React.ReactElement {
+
+        const { t, task, bEditable } = this.props;
+        const { action, model, text, models } = this.state;
+        const actions = ['chat'];
+        const available = [];
+
+        if (bEditable) {
+            actions.push('instruct', 'replace', 'remove');
+        }
+
+        const directory = task.execution ? task.execution.directory : '';
+        const member = (task.bindings ?? [])[selected];
+        const bExecutor = member ? Boolean(member.bExecutor) : false;
+
+        for (const [key, { label, config }] of models) {
+            const bDisabled = !supportsRole(config, selected, bExecutor, directory);
+            available.push(<option key={key} value={key} disabled={bDisabled}>{label}</option>);
         }
 
         const change = this.select.bind(this);
@@ -345,9 +521,12 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
                 bAllowed = false;
             }
         } else if (action === 'replace') {
-            if (models.has(model)) {
+            const entry = models.get(model);
+
+            if (entry) {
+                bAllowed = supportsRole(entry.config, selected, bExecutor, directory);
                 replacement.choice = JSON.parse(model);
-                recipient += ` → ${models.get(model)}`;
+                recipient += ` → ${entry.label}`;
             } else {
                 bAllowed = false;
             }
@@ -359,23 +538,23 @@ class TaskControls extends React.Component<ControlProps, TaskState> {
         }
 
         const data = { action, member: selected, ...replacement, text: bText ? text.trim() : undefined };
-        const detail = [recipient, data.text, this.notice(action, selected)].filter(Boolean).join('\n');
+        let confirmation: React.ReactNode = null;
 
-        return <section>
-            <label>{t('advMember')}<select name="member" value={member} onChange={change}>
-                <option value="">{t('advChoose')}</option>{targets}
-            </select></label>
-            {choices.length > 0 && <label>{t('advAction')}
-                <select name="action" value={action} onChange={change}>{choices}</select>
-            </label>}
+        if (bAllowed) {
+            const detail = [recipient, data.text, this.notice(action, selected)].filter(Boolean).join('\n');
+
+            confirmation = <Confirm key={JSON.stringify([task.sequence, data])} t={t} label={t(`adv${action}`)}
+                detail={detail} run={this.send.bind(this, 'agents', data)} />;
+        }
+
+        return <>
             {bText && <textarea aria-label={t('advText')} rows={3} value={text} onChange={this.changeText.bind(this)} />}
             {action === 'replace' && <label>{t('advModel')}<select name="model" value={model} onChange={change}>
                 <option value="">{t('advChoose')}</option>{available}
             </select></label>}
             {bPaused && <p>{t('advPaused')}</p>}
-            {bAllowed && <Confirm key={JSON.stringify([task.sequence, data])} t={t} label={t(`adv${action}`)}
-                detail={detail} run={this.send.bind(this, 'agents', data)} />}
-        </section>;
+            {confirmation}
+        </>;
     }
 }
 
@@ -407,17 +586,25 @@ export function TaskActions(props: TaskProps): React.ReactElement {
         bVisible = true;
     }
 
+    if (props.sessionId) {
+        if (task.id) {
+            bVisible = true;
+        }
+    }
+
     if (bVisible) {
         let bEditable = false;
+        let bRole = false;
 
         if (bContact) {
             bEditable = canEdit(task);
+            bRole = canChangeRole(task);
         }
 
         const gitBase = gitExecution ? gitExecution.gitBase : '';
-        const key = JSON.stringify([task.id, bindings, bEditable, gitBase]);
+        const key = JSON.stringify([task.id, bindings, bEditable, bRole, gitBase]);
 
-        content = <TaskControls {...props} key={key} bContact={bContact}
+        content = <TaskControls {...props} key={key} bContact={bContact} bRole={bRole}
             bEditable={bEditable} gitExecution={gitExecution} />;
     }
 

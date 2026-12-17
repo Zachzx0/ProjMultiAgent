@@ -184,7 +184,7 @@ h2 svg { color: var(--accent); }
     box-shadow: 0 6px 24px #29204404, 0 1px 3px #25194a05;
 }
 .field + .field { margin-top: 26px; }
-.field-head, .inline, .writing-foot, .setting-row {
+.field-head, .inline, .writing-foot, .review-setting {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -232,8 +232,14 @@ input:not([type=search]):focus, .writing:focus-within, .search:focus-within {
 dialog { width: min(440px, calc(100% - 36px)); padding: 26px; color: var(--ink); box-shadow: 0 20px 80px #14112426; }
 dialog::backdrop { background: #080a0bb5; }
 .description { font-size: 13px; margin-bottom: 24px; }
-.setting-row { margin-top: 12px; }
-.setting-row input { width: 82px; padding: 7px 10px; }
+.review-settings { margin-block: 8px 12px; }
+.review-setting { flex-wrap: wrap; gap: 8px 16px; padding-block: 7px; border-bottom: 1px solid var(--border); }
+.review-limit, .review-mode { display: flex; align-items: center; gap: 7px; }
+.review-limit { flex: 1 1 174px; justify-content: space-between; }
+.review-limit input { width: 74px; padding: 7px 10px; }
+.review-limit input:disabled { opacity: .5; }
+.review-mode { cursor: pointer; }
+.review-mode input { width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--accent); }
 .workflow-settings { width: min(508px, calc(100% - 28px)); padding: clamp(14px, 4vw, 24px); }
 .workflow-settings .description, .workflow-settings .cli-link { margin-bottom: 10px; }
 .workflow-settings .reminder-policy { margin-top: 20px; }

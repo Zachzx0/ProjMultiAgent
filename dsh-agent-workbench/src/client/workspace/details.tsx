@@ -1,11 +1,16 @@
 import React from 'react';
-import { canRetryFresh, type LiveOutput, type ProjectChange, type TaskSnapshot } from '@workbench/contracts';
+import { canRetryFresh, type Execution, type LiveOutput, type ProjectChange, type TaskSnapshot } from '@workbench/contracts';
 import { describeAgent, type CliChoice } from '@workbench/cli';
+import { canContinueReview, displayStage, reviewPolicy } from '@workbench/reviews';
+import { reviewProgressText } from '@workbench/ReviewSettings';
 import { memberStates } from '@workbench/member-status';
+import { UsagePanel } from '@workbench/UsagePanel';
+import { agentKey, canMessageLead, canReplan } from '@workbench/agents';
 import { TaskActions } from '../advanced';
 import { Confirm } from '../advanced/common';
-import { Team } from './team';
-import { Conversation } from './conversation';
+import { roleKey, Team } from './team';
+import { Memory } from './context';
+import { changeTitle, Conversation } from './conversation';
 import { Icon } from './icons';
 import { describeError, Launch, type TaskProps } from './launch';
 
@@ -40,21 +45,21 @@ class Decision extends React.Component<DetailProps, DecisionState> {
         const { status, execution } = task;
         const { error, bBusy } = this.state;
         let controls: React.ReactNode = null;
-        let editor: React.ReactNode = null;
+        let alternate = 'notes';
 
         if (status === 'running' || status === 'preparing') {
             controls = this.confirm('interrupt', 'wbStop', 'wbStopWarn');
+            alternate = '';
+
             if (execution) {
                 if (['plan', 'plan_review', 'code', 'code_review'].includes(execution.stage)) {
-                    editor = this.editor('instruct', 'wbInstruct');
+                    alternate = 'instruct';
                 }
             }
         } else if (status === 'failed' || status === 'interrupted') {
             controls = this.retry();
-            editor = this.editor('notes', 'wbNote');
         } else if (status === 'execution_failed' || status === 'execution_interrupted') {
             controls = this.recover();
-            editor = this.editor('notes', 'wbNote');
         } else if (status === 'awaiting_review') {
             let warning = 'wbApprovePlan';
 
@@ -65,9 +70,17 @@ class Decision extends React.Component<DetailProps, DecisionState> {
             }
 
             controls = this.confirm('accept', 'wbAccept', warning);
-            editor = this.editor('revise', 'wbReturn');
-        } else {
-            editor = this.editor('notes', 'wbNote');
+
+            if (execution) {
+                if (canContinueReview(execution)) {
+                    controls = <div className="wb-line wb-retry">
+                        {controls}
+                        {this.confirm('continue_review', 'wbContinueReview', 'wbContinueReviewHint')}
+                    </div>;
+                }
+            }
+
+            alternate = 'revise';
         }
 
         return <div className="wb-dock">
@@ -76,11 +89,14 @@ class Decision extends React.Component<DetailProps, DecisionState> {
                 {status === 'ready' && <Launch {...this.props} />}
                 {controls && <fieldset className="wb-controls" disabled={bBusy}>{controls}</fieldset>}
                 {results(this.props)}
+                {status === 'completed' && execution && <Memory {...this.props}
+                    directory={execution.directory ?? ''} content={execution.result ?? ''} />}
+                <UsagePanel key={task.id} events={task.events} execution={execution} t={t} />
             </div>
             {error && <div role="alert" className="wb-error">{error}</div>}
             {bBusy && <small role="status">{t('wbLoading')}</small>}
             <TaskActions {...this.props} onChange={this.props.reload} />
-            {editor}
+            {status !== 'preparing' && this.editor(alternate)}
         </div>;
     }
 
@@ -92,43 +108,95 @@ class Decision extends React.Component<DetailProps, DecisionState> {
             detail={t(warning)} run={this.send.bind(this, action)} />;
     }
 
-    private editor(action: string, label: string): React.ReactElement {
+    private editor(alternate: string): React.ReactNode {
 
-        const { t } = this.props;
+        const { t, task } = this.props;
         const { text, bBusy } = this.state;
-        const bNote = action === 'notes';
-        const hint = action === 'revise' ? 'wbFeedback' : label;
-        let description = t('wbLocal');
+        const bLead = canMessageLead(task);
+        const [lead] = task.bindings ?? [];
+        const bEmpty = !text.trim();
+        let bPending = false;
+        let bDisabled = bEmpty;
+        let hint = 'wbNote';
+        let description = 'wbNotesOnly';
+        let action = alternate;
+        let label = 'wbNote';
+        let warning = '';
 
-        if (action === 'instruct') {
-            description = t('wbReplan');
-        } else if (action === 'revise') {
-            description = t('wbReturnHint');
+        if (alternate === 'instruct') {
+            label = 'wbInstruct';
+            hint = label;
+            warning = 'wbReplan';
+            description = 'wbNoLead';
+        } else if (alternate === 'revise') {
+            label = 'wbReturn';
+            hint = 'wbFeedback';
+            warning = 'wbReturnHint';
+            description = 'wbNoLead';
         }
 
-        return <fieldset disabled={bBusy} className="wb-composer">
-            <textarea rows={2} aria-label={t(hint)} placeholder={t(bNote ? 'wbChat' : hint)}
-                maxLength={4000} value={text} onChange={this.message.bind(this)}
-                onKeyDown={bNote ? this.sendNote.bind(this) : undefined} />
-            <footer>
-                <span>{bNote && <Icon name="lock" size={14} />}{description}</span>
-                <small>{t(bNote ? 'wbEnter' : 'wbNewLine')}</small>
-                <button className="wb-primary" disabled={!text.trim()} onClick={this.send.bind(this, action)}>
-                    <Icon name="send" size={16} />{t(bNote ? 'wbSend' : label)}
-                </button>
-            </footer>
-        </fieldset>;
+        if (bLead) {
+            bPending = (task.chattingAgentIds ?? []).includes(agentKey(lead));
+
+            if (bPending) {
+                bDisabled = true;
+            }
+
+            hint = 'wbLeadQuestion';
+            action = 'lead';
+            const bAdjustable = canReplan(task);
+            description = bAdjustable ? 'wbLeadAdjust' : 'wbLeadReadOnly';
+        }
+
+        const bSubmit = action === 'lead' || action === 'notes';
+        let editor = <small>{t('wbNoLead')}</small>;
+
+        if (action) {
+            let bOfferNote = task.status !== 'running';
+
+            if (action === 'notes') {
+                bOfferNote = false;
+            }
+
+            let alternateButton: React.ReactNode = null;
+
+            if (bLead) {
+                if (warning) {
+                    alternateButton = <button disabled={bEmpty} title={t(warning)}
+                        onClick={this.send.bind(this, alternate)}>{t(label)}</button>;
+                }
+            }
+
+            editor = <fieldset disabled={bBusy} className="wb-composer">
+                <textarea rows={2} aria-label={t(hint)} placeholder={t(hint)}
+                    maxLength={4000} value={text} onChange={this.message.bind(this)}
+                    onKeyDown={bSubmit ? this.submitMessage.bind(this, action, bDisabled) : undefined} />
+                <footer>
+                    <span role="status">{t(bPending ? 'wbLeadPending' : description)}</span>
+                    <small>{t(bSubmit ? 'wbEnter' : 'wbNewLine')}</small>
+                    {bOfferNote && <button disabled={bEmpty} onClick={this.send.bind(this, 'notes')}>
+                        <Icon name="lock" size={14} />{t('wbNote')}
+                    </button>}
+                    {alternateButton}
+                    <button className="wb-primary" disabled={bDisabled} onClick={this.send.bind(this, action)}>
+                        <Icon name={action === 'notes' ? 'lock' : 'send'} size={16} />{t(bLead ? 'wbLeadSend' : label)}
+                    </button>
+                </footer>
+            </fieldset>;
+        }
+
+        return editor;
     }
 
-    private sendNote(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
+    private submitMessage(action: string, bDisabled: boolean, event: React.KeyboardEvent<HTMLTextAreaElement>): void {
 
         if (event.key === 'Enter') {
             if (!event.nativeEvent.isComposing) {
                 if (!event.shiftKey) {
                     event.preventDefault();
 
-                    if (this.state.text.trim()) {
-                        void this.send('notes');
+                    if (!bDisabled) {
+                        void this.send(action);
                     }
                 }
             }
@@ -156,6 +224,19 @@ class Decision extends React.Component<DetailProps, DecisionState> {
         const { execution } = task;
         const bCanRetry = canRetryFresh(task);
         let other: React.ReactNode = null;
+        let mode: React.ReactNode = null;
+
+        if (execution) {
+            const policy = reviewPolicy(execution);
+
+            if (policy.bAvailable) {
+                if (policy.bContinuous) {
+                    mode = this.confirm('resume_limited', 'wbResumeLimited', 'wbLimitedHint');
+                } else {
+                    mode = this.confirm('resume_continuous', 'wbContinueReview', 'wbResumeContinuousHint');
+                }
+            }
+        }
 
         if (bCanRetry) {
             other = this.confirm('retry_fresh', 'wbFresh', 'wbWarn');
@@ -174,6 +255,7 @@ class Decision extends React.Component<DetailProps, DecisionState> {
             </div>}
             <div className="wb-line wb-retry">
                 {other}
+                {mode}
                 {this.confirm('resume', 'wbResume', 'wbWarn')}
             </div>
         </>;
@@ -201,7 +283,10 @@ class Decision extends React.Component<DetailProps, DecisionState> {
         let path = action;
         let data: object = {};
 
-        if (action === 'notes' || action === 'instruct') {
+        if (action === 'lead') {
+            path = 'agents';
+            data = { action, member: 0, confirmed: true, text: text.trim() };
+        } else if (action === 'notes' || action === 'instruct') {
             data = { text };
         } else if (action === 'interrupt') {
             data = { confirmed: true };
@@ -225,7 +310,11 @@ class Decision extends React.Component<DetailProps, DecisionState> {
             const saved = await api.request<TaskSnapshot>(`/api/tasks/${task.id}/${path}`, 'POST', {
                 expectedSequence: task.sequence, ...data,
             });
-            this.setState({ text: '' });
+
+            if (['lead', 'notes', 'instruct', 'revise'].includes(action)) {
+                this.setState({ text: '' });
+            }
+
             onSaved(saved);
         } catch (error) {
             this.setState({ error: describeError(error) });
@@ -242,12 +331,26 @@ function showChanges(changes: ProjectChange[], props: TaskProps): React.ReactEle
     const rows = [];
 
     for (const change of changes) {
-        rows.push(<details key={change.path}>
-            <summary>{change.operation} {change.path} {change.destination && `→ ${change.destination}`}</summary>
-            <div className="wb-compare">
+        let bNewFile = false;
+
+        if ((change.operation ?? 'edit') === 'edit') {
+            bNewFile = change.before === '';
+        }
+
+        let preview: React.ReactElement;
+
+        if (bNewFile) {
+            preview = <pre>{change.after}</pre>;
+        } else {
+            preview = <div className="wb-compare">
                 <div><small>{props.t('wbBefore')}</small><pre>{change.before}</pre></div>
                 <div><small>{props.t('wbAfter')}</small><pre>{change.after}</pre></div>
-            </div>
+            </div>;
+        }
+
+        rows.push(<details key={`${change.path}-${rows.length}`}>
+            <summary>{changeTitle(change, props.t)}</summary>
+            {preview}
         </details>);
     }
 
@@ -262,9 +365,12 @@ function memberBadge(status: string, t: TaskProps['t']): React.ReactElement {
 function memberStrip({ task, output, t }: MemberProps): React.ReactNode {
 
     const items = [];
+    const choices = task.choices ?? [];
 
-    for (const { id, name, index, status } of memberStates(task, output)) {
-        const role = index === 0 ? t('wbLead') : `${t('wbReviewer')} ${index}`;
+    for (const { id, name, index, status, binding } of memberStates(task, output)) {
+        const label = t(roleKey(index, binding ?? choices[index]));
+        const role = index === 0 ? label : `${label} ${index}`;
+
         items.push(<span className="wb-member" key={id}>
             <span title={name}>{role} · {name}</span>
             {memberBadge(status, t)}
@@ -307,7 +413,7 @@ export function Members(props: MemberProps): React.ReactElement {
         }
 
         members.push(<div key={id}>
-            <strong>{t(index ? 'wbReviewer' : 'wbLead')}</strong> · {label}{options}
+            <strong>{t(roleKey(index, binding ?? choice))}</strong> · {label}{options}
             {memberBadge(status, t)}
             {failure}
         </div>);
@@ -316,16 +422,35 @@ export function Members(props: MemberProps): React.ReactElement {
     return <div className="wb-stack">{members}</div>;
 }
 
+function pendingChanges(execution: Execution, t: TaskProps['t']): React.ReactNode {
+
+    const count = execution.changes.length;
+    let notice = '';
+
+    if (count > 0) {
+        if (execution.stage === 'code') {
+            notice = t('wbPreviousChanges');
+        } else if (execution.stage === 'code_review') {
+            notice = t('wbPendingChanges');
+        }
+    }
+
+    return notice && <p>{notice.replace('%n', String(count))}</p>;
+}
+
 function progress(props: DetailProps): React.ReactElement {
 
     const { task, t } = props;
     const { preparation, execution, status } = task;
+    const message = reviewProgressText(task, t('wbReviewAtLimit'));
 
     return <div className="wb-phase">
         {execution && <>
-            <strong>{t(`wbStage_${execution.stage}`)} · {t('wbRound').replace('%n', String(execution.round))}</strong>
-            {execution.message && <p>{execution.message}</p>}
+            <strong>{t(`wbStage_${displayStage(execution)}`)} · {t('wbRound').replace('%n', String(execution.round))}
+                {reviewPolicy(execution).bContinuous && ' · ' + t('advContinuous')}</strong>
+            {message && <p>{message}</p>}
             {execution.directory && <p>{execution.directory}</p>}
+            {pendingChanges(execution, t)}
             {execution.repairLog && <details>
                 <summary>{t('wbRepairLog')}</summary><pre>{execution.repairLog}</pre>
             </details>}
@@ -379,14 +504,9 @@ function results(props: DetailProps): React.ReactNode {
 export function Details(props: DetailProps): React.ReactElement {
 
     const { t, task, output } = props;
-    const { status, execution } = task;
-    let key = status;
-
-    if (status === 'awaiting_review') {
-        if (execution) {
-            key = `${status}-${execution.stage}-${execution.round}`;
-        }
-    }
+    // 验证过程结束后切换收件人，避免未保存的本地备注被当作模型消息发送。
+    const bVerifying = ['failed', 'interrupted', 'preparing'].includes(task.status ?? '');
+    const key = bVerifying ? task.status : task.id;
 
     return <div className="wb-form wb-details">
         {memberStrip(props)}

@@ -141,7 +141,7 @@ async function syncNote(page, url) {
     await page.getByLabel('会话消息').fill(note);
     await Promise.all([
         observer.waitForResponse(receivedNote),
-        page.getByRole('button', { name: '发送', exact: true }).click()
+        page.getByRole('button', { name: '保存备注', exact: true }).click()
     ]);
 
     await verifyHistory(page);
@@ -170,7 +170,8 @@ async function verifyReminderPolicy(page) {
 
     const dialog = page.getByRole('dialog', { name: '工作流设置' });
     await dialog.getByText('模型无有效输出提醒').waitFor();
-    assert.equal(await dialog.getByRole('spinbutton').count(), 2);
+    assert.equal(await dialog.getByRole('spinbutton').count(), 3);
+    assert.equal(await dialog.getByRole('checkbox', { name: /持续模式/ }).count(), 3);
     assert.equal(await dialog.locator('input[name^="timeout-"]').count(), 0);
 
     const policy = await dialog.locator('.reminder-policy').innerText();
@@ -181,7 +182,7 @@ async function verifyReminderPolicy(page) {
 
 async function verifyReviewBounds(page) {
 
-    for (const label of ['方案复审上限', '代码审核上限']) {
+    for (const label of ['方案复审上限', '成果复审上限', '代码复审上限']) {
         const limit = page.getByLabel(label);
         const initial = await limit.inputValue();
 
@@ -201,7 +202,12 @@ async function saveSettings(page) {
 
     await page.getByRole('button', { name: '工作流设置' }).click();
     await page.getByLabel('方案复审上限').fill('5');
-    await page.getByLabel('代码审核上限').fill('8');
+    await page.getByLabel('代码复审上限').fill('8');
+    await page.getByLabel('成果复审上限').fill('6');
+    const continuous = page.getByRole('checkbox', { name: '成果复审 · 持续模式' });
+    await continuous.check();
+    assert.equal(await page.getByLabel('成果复审上限').isDisabled(), true);
+    assert.equal(await page.getByLabel('代码复审上限').isDisabled(), false);
 
     await verifyReminderPolicy(page);
     assert.equal(await page.locator('dialog input:invalid').count(), 0);
@@ -215,7 +221,7 @@ async function verifySettingsConflict(page, url) {
     await openWorkspace(observer, url);
     await observer.getByRole('button', { name: '工作流设置' }).click();
     await observer.getByLabel('方案复审上限').fill('7');
-    await observer.getByLabel('代码审核上限').fill('9');
+    await observer.getByLabel('代码复审上限').fill('9');
     await verifyReviewBounds(observer);
 
     await saveSettings(page);
@@ -227,7 +233,7 @@ async function verifySettingsConflict(page, url) {
     assert.equal(response.status(), 409);
     await observer.getByRole('alert').filter({ hasText: '设置已更新' }).waitFor();
     assert.equal(await observer.getByLabel('方案复审上限').inputValue(), '7');
-    assert.equal(await observer.getByLabel('代码审核上限').inputValue(), '9');
+    assert.equal(await observer.getByLabel('代码复审上限').inputValue(), '9');
     await verifyReminderPolicy(observer);
     await observer.close();
 }
@@ -243,7 +249,12 @@ async function verifyReopened(context, url) {
     await page.getByRole('button', { name: '切换侧栏' }).click();
     await page.getByRole('button', { name: '工作流设置' }).click();
     assert.equal(await page.getByLabel('方案复审上限').inputValue(), '5');
-    assert.equal(await page.getByLabel('代码审核上限').inputValue(), '8');
+    assert.equal(await page.getByLabel('代码复审上限').inputValue(), '8');
+    const continuous = page.getByRole('checkbox', { name: '成果复审 · 持续模式' });
+    assert.equal(await continuous.isChecked(), true);
+    await continuous.uncheck();
+    assert.equal(await page.getByLabel('成果复审上限').inputValue(), '6');
+    assert.equal(await page.getByLabel('成果复审上限').isEnabled(), true);
 
     await verifyReminderPolicy(page);
     assert.deepEqual(await page.evaluate(horizontalOverflow), []);

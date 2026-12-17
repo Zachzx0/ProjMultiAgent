@@ -1,71 +1,86 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempDisposableSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { configureFixture } from './fixture.mjs';
 import { Harness } from './host.mjs';
 
-const installation = resolve('../agent-workbench');
 const id = randomUUID();
 const taskId = randomUUID();
 const sessionId = 'session-local-integration';
 const choices = [
     { id, revision: 1, provider: 'mock', model: 'lead' },
+    { id, revision: 1, provider: 'mock', model: 'worker', bExecutor: true },
     { id, revision: 1, provider: 'mock', model: 'review' }
 ];
 
-function isolate(root) {
+async function askLead(host, snapshot) {
 
-    const cli = join(root, 'node_modules', 'fixture');
-    mkdirSync(cli, { recursive: true });
-    copyFileSync('tests/model.cjs', join(cli, 'main.cjs'));
-    const executable = join(root, 'mock.cmd');
-    writeFileSync(executable, '"%_prog%" "%dp0%\\node_modules\\fixture\\main.cjs" %*');
-    const config = {
-        id, revision: 1, name: 'Local test', template: 'custom', format: 'json', executable,
-        versionArgs: ['--version'], helpArgs: ['--help'],
-        runArgs: ['run', '--model', '{model}'], resumeArgs: ['run', '--model', '{model}', '--resume', '{session}'],
-        models: [{ provider: 'mock', model: 'lead' }, { provider: 'mock', model: 'review' }]
-    };
-    const core = join(root, 'Saved', 'Core');
-    mkdirSync(core, { recursive: true });
-
-    const check = { bReady: false, version: '', message: '', checkedAt: '' };
-    const registry = { schema: 1, entries: [{ config, check, verifications: [] }] };
-    writeFileSync(join(core, 'cli-configs.json'), JSON.stringify(registry));
-}
-
-async function start(root) {
-
-    const child = spawn(process.execPath, [join(installation, 'dist/server/main.js'), '--tray', '--restartable'], {
-        cwd: installation, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'], timeout: 65000,
-        env: {
-            PATH: root, HOME: root, TEMP: root, TMP: root, LOCALAPPDATA: root, APPDATA: root, USERPROFILE: root,
-            ProgramFiles: root, SystemRoot: process.env.SystemRoot, AGENT_WORKBENCH_SAVED: join(root, 'Saved'), PORT: '0'
-        }
+    const path = '/api/tasks/' + taskId;
+    const pending = await host.api(path + '/agents', 'POST', {
+        action: 'lead', member: 0, confirmed: true, expectedSequence: snapshot.sequence, text: 'What was delivered?',
     });
+    const question = pending.events.at(-1).messages[0];
+    assert.deepEqual(pending.chattingAgentIds, [question.agentId]);
+    const end = Date.now() + 10000;
+    let current = pending;
 
-    const output = createInterface({ input: child.stdout });
-    const [url] = await once(output, 'line', { signal: AbortSignal.timeout(18000) });
-    assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
-    return { child, url };
+    while (Date.now() < end) {
+        current = await host.api(path);
+
+        if (!current.chattingAgentIds) {
+            break;
+        }
+
+        await sleep(100);
+    }
+
+    const reply = current.events.at(-1).messages.at(-1);
+    assert.equal(reply.text, 'Delivered Result A');
+    assert.equal(reply.role, 'agent');
+    assert.equal(reply.requestId, question.requestId);
+    assert.equal(reply.agentId, question.agentId);
+    assert.equal(current.status, 'completed');
+    assert.deepEqual(current.execution, snapshot.execution);
 }
 
-async function stop(child) {
+async function changeReadyRole(host) {
 
-    const exit = once(child, 'exit', { signal: AbortSignal.timeout(12000) });
-    child.stdin.end('stop\n');
-    const [code] = await exit;
-    assert.equal(code, 0);
+    const draft = { title: 'role check', content: 'local fixture', choices };
+    let task = await host.api('/api/tasks', 'POST', draft, 201);
+    const path = '/api/tasks/' + task.id;
+    const end = Date.now() + 12000;
+
+    while (task.status === 'preparing') {
+        if (Date.now() >= end) {
+            break;
+        }
+
+        await sleep(100);
+        task = await host.api(path);
+    }
+
+    assert.equal(task.status, 'ready', JSON.stringify(task));
+    const original = task.bindings[1];
+    const route = path + '/agents';
+    const data = { action: 'role', member: 1, bExecutor: false, confirmed: true, expectedSequence: task.sequence };
+    await host.api(route, 'POST', { ...data, member: 0, bExecutor: true }, 400);
+    const reviewed = await host.api(route, 'POST', data);
+    assert.equal(reviewed.status, 'ready');
+    assert.equal(Boolean(reviewed.bindings[1].bExecutor), false);
+    assert.deepEqual(reviewed.bindings[1].verification, original.verification);
+    await host.api(route, 'POST', data, 409);
+    const restored = await host.api(route, 'POST', { ...data, bExecutor: true, expectedSequence: reviewed.sequence });
+    assert.deepEqual(restored.bindings[1], original);
+    assert.equal(restored.status, 'ready');
 }
 
-async function execute(host, url) {
+async function execute(host) {
 
-    assert.equal((await host.api('/api/health')).version, 1);
+    assert.equal((await host.api('/api/health')).version, 2);
+    await changeReadyRole(host);
     const empty = { epoch: '', revision: 0, preview: 0 };
     const first = await host.call({ action: 'watch', taskId: '', cursor: empty });
     const change = host.call({ action: 'watch', taskId: '', cursor: first });
@@ -78,7 +93,6 @@ async function execute(host, url) {
     await host.api('/api/tasks', 'POST', {
         ...draft, draftId: taskId, bExecute: true, expectedSequence: saved.sequence, directory: ''
     }, 201);
-    assert.deepEqual(await host.call({ action: 'restart', data: { confirmed: true } }, 409), { code: 'bridgeBusy' });
 
     let cursor = empty;
     let bOutput = false;
@@ -105,11 +119,18 @@ async function execute(host, url) {
     assert.ok(bOutput, 'Missing live model output');
     await host.unmount();
 
+    await host.mount();
+    const path = '/api/tasks/' + taskId;
+    const stopped = await host.api(path);
+    assert.equal(stopped.status, 'execution_interrupted');
+    assert.equal(stopped.execution.stage, 'plan');
+    await sleep(250);
+    assert.equal((await host.api(path)).sequence, stopped.sequence);
+    await host.api(path + '/execute', 'POST', { action: 'resume', expectedSequence: stopped.sequence });
     let snapshot;
 
     do {
-        const response = await fetch(url + 'api/tasks/' + taskId);
-        snapshot = await response.json();
+        snapshot = await host.api(path);
 
         if (snapshot.status !== 'running') {
             break;
@@ -120,59 +141,107 @@ async function execute(host, url) {
 
     assert.equal(snapshot.status, 'completed', JSON.stringify(snapshot));
     assert.equal(snapshot.execution.result, 'Result A');
+    assert.equal(snapshot.bindings[1].bExecutor, true);
+    await host.unmount();
     await host.mount();
     assert.equal((await host.call({ action: 'links', sessionId })).selected, taskId);
     assert.equal((await host.api('/api/tasks/' + taskId)).sequence, snapshot.sequence);
+    await askLead(host, snapshot);
     await host.unmount();
 }
 
-async function restartIdle(host, root, child) {
+async function waitForStop(host, path) {
+
+    const deadline = Date.now() + 30000;
+    let snapshot = await host.api(path);
+
+    while (['preparing', 'ready', 'running'].includes(snapshot.status)) {
+        assert.ok(Date.now() < deadline, 'Timed out waiting for ' + snapshot.status);
+        await sleep(100);
+        snapshot = await host.api(path);
+    }
+
+    return snapshot;
+}
+
+async function continuousReviews(host, root, offset) {
 
     await host.mount();
-    const before = await host.api('/api/tasks/' + taskId);
-    const exited = once(child, 'exit', { signal: AbortSignal.timeout(12000) });
-    const pending = host.call({ action: 'restart', data: { confirmed: true } });
-    const [code] = await exited;
-    assert.equal(code, 75);
+    const settings = {
+        planReviewLimit: 1, codeReviewLimit: 6, resultReviewLimit: 1,
+        bContinuousPlanReview: false, bContinuousCodeReview: false, bContinuousResultReview: true
+    };
+    assert.deepEqual(await host.api('/api/settings', 'PUT', settings), settings);
+    const launch = {
+        title: 'continuous review', content: 'local fixture', choices, bExecute: true, directory: '',
+        bContinuousPlanReview: true, bContinuousResultReview: false
+    };
+    await host.api('/api/tasks', 'POST', { ...launch, bContinuousPlanReview: 'false' }, 400);
+    const pending = await host.api('/api/tasks', 'POST', launch, 201);
+    const path = '/api/tasks/' + pending.id;
+    const held = await waitForStop(host, path);
+    assert.equal(held.status, 'awaiting_review', held.execution.message);
+    assert.equal(held.execution.stage, 'code_review');
+    assert.equal(held.execution.round, 1);
+    assert.match(held.execution.message, /成果复审达到上限/);
+    assert.equal(held.execution.settings.bContinuousResultReview, false);
+    assert.equal(held.execution.settings.bContinuousPlanReview, true);
 
-    // 模拟托盘收到专用退出码后重新拉起服务，宿主需等待新凭据验证通过。
-    const next = await start(root);
+    await host.unmount();
+    await host.mount();
+    assert.equal((await host.api(path)).sequence, held.sequence);
+    const action = { action: 'continue_review', expectedSequence: held.sequence };
+    const next = await host.api(path + '/execute', 'POST', action);
+    assert.equal(next.execution.round, 2);
+    assert.equal(next.execution.settings.bContinuousResultReview, true);
+    assert.deepEqual(next.execution.reviews, held.execution.reviews);
+    await host.api(path + '/execute', 'POST', action, 409);
 
-    try {
-        assert.deepEqual(await pending, {});
-        assert.deepEqual(await host.api('/api/tasks/' + taskId), before);
-        assert.equal((await host.call({ action: 'links', sessionId })).selected, taskId);
-    } finally {
-        await host.unmount();
-        await stop(next.child);
-    }
+    const done = await waitForStop(host, path);
+    assert.equal(done.status, 'completed', done.execution.message);
+    assert.equal(done.execution.round, 3);
+    assert.equal(done.execution.settings.bContinuousCodeReview, false);
+    assert.deepEqual(await host.api('/api/settings'), settings);
+    const plan = ['lead/plan', 'review/plan_review'];
+    const result = ['lead/delegate', 'worker/execute', 'lead/integrate', 'review/code_review'];
+    const steps = readFileSync(join(root, 'steps'), 'utf8').trim().split('\n');
+    assert.deepEqual(steps.slice(offset), [...plan, ...plan, ...result, ...result, ...result]);
 }
 
 async function testIntegration(root) {
 
-    isolate(root);
-    process.env.LOCALAPPDATA = root;
-    const host = new Harness();
-    const { child, url } = await start(root);
+    for (const variable of ['PATH', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramFiles', 'TMP', 'TEMP']) {
+        process.env[variable] = root;
+    }
+
+    configureFixture(root, id);
+    const host = new Harness(root);
 
     try {
         await host.mount();
-        await execute(host, url);
-        await restartIdle(host, root, child);
-        assert.deepEqual(readFileSync(join(root, 'steps'), 'utf8').trim().split('\n'),
-            ['lead/plan', 'review/plan_review', 'lead/code', 'review/code_review']);
+        await execute(host);
+        const steps = readFileSync(join(root, 'steps'), 'utf8').trim().split('\n');
+
+        const offset = steps.length;
+
+        // Cancellation may happen before the first process has consumed the prompt.
+        if (steps.length === 8) {
+            assert.equal(steps.shift(), 'lead/plan');
+        }
+
+        assert.deepEqual(steps, [
+            'lead/plan', 'review/plan_review', 'lead/delegate', 'worker/execute', 'lead/integrate', 'review/code_review',
+            'lead/answer'
+        ]);
+
+        await continuousReviews(host, root, offset);
     } finally {
-        if (child.exitCode === null) {
-            await stop(child);
+        if (host.route) {
+            await host.unmount();
         }
     }
-
-    await host.mount();
-    const failure = await host.call({ action: 'request', path: '/api/health' }, 503);
-    assert.equal(failure.code, 'bridgeOffline');
-    await host.unmount();
 }
 
 using directory = mkdtempDisposableSync(join(tmpdir(), 'awb-plugin-'));
 await testIntegration(directory.path);
-console.log('PASS real service, two simulated models, streams, busy refusal, idle restart and reconnect');
+console.log('PASS embedded runtime, stream, host shutdown, manual resume, independent and continuous review, result and Q&A');

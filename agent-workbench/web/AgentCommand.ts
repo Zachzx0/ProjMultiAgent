@@ -1,6 +1,7 @@
 import { agentName, chooseModel, describeAgent, describeOptions, type CliChoice, type CliConfig,
     type CliModel, type CliOverview } from '../shared/cli';
 import type { TaskSnapshot } from '../shared/contracts';
+import { roleName } from '../shared/agents';
 
 export interface Target {
     label: string;
@@ -20,11 +21,6 @@ export interface Command {
     model: string;
 }
 
-export function roleName(index: number): string {
-
-    return index === 0 ? '主Agent' : '复审' + index;
-}
-
 function target(config: CliConfig, model: CliModel): Target {
 
     const label = describeAgent(config, model);
@@ -39,7 +35,8 @@ export function membersOf(task: TaskSnapshot): Target[] {
 
     for (const [index, binding] of (task.bindings ?? []).entries()) {
         const member = target(binding.config, binding.verification);
-        member.label = '@' + roleName(index) + ' · ' + member.label + describeOptions(binding);
+        member.choice.bExecutor = binding.bExecutor;
+        member.label = '@' + roleName(index, binding) + ' · ' + member.label + describeOptions(binding);
         members.push(member);
     }
 
@@ -120,7 +117,7 @@ function findMember(members: Target[], input: string): number {
     }
 
     for (const index of members.keys()) {
-        if (key === simplify(roleName(index))) {
+        if (key === simplify(roleName(index, members[index].choice))) {
             member = index;
         }
     }
@@ -178,7 +175,7 @@ export function parseCommand(members: Target[], input: string, bInstruct: boolea
 
             if (candidate.member >= 0) {
                 command = candidate;
-            } else if (/参与|参加|模型|复审|成员|agent/i.test(body)) {
+            } else if (/参与|参加|模型|复审|执行\d+|成员|agent/i.test(body)) {
                 command = candidate;
             } else if (/^(取消|移除|撤下|停用|剔除|替换)\s*[@＠a-z]/i.test(body)) {
                 command = candidate;

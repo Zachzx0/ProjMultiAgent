@@ -6,11 +6,12 @@ import { isReviewLimit } from '../shared/contracts.js';
 import type {
     AgentUpdate, ChatMessage, DraftInput, DraftUpdate, Execution, NoteInput, Preparation, Settings, TaskSnapshot, TaskSummary
 } from '../shared/contracts.js';
+import { readReviewOptions } from './input.js';
 import { Problem } from './problem.js';
 import type { CliBinding, CliChoice } from '../shared/cli.js';
 import {
     appendNote, initializeTask, readListEntry, readSnapshot, reviseDraft, saveAgentEvent, saveExecution, saveProgress,
-    transact, updateDraft
+    saveReadyRole, transact, updateDraft
 } from './storage/tasks.js';
 
 const taskId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -113,7 +114,8 @@ function parseSettings(text: string): Settings {
 
     const settings: Settings = {
         planReviewLimit: Number(data.planReviewLimit),
-        codeReviewLimit: Number(data.codeReviewLimit)
+        codeReviewLimit: Number(data.codeReviewLimit),
+        ...readReviewOptions(data)
     };
 
     if ('timeouts' in data) {
@@ -274,6 +276,15 @@ export class WorkbenchStore {
     ): TaskSnapshot {
 
         const save = saveAgentEvent.bind(null, id, expectedSequence, { messages, update });
+
+        return transact(this.databasePath(id), true, save);
+    }
+
+    public readyRole(
+        id: string, expectedSequence: number, member: number, bExecutor: boolean, messages: ChatMessage[]
+    ): TaskSnapshot {
+
+        const save = saveReadyRole.bind(null, id, expectedSequence, member, bExecutor, messages);
 
         return transact(this.databasePath(id), true, save);
     }

@@ -130,6 +130,8 @@ export function confirmScripts(state: Execution, savedRoot: string): void {
 // 脚本输出仅作诊断材料。保留原方案与已写入版本，清除上轮候选及复审回执。
 export function beginRepair(state: Execution, failure: string): ChatMessage {
 
+    delete state.assignments;
+    delete state.contributions;
     state.repairRound = (state.repairRound ?? 0) + 1;
     state.repairLog = failure;
     state.stage = 'code';

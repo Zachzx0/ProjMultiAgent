@@ -142,6 +142,36 @@ async function verifySettingsConflict(origin: string): Promise<void> {
     assert.deepEqual(await (await fetch(origin + path)).json(), winner);
 }
 
+async function verifyReviewSettings(origin: string): Promise<void> {
+
+    const path = '/api/settings';
+    const limits = { planReviewLimit: 2, codeReviewLimit: 4 };
+    const enabled = {
+        ...limits, resultReviewLimit: 6, bContinuousPlanReview: true, bContinuousCodeReview: false, bContinuousResultReview: true
+    };
+    const expectedSettings = await write(origin, 'PUT', path, limits, 200);
+    const saved = await write(origin, 'PUT', path, { ...enabled, expectedSettings }, 200);
+    assert.deepEqual(saved, enabled);
+
+    for (const field of ['bContinuousPlanReview', 'bContinuousCodeReview', 'bContinuousResultReview']) {
+        for (const invalid of ['true', 1, null, {}]) {
+            await write(origin, 'PUT', path, { ...enabled, [field]: invalid }, 400);
+        }
+
+        const stale = { ...enabled, [field]: field === 'bContinuousCodeReview' };
+        await write(origin, 'PUT', path, { ...limits, expectedSettings: stale }, 409);
+    }
+
+    for (const invalid of [0, 21, '4', 1.5, null]) {
+        await write(origin, 'PUT', path, { ...enabled, resultReviewLimit: invalid }, 400);
+    }
+
+    await write(origin, 'PUT', path, { ...enabled, expectedSettings: { ...enabled, resultReviewLimit: 5 } }, 409);
+    await write(origin, 'PUT', path, { ...limits, expectedSettings: limits }, 409);
+    assert.deepEqual(await write(origin, 'PUT', path, limits, 200), enabled);
+    assert.deepEqual(await (await fetch(origin + path)).json(), enabled);
+}
+
 async function verifyTimeoutSettings(origin: string): Promise<void> {
 
     const path = '/api/settings';
@@ -352,6 +382,7 @@ async function testWeb(): Promise<void> {
         response.resume();
         assert.equal(response.statusCode, 403);
 
+        await verifyReviewSettings(origin);
         writeFileSync(join(root.path, 'Saved', 'Core', 'settings.json'), 'invalid');
         const unavailable = await fetch(origin + '/api/settings');
         assert.equal(unavailable.status, 500);

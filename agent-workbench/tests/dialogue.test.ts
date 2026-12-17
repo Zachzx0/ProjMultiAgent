@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { askAgent } from '../server/dialogue.js';
+import { askAgent, clarificationContext, requestDialogue } from '../server/dialogue.js';
+import { nameOf } from '../server/team.js';
 import { initialExecution } from '../server/workflow.js';
 import type { CliBinding } from '../shared/cli.js';
-import type { TaskSnapshot } from '../shared/contracts.js';
+import type { ChatMessage, TaskSnapshot } from '../shared/contracts.js';
 
 const prefix = join(tmpdir(), 'workbench dialogue ');
 const script = String.raw`
@@ -33,7 +34,28 @@ if (question === 'reuse') {
 }
 
 writeFileSync(join(__dirname, 'call.json'), JSON.stringify({ args, packet, cwd: process.cwd() }));
-const text = input ? '{"verdict":"accept"}' : '{"answer":"请核对候选。"}';
+let text = input ? '{"verdict":"accept"}' : '{"answer":"请核对候选。"}';
+
+if (packet.canAdjust !== undefined) {
+    if (question === '改为中文') {
+        text = '{"action":"adjust","answer":"我会按原话调整。"}';
+    } else if (question === '是，按刚才的要求改') {
+        if (packet.clarificationContext.includes('改成蓝色可以吗')) {
+            text = '{"action":"adjust","answer":"收到确认。"}';
+        } else {
+            text = '{"action":"clarify","answer":"请确认颜色。"}';
+        }
+    } else if (question === '附加字段') {
+        text = '{"action":"adjust","answer":"收到","instruction":"模型自拟指令"}';
+    } else if (question === '能改吗') {
+        text = '{"action":"clarify","answer":"希望修改哪部分？"}';
+    } else if (question === '普通回复') {
+        text = '尚在复审';
+    } else {
+        text = '{"action":"answer","answer":"已提交。"}';
+    }
+}
+
 console.log(JSON.stringify({ model, sessionId, text }));
 `;
 
@@ -143,6 +165,145 @@ async function testRejection(): Promise<void> {
     await assert.rejects(request('cancel', '4', root.path, AbortSignal.abort()), { name: 'AbortError' });
 }
 
+async function testLeadContext(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const binding = fixture(root.path, true);
+    const task = snapshot(root.path);
+    const state = task.execution;
+    assert.ok(state);
+    task.status = 'completed';
+    task.bindings = [binding, { ...binding, agentId: 'worker', bExecutor: true }, { ...binding, agentId: 'other' }];
+    state.stage = 'done';
+    state.message = '已完成';
+    state.result = '最终成果';
+    state.assignments = [{ member: 1, task: '编写文档' }];
+    state.contributions = [{
+        member: 1, result: '草稿已提交',
+        changes: [{ path: 'report.md', digest: '', before: '保密原文', after: '保密全文' }]
+    }];
+    state.reviews = [{ member: 2, reviewer: '顾问', verdict: 'accept', reason: '内容准确' }];
+    task.events.push(
+        { sequence: 3, kind: 'note', createdAt: '', text: '保密备注', messages: [
+            { role: 'agent', agentId: 'selected', text: '保密内容' }
+        ] },
+        { sequence: 4, kind: 'execution', createdAt: '', text: '', messages: [
+            { role: 'agent', agentId: 'other', text: '核对通过' },
+            { role: 'agent', agentId: 'selected', requestId: 'prior', text: '按反馈调整' }
+        ] }
+    );
+    const original = structuredClone(task);
+    const signal = new AbortController().signal;
+    const result = await requestDialogue(task, binding, 0, '交付内容？', 'lead', signal, true, false);
+
+    assert.deepEqual(task, original);
+    assert.equal(result.bAdjust, false);
+    assert.equal(result.message.text, '已提交。');
+    assert.equal(result.message.stage, '主 Agent 回复');
+    assert.equal(result.message.agentId, 'selected');
+    const record = readFileSync(join(root.path, 'node_modules', 'fixture', 'call.json'), 'utf8');
+    assert.doesNotMatch(record, /保密|previous|author/);
+    const { args, packet, cwd } = JSON.parse(record);
+    assert.doesNotMatch(JSON.stringify(args), /交付内容|最终成果|上次回复|--resume/);
+    assert.equal(existsSync(cwd), false);
+    assert.equal(packet.canAdjust, false);
+    assert.equal(packet.status, 'completed');
+    assert.equal(packet.progress, '已完成');
+    assert.equal(packet.result, '最终成果');
+    assert.equal(packet.team[1].role, '执行1');
+    assert.equal(packet.team[2].role, '复审2');
+    assert.deepEqual(packet.assignments, state.assignments);
+    assert.deepEqual(packet.reviews, state.reviews);
+    assert.equal(packet.contributions[0].result, '草稿已提交');
+    assert.equal(packet.contributions[0].files[0].path, 'report.md');
+    assert.equal(packet.work.at(-1).text, '核对通过');
+    assert.equal(packet.history.at(-1).text, '按反馈调整');
+}
+
+async function testLeadDecision(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const binding = fixture(root.path);
+    const task = snapshot(root.path);
+    task.status = 'running';
+    task.bindings = [binding];
+    const request = requestDialogue.bind(null, task, binding, 0);
+    const signal = new AbortController().signal;
+    const adjustment = await request('改为中文', '1', signal, true, true);
+    assert.equal(adjustment.bAdjust, true);
+    assert.equal(adjustment.message.text, '我会按原话调整。');
+    const question = await request('能改吗', '2', signal, true, true);
+    assert.equal(question.bAdjust, false);
+    assert.equal(question.message.bClarification, true);
+    assert.equal(question.message.text, '希望修改哪部分？');
+    const plain = await request('普通回复', '3', signal, true, true);
+    assert.equal(plain.bAdjust, false);
+    assert.equal(plain.message.text, '尚在复审');
+
+    await assert.rejects(request('附加字段', '4', signal, true, true), /额外字段/);
+    await assert.rejects(request('改为中文', '5', signal, true, false), /仅答疑/);
+    await assert.rejects(request('wrong', '6', signal, true, true), /实际模型/);
+    await assert.rejects(request('reuse', '7', signal, true, true), /主办会话/);
+    await assert.rejects(request('prior', '8', signal, true, true), /独立的新会话/);
+}
+
+function appendEvent(task: TaskSnapshot, kind: string, ...messages: ChatMessage[]): void {
+
+    task.sequence += 1;
+    task.events.push({ sequence: task.sequence, kind, messages, text: '', createdAt: '' });
+}
+
+async function testClarifications(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const binding = fixture(root.path);
+    const task = snapshot(root.path);
+    task.status = 'running';
+    task.bindings = [binding];
+    const prefixText = '@' + nameOf(binding, 0) + '\n';
+    const question = { role: 'user', agentId: 'selected', requestId: 'blue', text: prefixText + '改成蓝色可以吗' };
+    const reply = {
+        role: 'agent', agentId: 'selected', requestId: 'blue', bClarification: true, text: '模型提出改为红色'
+    };
+    appendEvent(task, 'agent_chat', question);
+    appendEvent(task, 'agent_chat', reply);
+    appendEvent(task, 'execution', { role: 'agent', text: '复审通过' }, { role: 'dispatch', text: '下一步' });
+    appendEvent(task, 'agent_chat', { ...question, requestId: 'where', text: prefixText + '只改标题' });
+    appendEvent(task, 'agent_chat', { ...reply, requestId: 'where' });
+    appendEvent(task, 'agent_chat', { ...question, agentId: 'other', text: '保密私聊' });
+    const signal = new AbortController().signal;
+    const request = requestDialogue.bind(null, task, binding, 0);
+    const result = await request('是，按刚才的要求改', 'confirm', signal, true, true);
+
+    assert.equal(result.bAdjust, true);
+    assert.match(result.context, /以最新原话为准.*\n改成蓝色可以吗\n只改标题$/);
+    assert.doesNotMatch(result.context, /保密|上次问题|模型提出|复审通过|主Agent/);
+    const replacement = await request('改为中文', 'new', signal, true, true);
+    assert.equal(replacement.bAdjust, true);
+    assert.equal(replacement.context, result.context);
+
+    for (const kind of ['edited', 'team', 'note']) {
+        const changed = structuredClone(task);
+        appendEvent(changed, kind, { role: 'user', text: '本地备注或任务变更' });
+        assert.equal(clarificationContext(changed, binding), '');
+    }
+
+    for (const message of [reply, question, { role: 'dispatch', text: '重新启动' }]) {
+        const changed = structuredClone(task);
+        appendEvent(changed, 'execution', message);
+        assert.equal(clarificationContext(changed, binding), '');
+    }
+
+    const direct = structuredClone(task);
+    appendEvent(direct, 'agent_chat', { ...reply, bClarification: false });
+    assert.equal(clarificationContext(direct, binding), '');
+    appendEvent(task, 'agent_chat', { ...reply, requestId: 'unmatched' });
+    assert.equal(clarificationContext(task, binding), '');
+}
+
 void test('定向对话仅提供本成员历史，流程指令作为文本保留', testIsolation);
 void test('位置参数仅传材料文件路径，对话结束后清理目录', testArgument);
 void test('拒绝模型不符、复用会话和已取消的对话', testRejection);
+void test('主 Agent 可查看分工、执行与复审结果，隔离备注和其他成员私聊', testLeadContext);
+void test('主 Agent 只有在可调整时明确返回有效调整决定才允许重排', testLeadDecision);
+void test('确认修改仅带上同版连续澄清中的用户原话，隔离私聊及已失效的提问', testClarifications);

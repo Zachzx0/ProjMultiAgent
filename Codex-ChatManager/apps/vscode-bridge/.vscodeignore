@@ -1,0 +1,7 @@
+**
+!package.json
+!README.md
+!out/extension.cjs
+!out/runtime/server.cjs
+!out/runtime/index.html
+!out/runtime/THIRD-PARTY-NOTICES.txt

@@ -1,0 +1,156 @@
+/* 界面颜色按用途配对，标题、编辑器和浮层一起切换。 */
+:root {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --sidebar: #f6f8f7;
+  --panel: #ffffff;
+  --input: #ffffff;
+  --inset: #f3f6f5;
+  --hover: #eaf0ed;
+  --subtle: #e7edea;
+  --line: #dfe6e3;
+  --control-line: #cbd6d1;
+  --text: #202a2b;
+  --secondary: #415550;
+  --muted: #566763;
+  --accent: #0c6858;
+  --emphasis: #075646;
+  --primary: #137362;
+  --primary-hover: #0c5c4e;
+  --on-primary: #fff;
+  --selected: #dff0e9;
+  --selected-line: #b6dbce;
+  --user: #e0f3ed;
+  --user-text: #163b33;
+  --inline: #e8efec;
+  --inline-text: #165b50;
+  --focus: #147765;
+  --focus-halo: #14776524;
+  --scroll: #becac5;
+  --mark: #ffe3a0;
+  --mark-text: #513b00;
+  --shade: #0c221e45;
+  --shadow: #142d231f;
+  --small-shadow: #142d230c;
+  --neutral-dot: #7b8d89;
+  --success-dot: #168567;
+  --running-dot: #0a994e;
+  --waiting-dot: #ffcf17;
+  --waiting-border: #a67502;
+  --error-dot: #d33038;
+  --blue: #23589e;
+  --blue-bg: #e0ebfe;
+  --violet: #694292;
+  --violet-bg: #eee6fb;
+  --amber: #805113;
+  --amber-bg: #fbefd5;
+  --amber-line: #dec897;
+  --positive: #096548;
+  --positive-bg: #d6f0e5;
+  --danger: #983b3b;
+  --danger-bg: #fae6e4;
+  --slate: #445e71;
+  --slate-bg: #e3ebf0;
+  --notice: #19483f;
+  --notice-error: #843d39;
+  --notice-text: #ffffff;
+  --notice-hover: #ffffff1a;
+  --syntax-keyword: #a53052;
+  --syntax-value: #1a579f;
+  --syntax-string: #106452;
+  --syntax-title: #6842a5;
+  --syntax-builtin: #904608;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #18191b;
+  --sidebar: #1e2023;
+  --panel: #26292d;
+  --input: #24272b;
+  --inset: #222529;
+  --hover: #2c3035;
+  --subtle: #30353a;
+  --line: #373b41;
+  --control-line: #4a5058;
+  --text: #eff1f3;
+  --secondary: #c5cbd1;
+  --muted: #a6b0ba;
+  --accent: #71d9bf;
+  --emphasis: #a0eed7;
+  --primary: #70d7bc;
+  --primary-hover: #91e5cf;
+  --on-primary: #0b3028;
+  --selected: #1e3d38;
+  --selected-line: #35685c;
+  --user: #203f38;
+  --user-text: #e2f8f0;
+  --inline: #2e393a;
+  --inline-text: #a0e9d7;
+  --focus: #72ddc1;
+  --focus-halo: #72ddc125;
+  --scroll: #555e66;
+  --mark: #684b13;
+  --mark-text: #fff0bd;
+  --shade: #05070a99;
+  --shadow: #00000057;
+  --small-shadow: #00000024;
+  --neutral-dot: #8a969e;
+  --success-dot: #56c9a0;
+  --running-dot: #52d781;
+  --waiting-dot: #ffdc37;
+  --waiting-border: #ffdc374d;
+  --error-dot: #ff626a;
+  --blue: #a6caff;
+  --blue-bg: #223750;
+  --violet: #d6b5f7;
+  --violet-bg: #3a2b4b;
+  --amber: #f5cd88;
+  --amber-bg: #43351f;
+  --amber-line: #765931;
+  --positive: #85e0bf;
+  --positive-bg: #20433a;
+  --danger: #ffaaa5;
+  --danger-bg: #4a2c2f;
+  --slate: #bed2e4;
+  --slate-bg: #2c3946;
+  --notice: #22483f;
+  --notice-error: #5e3035;
+  --notice-text: #f4f8f7;
+  --notice-hover: #ffffff16;
+  --syntax-keyword: #ff9db2;
+  --syntax-value: #93c7ff;
+  --syntax-string: #95e2c2;
+  --syntax-title: #d4b0ff;
+  --syntax-builtin: #ffc088;
+}
+
+:root, body, .app, .conversation {
+  background-color: var(--canvas);
+  color: var(--text);
+}
+
+:root {
+  accent-color: var(--primary);
+  caret-color: var(--text);
+}
+
+::selection { color: var(--on-primary); background: var(--primary); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+select, option, optgroup { background-color: var(--input); color: var(--text); }
+
+/* 同一份高亮标记在切换主题后立即生效，无需重新渲染历史。 */
+.code .hljs { display: block; color: var(--text); }
+.code :is(.hljs-keyword, .hljs-doctag, .hljs-template-tag, .hljs-template-variable, .hljs-type, .language_) {
+  color: var(--syntax-keyword);
+}
+.code :is(.hljs-title, .hljs-section, .hljs-symbol) { color: var(--syntax-title); }
+.code :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-variable, .hljs-selector-class,
+          .hljs-selector-id, .hljs-selector-attr) { color: var(--syntax-value); }
+.code :is(.hljs-string, .hljs-regexp, .hljs-name, .hljs-quote, .hljs-selector-tag) { color: var(--syntax-string); }
+.code :is(.hljs-built_in, .hljs-bullet) { color: var(--syntax-builtin); }
+.code :is(.hljs-comment, .hljs-code, .hljs-formula) { color: var(--muted); }
+.code .hljs-addition { background: var(--positive-bg); color: var(--positive); }
+.code .hljs-deletion { background: var(--danger-bg); color: var(--danger); }
+.code .hljs-emphasis { font-style: italic; }
+.code :is(.hljs-strong, .hljs-section) { font-weight: bold; }

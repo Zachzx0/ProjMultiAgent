@@ -1,5 +1,6 @@
-import type { LiveOutput } from '@workbench/contracts';
-import { ROUTE, type Command, type Cursor, type Links, type Location, type Update } from '../shared/protocol';
+import type { Navigation } from './navigation';
+import type { LiveOutput, ReviewModes } from '@workbench/contracts';
+import { ROUTE, type Command, type Cursor, type Links, type Update } from '../shared/protocol';
 
 export interface WorkbenchProps {
     sessionId: string;
@@ -7,9 +8,11 @@ export interface WorkbenchProps {
     t: (key: string) => string;
 
     api: WorkbenchClient;
+
+    navigation: Navigation;
 }
 
-export interface LaunchOptions {
+export interface LaunchOptions extends ReviewModes {
     directory: string;
 
     bBuild: boolean;
@@ -96,26 +99,6 @@ export class WorkbenchClient {
     public request<T>(path: string, method = 'GET', data?: object): Promise<T> {
 
         return this.send<T>({ action: 'request', method, path, data });
-    }
-
-    public async start(): Promise<void> {
-
-        await this.send({ action: 'start' });
-    }
-
-    public async restart(): Promise<void> {
-
-        await this.send({ action: 'restart', data: { confirmed: true } });
-    }
-
-    public location(): Promise<Location> {
-
-        return this.send({ action: 'location' });
-    }
-
-    public async configure(root: string): Promise<void> {
-
-        await this.send({ action: 'configure', path: root });
     }
 
     public links(sessionId: string): Promise<Links> {

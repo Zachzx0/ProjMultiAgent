@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, type ReactElement, type ReactNode } from 'react';
 import type { LiveOutput, TaskSnapshot } from '../shared/contracts';
 import { memberStates, type MemberState } from '../shared/member-status';
-import { roleName } from './AgentCommand';
+import { roleName } from '../shared/agents';
+import type { CliChoice } from '../shared/cli';
 
 interface TaskOutput {
     taskId: string;
@@ -44,22 +45,24 @@ export function MemberBadge({ index }: { index: number }): ReactElement {
     return badge;
 }
 
-function renderMember({ id, index, name }: MemberState): ReactElement {
+function renderMember(choices: CliChoice[], { id, index, name, binding }: MemberState): ReactElement {
 
     return <li key={id}>
-        <span className="member-role">@{roleName(index)}</span>
+        <span className="member-role">@{roleName(index, binding ?? choices[index])}</span>
         <span className="member-name" title={name}>{name}</span>
         <MemberBadge index={index} />
     </li>;
 }
 
-export function MemberStrip(): ReactElement {
+export function MemberStrip({ choices }: { choices: CliChoice[] }): ReactElement {
 
     const members = useContext(StatesContext);
     let strip = <></>;
 
     if (members.length > 0) {
-        strip = <ul className="member-strip" aria-label="成员状态" tabIndex={0}>{members.map(renderMember)}</ul>;
+        strip = <ul className="member-strip" aria-label="成员状态" tabIndex={0}>
+            {members.map(renderMember.bind(null, choices))}
+        </ul>;
     }
 
     return strip;

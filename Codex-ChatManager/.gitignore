@@ -1,0 +1,13 @@
+node_modules/
+.sandbox/
+dist/
+coverage/
+.vite/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.sqlite*
+*.vsix
+*.log
+plugins/codex-hub/runtime/
+apps/vscode-bridge/out/

@@ -42,6 +42,13 @@ if (args[0] === '--version') {
     if (token) {
         assert.equal(args.includes('-c'), false);
         text = token[0];
+    } else if (prompt.includes('"question":"当前进度如何？"')) {
+        const packet = JSON.parse(prompt.split('\n').at(-1));
+        assert.equal(packet.member, 0);
+        assert.equal(packet.status, 'running');
+        stage = 'lead';
+        sessionId = 'running-lead';
+        text = '当前处于制定方案阶段。';
     } else {
         const packet = JSON.parse(prompt.split('\n').at(-1));
         stage = packet.stage;
@@ -104,7 +111,7 @@ if (args[0] === '--version') {
             }
         } else {
             assert.equal(args.includes('--resume'), false);
-            sessionId = 'independent-' + stage;
+            sessionId = 'independent-' + stage + '-' + packet.round;
             reply.verdict = 'accept';
             reply.reason = stage + ' 核对无误。';
 
@@ -331,8 +338,8 @@ async function verifyResult(page) {
 async function verifyCandidate(page, target, round, after) {
 
     const panel = page.locator('.execution');
-    await panel.getByRole('heading', { name: '成果复审 · 第 ' + round + ' 轮' }).waitFor();
-    await panel.getByText(/成果复审达到上限/).waitFor();
+    await panel.getByRole('heading', { name: '代码复审 · 第 ' + round + ' 轮' }).waitFor();
+    await panel.getByText(/已达到 1 轮上限/).waitFor();
     await button(panel, '人工采纳').waitFor();
     await page.locator('.messages .msg-agent').filter({ hasText: '请人工确认第 ' + round + ' 轮答案格式。' }).waitFor();
 
@@ -377,6 +384,13 @@ async function automaticReview(page, target) {
     const reopened = await context.newPage();
     await reopened.goto(url);
     assert.equal(await verifyResult(reopened), id);
+    const usage = reopened.getByText('本次执行用量', { exact: true });
+    await usage.click();
+    const calls = reopened.getByRole('row', { name: /^调用次数/ });
+    assert.deepEqual(await calls.getByRole('cell').allTextContents(), ['4', '1', '1', '1', '1']);
+    assert.match(await reopened.getByRole('row', { name: /^输入 Token/ }).innerText(), /未知/);
+    await reopened.setViewportSize({ width: 390, height: 740 });
+    assert.deepEqual(await reopened.evaluate(fitsViewport), []);
 }
 
 async function acceptInstruction(dialog) {
@@ -481,7 +495,12 @@ async function replan(page, gate, target) {
     assert.equal(await page.locator('.surface > .model-reminders').innerText(), '');
     assert.doesNotMatch(await page.title(), /模型等待输出/);
     assert.match(await timing.innerText(), /已运行.*上次输出距今/s);
-    await page.getByLabel('追加需求', { exact: true }).fill('改写为 43。');
+    const input = page.getByLabel('会话消息');
+    await input.fill('当前进度如何？');
+    await input.press('Enter');
+    await log.locator('.msg-agent').filter({ hasText: '当前处于制定方案阶段。' }).waitFor();
+    await preview.getByText('初版正在起草').waitFor();
+    await input.fill('改写为 43。');
     page.once('dialog', acceptInstruction);
     await button(page, '追加需求').click();
     await preview.getByText('新版正在起草').waitFor();
@@ -631,7 +650,7 @@ async function exercise(context, url, root, env, bManual) {
 
     if (gate) {
         await replan(page, gate, target);
-        expected.splice(2, 0, 'alpha plan');
+        expected.splice(3, 0, 'alpha lead', 'alpha plan');
     } else if (env.FILE_TASK) {
         await versionChanges(page, env, project);
     } else if (bManual) {

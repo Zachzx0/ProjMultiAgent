@@ -36,6 +36,8 @@
 .awb .wb-main, .awb .wb-details { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .awb .wb-content { flex: 1; min-height: 0; }
 .awb .wb-details { gap: 0; margin: 0; --wb-gutter: clamp(14px, 2.2cqw, 36px); }
+.awb .wb-pick-chat { max-height: 26vh; overflow: auto; }
+.awb .wb-pick-chat button { text-align: start; overflow-wrap: anywhere; }
 .awb .wb-offline { padding: 8px 16px; }
 .awb .wb-offline.wb-error { max-height: 16cqh; overflow: auto; }
 .awb .wb-header, .awb .wb-brand {
@@ -53,8 +55,8 @@
 .awb .wb-connection small { display: flex; align-items: center; white-space: nowrap; color: var(--wb-muted); }
 .awb .wb-connection [data-online]::before { width: 7px; height: 7px; color: #e2a53c; }
 .awb .wb-connection [data-online=true]::before { color: var(--wb-accent); }
-.awb .wb-connection .wb-service { font-size: 12px; white-space: nowrap; padding: 4px 8px; }
-.awb .wb-connection .wb-service:disabled { pointer-events: none; }
+.awb .wb-connection .wb-reconnect { font-size: 12px; white-space: nowrap; padding: 4px 8px; }
+.awb .wb-connection .wb-reconnect:disabled { pointer-events: none; }
 .awb .wb-task-status { font-size: 12px; flex: none; }
 .awb .wb-task-status::before, .awb .wb-row [data-status]::before { display: none; }
 .awb .wb-task-status[data-status$=failed], .awb .wb-row [data-status$=failed] { color: #f6c17f; }
@@ -218,8 +220,10 @@
     align-items: center;
     gap: 7px;
 }
-.awb .wb-composer footer { margin-top: 8px; gap: 14px; color: var(--wb-muted); font-size: 12px; }
-.awb .wb-composer footer span { margin-right: auto; }
+.awb .wb-composer footer { margin-top: 8px; gap: 6px; color: var(--wb-muted); font-size: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.awb .wb-composer footer span { margin-right: auto; flex: 1 1 170px; }
+.awb .wb-composer footer button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.awb .wb-composer footer small { margin-right: auto; }
 .awb .wb-composer button.wb-primary { flex: none; font-size: 13px; padding: 7px 16px; min-height: 33px; }
 .awb .wb-composer button:disabled { background: #303d37; color: #87b4a2; opacity: 1; }
 
@@ -253,10 +257,12 @@
     .awb .wb-composer footer { margin-top: 6px; }
 }
 @container awb (max-width: 520px) {
+    .awb .wb-composer footer span { flex-basis: 100%; }
+    .awb .wb-composer footer button, .awb .wb-composer button.wb-primary { padding-inline: 8px; }
     .awb .wb-header { flex-wrap: wrap; padding-block: 4px; }
     .awb .wb-header h2 { flex: 1 1 36px; }
     .awb .wb-tools + .wb-connection { margin-left: auto; }
-    .awb .wb-connection .wb-service { padding-inline: 5px; }
+    .awb .wb-connection .wb-reconnect { padding-inline: 5px; }
     .awb .wb-tools .wb-icon svg:last-child:not(:first-child) { display: none; }
     .awb .wb-tools + .wb-connection .wb-mobile-link { display: none; }
     .awb .wb-task-status { font-size: 11px; }

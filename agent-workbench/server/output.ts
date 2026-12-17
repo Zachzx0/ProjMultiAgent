@@ -4,10 +4,11 @@ import { stripVTControlCharacters } from 'node:util';
 import type { LiveOutput, OutputEntry, RunTiming } from '../shared/contracts.js';
 import type { CliLimits } from '../shared/timeouts.js';
 import { describeAgent, type CliBinding } from '../shared/cli.js';
+import { EventChannel, streamEvents, type EventListener } from './events.js';
 import { codexSessionId } from './cli/codex.js';
 import { DshOutputReader } from './cli/decode.js';
 import type { RunLimits } from './cli/runner.js';
-import { agentKey } from '../shared/agents.js';
+import { agentKey, roleName } from '../shared/agents.js';
 
 const previewSize = 6000;
 const scanLimit = 256 * 1024;
@@ -310,7 +311,7 @@ export class ScriptLog {
 }
 
 export class ExecutionOutput {
-    private readonly clients = new Set<ServerResponse>();
+    private readonly channel = new EventChannel();
 
     private readonly entries = new Map<string, OutputEntry>();
 
@@ -330,13 +331,14 @@ export class ExecutionOutput {
 
     public subscribe(response: ServerResponse): void {
 
-        response.writeHead(200, {
-            'Content-Type': 'text/event-stream; charset=utf-8',
-            'Cache-Control': 'no-store, no-transform'
-        });
-        this.clients.add(response);
-        response.once('close', this.clients.delete.bind(this.clients, response));
-        this.send(response);
+        streamEvents(response, this.listen.bind(this));
+    }
+
+    public listen(listener: EventListener): () => void {
+
+        listener('output', structuredClone(this.snapshot()));
+
+        return this.channel.listen(listener);
     }
 
     public advance(sequence: number, bClear: boolean): void {
@@ -370,7 +372,7 @@ export class ExecutionOutput {
     ): ModelPreview {
 
         const { config, verification } = binding;
-        const role = member === 0 ? '主办' : '复审';
+        const role = member === 0 ? '主办' : roleName(member, binding);
         const name = role + ' · ' + describeAgent(config, verification);
         const timing = { ...limits, startedAt: Date.now(), lastActivityAt: 0 };
         const entry = { name, text: '', timing };
@@ -448,32 +450,21 @@ export class ExecutionOutput {
         this.pending = undefined;
         this.last = Date.now();
 
-        for (const client of this.clients) {
-            this.send(client);
-        }
+        this.channel.publish('output', this.snapshot());
     }
 
-    private send(client: ServerResponse): void {
+    private snapshot(): LiveOutput {
 
-        const data: LiveOutput = {
+        return {
             sequence: this.sequence, entries: [...this.entries.values()],
             busyAgentIds: [...this.busyAgentIds], failedAgentIds: [...this.failedAgentIds]
         };
-
-        if (!client.write('event: output\ndata: ' + JSON.stringify(data) + '\n\n')) {
-            client.destroy();
-        }
     }
 
     public finish(): void {
 
         this.entries.clear();
         clearTimeout(this.pending);
-
-        for (const client of this.clients) {
-            client.end();
-        }
-
-        this.clients.clear();
+        this.channel.finish();
     }
 }

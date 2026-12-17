@@ -8,6 +8,10 @@ let plugin;
 let words;
 let activity;
 let language = 'zh';
+let nativeViews = [];
+let observed;
+let release;
+let activeSession = '';
 
 function translate(key) {
 
@@ -40,7 +44,28 @@ function loader(id) {
 
 const ctx = {
     effect,
+    get(name) {
+
+        let service;
+
+        if (name === 'uiWorkspace') {
+            service = { openSession };
+        }
+
+        return service;
+    },
     slots: {
+        entries(name) {
+
+            const entries = [registry.get(name)];
+
+            if (name === 'conversation.view') {
+                entries.push(...nativeViews);
+            }
+
+            return entries;
+        },
+
         inject(name, register) {
 
             effect(register);
@@ -164,4 +189,76 @@ function inspect() {
 }
 
 window.__ModuleLoader__ = { load };
-window.fixture = { show, inspect, lifecycle };
+function openSession(id) {
+
+    activeSession = id;
+}
+
+function observe(sessionId) {
+
+    observed = activity.observe(sessionId);
+    release = observed.subscribe(nothing);
+}
+
+function resultReady() {
+
+    const [item] = observed.getSnapshot();
+
+    return Boolean(item && item.status === 'done');
+}
+
+async function openActivity() {
+
+    const [item] = observed.getSnapshot();
+    await item.action.onClick();
+    release();
+
+    return { text: item.text, action: item.action.kind };
+}
+
+function clickTab(event) {
+
+    document.body.dataset.opened = activeSession + '/' + event.currentTarget.textContent;
+}
+
+function expandViews(event) {
+
+    event.currentTarget.setAttribute('aria-expanded', 'true');
+    const menu = document.createElement('div');
+    menu.role = 'menu';
+    const item = document.createElement('button');
+    item.role = 'menuitem';
+    item.textContent = 'fleet';
+    item.onclick = clickTab;
+    menu.append(item);
+    document.body.prepend(menu);
+}
+
+function registerNative(sessionId) {
+
+    const header = document.createElement('div');
+    header.dataset.conversationTabs = '';
+    header.dataset.awbSession = sessionId;
+
+    for (const id of ['context', 'fleet']) {
+        nativeViews.push({ options: { id, label: String.bind(null, id) } });
+        if (id === 'fleet') {
+            continue;
+        }
+
+        const tab = document.createElement('button');
+        tab.role = 'tab';
+        tab.textContent = id;
+        tab.onclick = clickTab;
+        header.append(tab);
+    }
+
+    const row = document.createElement('div');
+    const more = document.createElement('button');
+    more.setAttribute('aria-haspopup', 'menu');
+    more.onclick = expandViews;
+    row.append(header, more);
+    document.body.prepend(row);
+}
+
+window.fixture = { show, inspect, lifecycle, observe, resultReady, openActivity, registerNative };

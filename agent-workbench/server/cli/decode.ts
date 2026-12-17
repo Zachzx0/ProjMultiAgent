@@ -1,4 +1,6 @@
+import type { CallMetrics } from '../../shared/contracts.js';
 import { antigravityToolFailure } from './agy-session.js';
+import type { CallMeter } from './metrics.js';
 
 export interface CliResult {
     text: string;
@@ -6,6 +8,8 @@ export interface CliResult {
     sessionId: string;
 
     actualModel: string;
+
+    metrics?: CallMetrics;
 }
 
 type RecordData = Record<string, unknown>;
@@ -155,7 +159,7 @@ function codeBuddyModel(events: unknown[], sessionId: string): string {
     return actualModel;
 }
 
-function decodeCodeBuddy(source: string): CliResult {
+function decodeCodeBuddy(source: string, meter?: CallMeter): CliResult {
 
     const events = parseJson(source);
 
@@ -182,6 +186,10 @@ function decodeCodeBuddy(source: string): CliResult {
     }
 
     const actualModel = codeBuddyModel(events, sessionId);
+
+    if (meter) {
+        meter.usage(record(last.usage), last.total_cost_usd);
+    }
 
     return { text: stringField(last.result), sessionId, actualModel };
 }
@@ -224,10 +232,16 @@ function objectResult(format: string, info: RecordData): CliResult {
     return result;
 }
 
-function decodeObject(format: string, source: string): CliResult {
+function decodeObject(format: string, source: string, meter?: CallMeter): CliResult {
 
     const info = parseObject(source);
     checkStatus(info, source);
+
+    if (meter) {
+        if (format === 'claude') {
+            meter.usage(record(info.usage), info.total_cost_usd);
+        }
+    }
 
     return objectResult(format, info);
 }
@@ -268,18 +282,18 @@ export async function decodeAntigravityOutput(output: string, start: number, ses
     return result;
 }
 
-function decodeCodex(source: string): CliResult {
+function decodeCodex(source: string, meter?: CallMeter): CliResult {
 
     const result = { text: '', sessionId: '', actualModel: '' };
     let bStarted = false;
     let bCompleted = false;
 
-    for (const line of source.split(/\r?\n/)) {
+    for (const [index, line] of source.split(/\r?\n/).entries()) {
         if (!line.trim()) {
             continue;
         }
 
-        const event = parseObject(line);
+        const event = parseObject(line.trim());
         const bReconnecting = /^Reconnecting\b/.test(stringField(event.message));
         checkStatus(event, line, bReconnecting);
 
@@ -301,11 +315,21 @@ function decodeCodex(source: string): CliResult {
             bStarted = true;
         } else if (event.type === 'turn.completed') {
             bCompleted = true;
+
+            if (meter) {
+                meter.usage(record(event.usage));
+            }
         } else if (event.type === 'item.completed') {
             const item = record(event.item);
 
             if (item.type === 'agent_message') {
                 result.text = stringField(item.text);
+
+                if (meter) {
+                    meter.message(index, result.text);
+                }
+            } else if (meter) {
+                meter.codexItem(stringField(item.type));
             }
         }
 
@@ -412,20 +436,24 @@ export class DshOutputReader {
     }
 }
 
-function decodeDsh(source: string): CliResult {
+function decodeDsh(source: string, meter?: CallMeter): CliResult {
 
     const reader = new DshOutputReader();
 
-    for (const line of source.split(/\r?\n/)) {
+    for (const [index, line] of source.split(/\r?\n/).entries()) {
         if (line.trim()) {
-            reader.read(line);
+            const event = reader.read(line.trim());
+
+            if (meter) {
+                meter.message(index, event.text);
+            }
         }
     }
 
     return reader.result();
 }
 
-export function decodeOutput(format: string, output: string): CliResult {
+export function decodeOutput(format: string, output: string, meter?: CallMeter): CliResult {
 
     const source = output.trim();
     let result: CliResult;
@@ -433,14 +461,14 @@ export function decodeOutput(format: string, output: string): CliResult {
     if (format === 'text') {
         result = { text: source, sessionId: '', actualModel: '' };
     } else if (format === 'codex') {
-        result = decodeCodex(source);
+        result = decodeCodex(output, meter);
     } else if (format === 'dsh') {
-        result = decodeDsh(source);
+        result = decodeDsh(output, meter);
     } else if (format === 'claude') {
         if (source.startsWith('[')) {
-            result = decodeCodeBuddy(source);
+            result = decodeCodeBuddy(source, meter);
         } else {
-            result = decodeObject(format, source);
+            result = decodeObject(format, source, meter);
         }
     } else {
         result = decodeObject(format, source);
@@ -453,12 +481,12 @@ export function decodeOutput(format: string, output: string): CliResult {
     return result;
 }
 
-export function decodeCodeBuddyOutput(output: string, diagnostics: string): CliResult {
+export function decodeCodeBuddyOutput(output: string, diagnostics: string, meter?: CallMeter): CliResult {
 
     let result: CliResult;
 
     try {
-        result = decodeOutput('claude', output);
+        result = decodeOutput('claude', output, meter);
     } catch (error) {
         // CodeBuddy 的 JSON 模式可能以 0 退出且只向 stderr 写错误，诊断内容不作为模型回复。
         if (!(error instanceof InvalidJson)) {

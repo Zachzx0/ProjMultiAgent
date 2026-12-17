@@ -169,14 +169,60 @@ function fromPath(name: string, root: string): string {
     return result;
 }
 
+export function projectNode(root: string): string {
+
+    let file: string;
+
+    if (process.versions.electron) {
+        file = fromPath('node', root);
+    } else {
+        // Windows 版本管理器可能通过目录联接启动当前 Node。校验和执行都使用真实程序路径。
+        file = realpathSync.native(process.execPath);
+
+        if (inside(root, file)) {
+            throw new Problem(400, 'Node 运行程序不能从待检查项目中隐式选择。');
+        }
+    }
+
+    return file;
+}
+
+function isRuntimeEntry(program: string): boolean {
+
+    let bEntry = false;
+
+    if (!process.versions.electron) {
+        bEntry = program === process.execPath;
+    } else if (process.platform === 'win32') {
+        const directory = process.env.NVM_SYMLINK ?? '';
+
+        if (isAbsolute(directory)) {
+            bEntry = relative(join(directory, 'node.exe'), program) === '';
+        }
+    }
+
+    return bEntry;
+}
+
 function resolveProgram(file: string, root: string, cwd: string): string {
 
     let program: string;
 
     if (/^node(?:\.exe)?$/i.test(file)) {
-        program = process.execPath;
+        program = projectNode(root);
     } else if (/[\\/]/.test(file)) {
         program = resolve(cwd, file);
+
+        // 只解析宿主已经选中的程序，保留用户指定的其他路径和项目内脚本的链接检查。
+        if (!inside(root, program)) {
+            if (isRuntimeEntry(program)) {
+                const target = projectNode(root);
+
+                if (target === realpathSync.native(program)) {
+                    program = target;
+                }
+            }
+        }
     } else {
         program = fromPath(file, root);
     }
@@ -224,7 +270,7 @@ function hashFile(hash: Hash, file: string, savedRoot: string, digests: Map<stri
 
 function npmScript(root: string): string {
 
-    const bin = dirname(process.execPath);
+    const bin = dirname(projectNode(root));
     let script = join(bin, 'node_modules', 'npm', 'bin', 'npm-cli.js');
 
     if (process.platform !== 'win32') {
@@ -247,7 +293,7 @@ export function prepareCommand(
             const script = npmScript(root);
             hashFile(hash, join(cwd, 'package.json'), savedRoot, digests);
             hashFile(hash, script, savedRoot, digests);
-            plan.file = process.execPath;
+            plan.file = projectNode(root);
             plan.args = [script, '--prefix', cwd, '--workspaces=false', ...command.args];
         } else {
             plan.file = resolveProgram(command.file, root, cwd);

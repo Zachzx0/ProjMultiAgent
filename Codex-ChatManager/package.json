@@ -1,0 +1,62 @@
+{
+  "name": "codex-chat-manager",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "start": "node plugins/codex-hub/runtime/server.cjs --web",
+    "demo": "node plugins/codex-hub/runtime/server.cjs --demo --web",
+    "test": "vitest run",
+    "test:ui": "node tests/browser.mjs",
+    "test:theme": "node tests/appearance.mjs",
+    "pack": "node scripts/build.mjs && node scripts/package.mjs",
+    "check:rules": "node scripts/check-rules.mjs",
+    "test:tools": "node tests/tools.mjs",
+    "test:embedded": "node tests/embedded.mjs",
+    "test:history": "node tests/persistence.mjs",
+    "test:execute": "node tests/execution.mjs",
+    "test:continue": "node tests/continuation.mjs && node tests/continuation.mjs --embedded",
+    "test:composer": "node tests/composer.mjs",
+    "test:ide": "node tests/ide.mjs",
+    "test:bench": "esbuild tests/performance.ts --bundle --platform=node --target=node24 --format=cjs --outfile=.sandbox/benchmark.cjs && node .sandbox/benchmark.cjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.10.2",
+    "@codemirror/state": "^6.5.4",
+    "@codemirror/view": "^6.40.0",
+    "@modelcontextprotocol/ext-apps": "^1.2.0",
+    "@modelcontextprotocol/sdk": "^1.27.1",
+    "highlight.js": "^11.11.1",
+    "katex": "^0.16.37",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "ws": "^8.19.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@types/vscode": "~1.110.0",
+    "@types/ws": "^8.18.1",
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.27.3",
+    "fflate": "^0.8.2",
+    "playwright-core": "^1.58.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vite-plugin-singlefile": "^2.3.0",
+    "vitest": "^4.1.0"
+  }
+}

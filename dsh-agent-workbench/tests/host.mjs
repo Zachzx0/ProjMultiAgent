@@ -24,14 +24,16 @@ class Domain {
 
     constructor(values, spec) {
 
-        this.links = new Table(values, spec.tables.links.valueSchema);
+        this.links = new Table(values.links, spec.tables.links.valueSchema);
+        this.shares = new Table(values.shares, spec.tables.shares.valueSchema);
+        this.preferences = new Table(values.preferences, spec.tables.preferences.valueSchema);
     }
 
     table(name) {
 
-        assert.equal(name, 'links');
+        assert.ok(['links', 'preferences', 'shares'].includes(name));
         assert.ok(!this.bClosed);
-        return this.links;
+        return this[name];
     }
 
     async close() {
@@ -41,7 +43,18 @@ class Domain {
 }
 
 export class Harness {
-    values = new Map();
+    values = { links: new Map(), preferences: new Map(), shares: new Map() };
+
+    constructor(home) {
+
+        assert.ok(home);
+        this.home = home;
+    }
+
+    get(name) {
+
+        return this[name];
+    }
 
     fiber = { entry: { id: 'example' } };
 
@@ -68,9 +81,10 @@ export class Harness {
         this.route = route;
     }
 
-    async mount(workbenchRoot = '') {
+    async mount() {
 
-        await apply(this, Config({ workbenchRoot }));
+        process.env.DSH_HOME = this.home;
+        await apply(this, Config({}));
     }
 
     async unmount() {

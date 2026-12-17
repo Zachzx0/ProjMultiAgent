@@ -70,6 +70,46 @@
     accent-color: var(--dsw-alias-brand-primary);
 }
 
+.awb .awb-advanced .review-setting,
+.awb .awb-advanced .review-limit,
+.awb .awb-advanced .review-mode {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.awb .awb-advanced .review-setting {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding-block: 5px;
+    border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.awb .awb-advanced .review-limit {
+    flex: 1 1 165px;
+    justify-content: space-between;
+    margin: 0 8px 0 0;
+}
+
+.awb .awb-advanced .review-limit input {
+    width: 68px;
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.awb .awb-advanced .review-limit input:disabled {
+    opacity: .5;
+}
+
+.awb .awb-advanced .review-mode {
+    margin-block: 0;
+    cursor: pointer;
+}
+
+.awb .awb-advanced .review-mode input {
+    margin: 0;
+}
+
 .awb .awb-advanced button {
     margin: 4px 6px 4px 0;
     max-width: 100%;
@@ -119,7 +159,7 @@
 }
 
 .awb .wb-agent-bar button[data-action="chat"] { color: var(--wb-accent); }
-.awb .wb-agent-bar button:is([data-action="replace"], [data-action="git"]) { margin-inline-start: auto; }
+.awb .wb-agent-bar button:is([data-action="role"], [data-action="replace"], [data-action="git"]) { margin-inline-start: auto; }
 .awb .wb-agent-bar button:enabled:hover,
 .awb .wb-agent-heading button:enabled:hover { color: var(--wb-ink); background: var(--wb-pane); }
 

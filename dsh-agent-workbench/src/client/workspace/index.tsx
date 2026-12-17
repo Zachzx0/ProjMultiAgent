@@ -7,6 +7,7 @@ import { SettingsPanel } from '../advanced';
 import { Launch, describeError, type DraftFields } from './launch';
 import { Details, Members } from './details';
 import { Configuration } from '../advanced/settings';
+import { ChatDraft, NativeViews } from './context';
 import { Icon } from './icons';
 import { en, zh } from './messages';
 import './style.css';
@@ -33,10 +34,6 @@ interface WorkspaceState {
 
     error: string;
 
-    serviceError: string;
-
-    progress: string;
-
     bBusy: boolean;
 
     bLoading: boolean;
@@ -47,12 +44,6 @@ interface WorkspaceState {
 }
 
 const symbols = ['flow', 'cube', 'feather', 'layers', 'code'];
-
-function activeTask(task: TaskSummary): boolean {
-
-    return    task.status === 'preparing'
-          ||  task.status === 'running';
-}
 
 function sessionTime(iso: string): string {
 
@@ -82,7 +73,6 @@ function emptyOutput(): LiveOutput {
 class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
     public state: WorkspaceState = {
         tasks: [], linked: [], catalog: { entries: [], templates: [] }, output: emptyOutput(),
-        progress: 'wbLoading', serviceError: '',
         sidebar: 'auto', section: '', filter: '', error: '', bBusy: false, bLoading: true, bOnline: false, bLinking: false,
     };
 
@@ -105,7 +95,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
     public componentDidMount(): void {
 
         this.bMounted = true;
-        void this.connect('wbLoading');
+        void this.connect();
     }
 
     public componentWillUnmount(): void {
@@ -121,7 +111,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
     public render(): React.ReactElement {
 
         const { t, sessionId } = this.props;
-        const { bOnline, bLoading, error, serviceError, task, catalog, output, sidebar, section } = this.state;
+        const { bOnline, bLoading, error, task, catalog, output, sidebar, section } = this.state;
         let view: React.ReactNode = null;
         let popup: React.ReactNode = null;
         let title = t('wbTitle');
@@ -134,7 +124,10 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
             if (task.status === 'draft') {
                 view = <div className="wb-content">
                     <div className="wb-page wb-stack">
-                        {sessionId && <small>{t('wbPrivacy')}</small>}
+                        {sessionId && <div className="wb-line">
+                            <button disabled={this.state.bBusy} onClick={this.show.bind(this, 'wbChat')}>{t('wbChat')}</button>
+                            <small className="wb-grow">{t('wbPrivacy')}</small>
+                        </div>}
                         <SettingsPanel {...this.props} onChange={this.reload.bind(this)} />
                         <Launch key={task.id} ref={this.editor} {...props} onCopy={this.copy.bind(this)} />
                     </div>
@@ -144,10 +137,13 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
                 view = <Details key={task.id} {...props} output={output} reload={this.reload.bind(this)} />;
             }
 
-            if (section === 'wbRestart') {
-                popup = this.restartPrompt();
+            if (section === 'wbChat') {
+                popup = <ChatDraft {...this.props} onDraft={this.fromChat.bind(this)} />;
             } else if (section === 'wbTeam') {
-                popup = <Members {...props} output={output} />;
+                popup = <div className="wb-stack">
+                    {sessionId && <NativeViews {...this.props} />}
+                    <Members {...props} output={output} />
+                </div>;
             } else if (section === 'wbBrief') {
                 popup = <div className="wb-requirement">{task.content}</div>;
             } else if (section) {
@@ -170,14 +166,15 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
                             {task && sessionId && <button className="wb-mobile-link" disabled={this.state.bBusy}
                                 onClick={this.openLinks.bind(this)}>{t('wbLink')}</button>}
                             {bOnline && !bLoading && <button className="wb-icon" aria-label={t('wbRefresh')} title={t('wbRefresh')}
-                                onClick={this.refresh.bind(this)}><Icon name="refresh" size={16} /></button>}
+                                onClick={this.reload.bind(this)}><Icon name="refresh" size={16} /></button>}
                             <small role="status" title={this.connectionLabel()} data-online={bOnline && !bLoading}>
                                 <span>{this.connectionLabel()}</span>
                             </small>
-                            {!bLoading && this.serviceControls()}
+                            {!bLoading && !bOnline && <button className="wb-reconnect"
+                                onClick={this.connect.bind(this)}>{t('wbReconnect')}</button>}
                         </div>
                     </header>
-                    {(serviceError || error) && <div className="wb-error wb-offline" role="alert">{serviceError || error}</div>}
+                    {error && <div className="wb-error wb-offline" role="alert">{error}</div>}
                     {view}
                 </div>
                 <dialog className="wb-popup" ref={this.popup} onClose={this.closed.bind(this)} aria-label={section && t(section)}>
@@ -193,74 +190,10 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
         </div>;
     }
 
-    private restartReason(): string {
+    private fromChat(content: string): void {
 
-        const { task, tasks, bBusy, bOnline, bLoading } = this.state;
-        let reason = '';
-
-        if (    bLoading
-            ||  bBusy) {
-            reason = 'wbRestartBusy';
-        } else if (!bOnline) {
-            reason = 'wbOffline';
-        } else if (tasks.some(activeTask)) {
-            reason = 'wbRestartActive';
-        } else if (task) {
-            if (activeTask(task)) {
-                reason = 'wbRestartActive';
-            }
-        }
-
-        return reason;
-    }
-
-    private serviceControls(): React.ReactElement {
-
-        const { t } = this.props;
-        let controls: React.ReactElement;
-
-        if (this.state.bOnline) {
-            const reason = this.restartReason();
-            const title = t(reason || 'wbRestart');
-
-            controls = <span title={title}>
-                <button className="wb-service" aria-label={t('wbRestart')} title={title} disabled={Boolean(reason)}
-                    onClick={this.show.bind(this, 'wbRestart')}>{t('wbRestartShort')}</button>
-            </span>;
-        } else {
-            controls = <>
-                <button className="wb-service wb-primary" title={t('wbStart')} aria-label={t('wbStart')}
-                    onClick={this.connect.bind(this, 'wbStarting')}>{t('wbStartShort')}</button>
-                <button className="wb-service" title={t('wbReconnect')}
-                    onClick={this.connect.bind(this, 'wbLoading')}>{t('wbReconnect')}</button>
-            </>;
-        }
-
-        return controls;
-    }
-
-    private restartPrompt(): React.ReactElement {
-
-        const { t } = this.props;
-        const reason = this.restartReason();
-
-        return <div className="wb-stack">
-            <p>{t('wbRestartWarning')}</p>
-            {reason && <p role="alert">{t(reason)}</p>}
-            <div className="wb-line">
-                <button onClick={this.close.bind(this)}>{t('wbCancel')}</button>
-                <button className="wb-primary" disabled={Boolean(reason)}
-                    onClick={this.confirmRestart.bind(this)}>{t('wbRestartConfirm')}</button>
-            </div>
-        </div>;
-    }
-
-    private confirmRestart(): void {
-
-        if (!this.restartReason()) {
-            this.close();
-            void this.connect('wbRestarting');
-        }
+        this.close();
+        this.copy({ title: '', content, choices: [] });
     }
 
     private tools(task: TaskSnapshot): React.ReactElement {
@@ -329,7 +262,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
         let label = bOnline ? 'wbReady' : 'wbOffline';
 
         if (bLoading) {
-            label = this.state.progress;
+            label = 'wbLoading';
         }
 
         return this.props.t(label);
@@ -475,12 +408,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
         }
     }
 
-    private refresh(): void {
-
-        this.setState({ serviceError: '' }, this.reload);
-    }
-
-    private async connect(progress: string): Promise<void> {
+    private async connect(): Promise<void> {
 
         if (this.bConnecting) {
             return;
@@ -489,22 +417,11 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
         const { api } = this.props;
         this.bConnecting = true;
         this.generation += 1;
-        this.setState({ bLoading: true, progress, error: '', serviceError: '' });
+        this.setState({ bLoading: true, error: '' });
 
         if (this.stop) {
             this.stop();
             this.stop = undefined;
-        }
-
-        try {
-            if (progress === 'wbStarting') {
-                await api.start();
-            } else if (progress === 'wbRestarting') {
-                await api.restart();
-            }
-        } catch (error) {
-            // 重启被拒绝时原服务仍可能在线。保留拒绝原因，单独检查连接。
-            this.setState({ serviceError: describeError(error) });
         }
 
         try {
@@ -553,7 +470,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
                 if (previous) {
                     bRead = previous.sequence !== item.sequence;
 
-                    // 服务重启会清掉内存中的定向对话，任务记录的版本可能不变。
+                    // 插件重载会清掉内存中的定向对话，任务记录的版本可能不变。
                     if ((previous.chattingAgentIds ?? []).length > 0) {
                         bRead = true;
                     }
@@ -666,7 +583,7 @@ class Workspace extends React.Component<WorkbenchProps, WorkspaceState> {
 
         this.setState({ bLoading: false, bOnline: false, error });
 
-        // 手动重连失败也要恢复原任务的监听，让服务稍后上线时能自动刷新。
+        // 手动重连失败也要恢复原任务的监听，让插件稍后恢复时能自动刷新。
         if (this.bMounted) {
             if (!this.stop) {
                 const { task } = this.state;

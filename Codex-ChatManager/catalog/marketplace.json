@@ -1,0 +1,12 @@
+{
+  "name": "codex-hub-local",
+  "interface": { "displayName": "Codex Hub 本地插件" },
+  "plugins": [
+    {
+      "name": "codex-hub",
+      "source": { "source": "local", "path": "./plugins/codex-hub" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

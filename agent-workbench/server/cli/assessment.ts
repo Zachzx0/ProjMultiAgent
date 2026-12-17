@@ -55,7 +55,7 @@ export function requireModel(target: Target, result: CliResult): void {
     }
 }
 
-export function parseObject(text: string): Record<string, unknown> {
+export function parseObject(text: string, invalidJsonHint = ''): Record<string, unknown> {
 
     const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
     let data: unknown;
@@ -63,7 +63,7 @@ export function parseObject(text: string): Record<string, unknown> {
     try {
         data = JSON.parse(cleaned);
     } catch {
-        throw new Problem(422, 'CLI 未返回有效的 JSON 结果。');
+        throw new Problem(422, 'CLI 未返回有效的 JSON 结果。' + invalidJsonHint);
     }
 
     if (typeof data !== 'object' || data === null) {
@@ -116,6 +116,10 @@ export async function verifyTarget(
         requireModel(target, result);
         verification.bPassed = true;
         verification.message = '真实调用通过，已核对返回的模型和校验码。';
+
+        if (target.config.source) {
+            verification.message = '已核对宿主绑定的服务商、模型及随机校验码。宿主不提供上游模型回显，续接由工作台补齐材料。';
+        }
     } catch (error) {
         signal.throwIfAborted();
         verification.message = failureMessage(error);

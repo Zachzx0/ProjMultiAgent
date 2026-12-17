@@ -4,6 +4,7 @@ import {
     type CliProposal, type CliReceipt,
 } from '@workbench/cli';
 import type { WorkbenchProps } from '../api';
+import { managedModel } from '../workspace/team';
 import { Confirm, errorMessage } from './common';
 
 interface ModelProps extends WorkbenchProps {
@@ -45,6 +46,10 @@ function modelOptions(entries: CliEntry[]): Map<string, Option> {
     const options = new Map<string, Option>();
 
     for (const { config } of entries) {
+        if (managedModel(config)) {
+            continue;
+        }
+
         for (const item of config.models) {
             const choice = chooseModel(config, item);
             const label = describeAgent(config, item);

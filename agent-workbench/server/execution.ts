@@ -1,6 +1,8 @@
 import { setImmediate } from 'node:timers/promises';
 import type { CliBinding } from '../shared/cli.js';
 import { canRetryFresh, type ChatMessage, type Execution, type TaskSnapshot } from '../shared/contracts.js';
+import { reviewFields, taskReviewKinds } from '../shared/reviews.js';
+import { readReviewModes } from './input.js';
 import { failureMessage } from './cli/assessment.js';
 import type { CliService } from './cli/service.js';
 import { SampleDirectory } from './cli/workspace.js';
@@ -9,14 +11,19 @@ import { Problem } from './problem.js';
 import { alreadyApplied, applyChanges, checkRepairPaths, matchesWrites, projectDirectory, recordWrites } from './project.js';
 import type { WorkbenchStore } from './store.js';
 import { performTurn } from './turn.js';
-import { advanceReview, checkpoint, decide, dispatchMessage, initialExecution, isReview, pendingMembers } from './workflow.js';
+import { TaskAcp } from './cli/acp.js';
+import { checkProjectTeam } from './cli/host.js';
+import type { AuthorReceipt } from './materials.js';
+import {
+    advanceReview, checkpoint, decide, dispatchMessage, finishExecution, initialExecution, isReview, setTaskReviewMode, stageTitle
+} from './workflow.js';
 import { runProjectScript } from './cli/process.js';
 import { ExecutionOutput } from './output.js';
 import { prepareBaseline } from './versioning.js';
 import { beginRepair, checkLabel, confirmScripts, prepareChecks, projectStep } from './checks.js';
 import { profileDigest, runProfileCommand } from './profiles.js';
 import { cliLimits } from '../shared/timeouts.js';
-import { agentKey, maxParallelMembers } from '../shared/agents.js';
+import { agentKey, executorMembers, maxParallelMembers, roleName, scheduledTurns } from '../shared/agents.js';
 import type { TeamChange } from './team.js';
 
 interface Environment {
@@ -39,9 +46,44 @@ interface Step {
     messages: ChatMessage[];
 }
 
+interface LeadDecision {
+    controller: AbortController;
+
+    signal: AbortSignal;
+
+    release: PromiseWithResolvers<void>;
+}
+
 function sameMember(key: string, binding: CliBinding): boolean {
 
     return agentKey(binding) === key;
+}
+
+function checkWorkSession(task: TaskSnapshot, message: ChatMessage, bIndependent: boolean): void {
+
+    if (message.sessionId) {
+        for (const event of task.events) {
+            for (const previous of event.messages ?? []) {
+                if (previous.sessionId !== message.sessionId) {
+                    continue;
+                }
+
+                if (previous.requestId) {
+                    throw new Problem(422, '工作调用误用了对话会话，请检查新会话参数。');
+                }
+
+                if (previous.agentId) {
+                    if (previous.agentId !== message.agentId) {
+                        throw new Problem(422, '不同任务成员返回了相同会话编号，请检查独立会话参数。');
+                    }
+                }
+
+                if (bIndependent) {
+                    throw new Problem(422, '独立执行或复审复用了历史会话，请检查新会话参数。');
+                }
+            }
+        }
+    }
 }
 
 export interface Job {
@@ -63,7 +105,18 @@ export function prepareExecution(fields: Record<string, unknown>, savedRoot: str
         }
     }
 
-    const state = initialExecution(path, store.readSettings());
+    const settings = store.readSettings();
+    const overrides = readReviewModes(fields);
+
+    for (const kind of taskReviewKinds(path)) {
+        const { mode } = reviewFields[kind];
+
+        if (overrides[mode] !== undefined) {
+            settings[mode] = overrides[mode];
+        }
+    }
+
+    const state = initialExecution(path, settings);
     state.bBuild = fields.bBuild === true;
     state.bTest = fields.bTest === true;
 
@@ -115,9 +168,17 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
         }
 
         state = prepared ?? prepareExecution(fields, env.savedRoot, env.store);
+
+        if (state.directory) {
+            checkProjectTeam(task.bindings ?? []);
+        }
+
+        state.startedAt = Date.now();
         const scope = state.directory ? '经复审或人工采纳后写入 ' + state.directory : '本次仅在会话中交付成果。';
         messages.push({ role: 'dispatch', text: '启动任务。' + scope });
     } else if (    action === 'resume'
+               ||  action === 'resume_continuous'
+               ||  action === 'resume_limited'
                ||  action === 'retry_fresh') {
         if (    task.status !== 'execution_failed'
             &&  task.status !== 'execution_interrupted') {
@@ -133,6 +194,8 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
 
             state.authorSession = '';
             messages.push({ role: 'user', text: '用新会话重试当前主办步骤。' });
+        } else if (action !== 'resume') {
+            setTaskReviewMode(state, action === 'resume_continuous', messages);
         }
     } else if (action === 'confirm_checks') {
         state = checkpoint(task);
@@ -160,6 +223,8 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
         }
 
         state.stage = 'code';
+        delete state.assignments;
+        delete state.contributions;
 
         if (!state.appliedFiles) {
             delete state.gitBase;
@@ -190,7 +255,13 @@ function commandStep(task: TaskSnapshot, fields: Record<string, unknown>, env: E
 export class TaskExecution implements Job {
     public readonly output: ExecutionOutput;
 
+    private readonly acp: TaskAcp;
+
+    private authorReceipt?: AuthorReceipt;
+
     private revision = new AbortController();
+
+    private decision?: LeadDecision;
 
     private readonly controller = new AbortController();
 
@@ -216,6 +287,7 @@ export class TaskExecution implements Job {
     ) {
 
         this.output = new ExecutionOutput(task.id);
+        this.acp = new TaskAcp(task, env.cli.bCodeBuddyAcp);
         this.signal = AbortSignal.any([this.controller.signal, env.lifetime]);
         this.team = task.bindings ?? [];
 
@@ -254,12 +326,45 @@ export class TaskExecution implements Job {
         }
     }
 
+    public beginLeadDecision(): AbortSignal {
+
+        this.checkRunning(this.task.sequence);
+
+        if (this.decision) {
+            throw new Problem(409, '主 Agent 正在处理上一条消息。');
+        }
+
+        const controller = new AbortController();
+        const signal = AbortSignal.any([this.signal, this.revision.signal, controller.signal]);
+        const release = Promise.withResolvers<void>();
+        this.decision = { controller, signal, release };
+        signal.addEventListener('abort', this.endLeadDecision.bind(this, signal), { once: true });
+
+        return signal;
+    }
+
+    public endLeadDecision(signal: AbortSignal): void {
+
+        const decision = this.decision;
+
+        if (decision) {
+            if (decision.signal === signal) {
+                delete this.decision;
+                decision.release.resolve();
+            }
+        }
+    }
+
     public synchronize(snapshot: TaskSnapshot, change?: TeamChange): void {
 
         this.task = snapshot;
         let bReset = false;
 
         if (change) {
+            if (this.decision) {
+                this.decision.controller.abort();
+            }
+
             this.team = change.update.bindings;
             bReset = change.bReset;
 
@@ -294,7 +399,7 @@ export class TaskExecution implements Job {
         return this.task;
     }
 
-    public instruct(sequence: number, text: string): TaskSnapshot {
+    public instruct(sequence: number, text: string, reply?: ChatMessage, context = ''): TaskSnapshot {
 
         this.checkRunning(sequence);
         const previous = checkpoint(this.task);
@@ -303,13 +408,24 @@ export class TaskExecution implements Job {
             throw new Problem(409, '项目已进入写入或检查阶段，不能追加需求。');
         }
 
-        const instructions = [...(previous.instructions ?? []), text];
+        const instructions = [...(previous.instructions ?? [])];
+
+        if (previous.feedback) {
+            instructions.push(previous.feedback);
+        }
+
+        if (context) {
+            instructions.push(context);
+        }
+
+        instructions.push(text);
 
         if (instructions.join('\n').length > 50000) {
             throw new Problem(400, '追加需求累计超过 50,000 字，请整理后重新提交。');
         }
 
         const state = initialExecution(previous.directory, previous.settings);
+        state.startedAt = previous.startedAt;
         state.instructions = instructions;
         state.memberInstructions = previous.memberInstructions;
         state.bBuild = previous.bBuild;
@@ -321,10 +437,12 @@ export class TaskExecution implements Job {
         state.repairLog = previous.repairLog;
         state.appliedFiles = previous.appliedFiles;
         state.gitBase = previous.gitBase;
-        const messages = [{ role: 'user', text: '追加需求\n' + text }, { role: 'system', text: '已停止旧版本派工，按最新要求重新制定方案。' }];
+        const first = reply ?? { role: 'user', text: '追加需求\n' + text };
+        const messages = [first, { role: 'system', text: '已停止旧版本派工，按最新要求重新制定方案。' }];
 
         // 先持久化新版本，再取消旧调用。旧调用退出前不会启动下一轮。
         this.commit({ state, status: 'running', messages });
+        delete this.authorReceipt;
         this.revision.abort();
         this.revision = new AbortController();
 
@@ -357,6 +475,10 @@ export class TaskExecution implements Job {
         if (execution) {
             if (isReview(state)) {
                 bClear = execution.stage !== state.stage;
+            } else if (state.stage === 'code') {
+                if (state.assignments) {
+                    bClear = !execution.assignments;
+                }
             }
         }
 
@@ -410,7 +532,7 @@ export class TaskExecution implements Job {
         } else if (bTest) {
             state.stage = 'test';
         } else {
-            state.stage = 'done';
+            finishExecution(state);
             state.message = '项目执行完成，已写入 ' + state.changes.length + ' 项修改。';
 
             if (state.repairRound) {
@@ -539,10 +661,12 @@ export class TaskExecution implements Job {
         const limits = cliLimits(state.stage, state.settings.timeouts);
         let saveSession;
 
-        if (!isReview(state)) {
-            if (state.directory) {
-                if (binding.config.resumeArgs.includes('{session}')) {
-                    saveSession = this.saveSession.bind(this, signal);
+        if (member === 0) {
+            if (!isReview(state)) {
+                if (state.directory) {
+                    if (binding.config.resumeArgs.includes('{session}')) {
+                        saveSession = this.saveSession.bind(this, signal);
+                    }
                 }
             }
         }
@@ -550,13 +674,44 @@ export class TaskExecution implements Job {
         using preview = this.output.model(member, binding, signal, limits, saveSession);
         const onOutput = preview.collect.bind(preview);
         const monitoring = preview.monitoring();
+        let previous;
+
+        if (member === 0) {
+            if (!isReview(state)) {
+                // 在途调用可能在外部会话留下未提交的内容，失败或取消后不能复用旧回执。
+                previous = this.authorReceipt;
+                delete this.authorReceipt;
+            }
+        }
+
         const result = await performTurn({
-            state, requirement: this.task, binding, member, onOutput, savedRoot, cwd, limits: monitoring
+            state, requirement: this.task, team: this.team, binding, member, onOutput, savedRoot, cwd, limits: monitoring,
+            previous, acp: this.acp
         }, signal);
         signal.throwIfAborted();
-        cli.checkBinding(binding);
 
+        // 让在途工作继续。判定变更意图前，暂不结束复审，避免旧版抢先写入或进入人工采纳。
         if (result.review) {
+            while (this.decision) {
+                await this.decision.release.promise;
+                signal.throwIfAborted();
+            }
+        }
+
+        cli.checkBinding(binding);
+        const bIndependent = result.review !== undefined || result.contribution !== undefined;
+        checkWorkSession(this.task, result.message, bIndependent);
+
+        if (result.contribution) {
+            const latest = checkpoint(this.task);
+
+            if (!latest.contributions) {
+                throw new Problem(409, '当前执行分工已失效。');
+            }
+
+            latest.contributions.push(result.contribution);
+            this.commit({ state: latest, status: 'running', messages: [result.message] });
+        } else if (result.review) {
             // 同一版本并发读取。回执合并到最近提交的快照，不能用派工时的副本覆盖其他成员。
             const latest = checkpoint(this.task);
             const index = this.team.findIndex(sameMember.bind(null, agentKey(original)));
@@ -566,12 +721,13 @@ export class TaskExecution implements Job {
             }
 
             result.review.member = index;
-            const status = advanceReview(latest, result.review, this.team.length);
+            const status = advanceReview(latest, result.review, this.team.length, executorMembers(this.team).length);
             this.commit({ state: latest, status, messages: [result.message] });
         } else {
             // 起草期间允许调整尚未开始工作的复审员。
             state.memberInstructions = checkpoint(this.task).memberInstructions;
             this.commit({ state, status: 'running', messages: [result.message] });
+            this.authorReceipt = result.receipt;
         }
     }
 
@@ -598,7 +754,7 @@ export class TaskExecution implements Job {
 
     private schedule(state: Execution, cwd: string, signal: AbortSignal): void {
 
-        const members = isReview(state) ? pendingMembers(state, this.team.length) : [0];
+        const members = scheduledTurns(state, this.team);
 
         if (!members.length) {
             throw new Problem(409, '没有可复审当前版本的成员。');
@@ -650,9 +806,27 @@ export class TaskExecution implements Job {
 
         signal.throwIfAborted();
 
-        for (const error of this.failures.values()) {
-            throw error;
+        if (this.failures.size) {
+            throw new Problem(422, this.describeFailures(state));
         }
+    }
+
+    private describeFailures(state: Execution): string {
+
+        const lines = [stageTitle(state) + ' · 第 ' + state.round + ' 轮'];
+
+        // 并发调用结束的先后顺序不固定，按本轮成员顺序展示每一条已脱敏的原因。
+        for (const [index, binding] of this.team.entries()) {
+            const key = agentKey(binding);
+
+            if (this.failures.has(key)) {
+                const member = roleName(index, binding) + ' · ' + binding.verification.model;
+                const reason = failureMessage(this.failures.get(key));
+                lines.push(member + '　' + reason);
+            }
+        }
+
+        return lines.join('\n');
     }
 
     private async step(cwd: string): Promise<void> {
@@ -683,6 +857,9 @@ export class TaskExecution implements Job {
 
         try {
             await using folder = new SampleDirectory('execution');
+            await using connections = this.acp;
+            // 持有到整个任务结束，在临时目录之前释放各成员连接。
+            void connections;
             const cwd = checkpoint(this.task).directory || folder.path;
 
             while (this.task.status === 'running') {

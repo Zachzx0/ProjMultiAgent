@@ -10,19 +10,39 @@ import { createWorkbenchServer } from '../server/http.js';
 import { WorkbenchStore } from '../server/store.js';
 import { agentKey } from '../shared/agents.js';
 import { chooseModel, type CliChoice } from '../shared/cli.js';
-import type { LiveOutput, TaskSnapshot } from '../shared/contracts.js';
+import { canRetryFresh, type LiveOutput, type TaskSnapshot } from '../shared/contracts.js';
 import { memberStates } from '../shared/member-status.js';
 import { cliLimits, defaultTimeouts } from '../shared/timeouts.js';
 
 const prefix = join(tmpdir(), 'workbench execution ');
 const draft = { title: '工作流', content: '按要求交付结果' };
 const script = String.raw`
-const { appendFileSync, existsSync, readFileSync } = require('node:fs');
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
+const { randomUUID } = require('node:crypto');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const marker = join(__dirname, 'pause');
 const bStream = existsSync(join(__dirname, 'stream'));
 const authorId = '019abcde-0123-7456-8abc-123456789abc';
+
+function assignmentFor(executor) {
+
+    return { member: executor.member, task: '处理子任务 ' + executor.member };
+}
+
+function memberIndex(contribution) {
+
+    return contribution.member;
+}
+
+function waitForFile(path, model, session, result) {
+
+    if (existsSync(path)) {
+        setTimeout(waitForFile, 20, path, model, session, result);
+    } else {
+        respond(model, session, result);
+    }
+}
 
 function respond(model, sessionId, text) {
 
@@ -40,17 +60,63 @@ function respond(model, sessionId, text) {
 function perform(model, input) {
 
     const { stage, round, proof, title, reviews, feedback } = input;
-    const session = args[3] ?? model + '-' + stage;
-    const record = { stage, round, model, args, cwd: process.cwd(), reviews, feedback, memberInstructions: input.memberInstructions };
+    let session = args[3] ?? model + '-' + stage;
+
+    if (stage === 'plan_review' || stage === 'code_review') {
+        session += '-' + randomUUID();
+
+        if (title === '复用复审会话') {
+            if (model === 'beta') {
+                session = model + '-shared-review';
+            }
+        }
+    }
+
+    const record = {
+        stage, round, model, args, cwd: process.cwd(), reviews, feedback, memberInstructions: input.memberInstructions,
+        duty: input.duty, assignment: input.assignment, contributions: input.contributions, instructions: input.instructions,
+        question: input.question, canAdjust: input.canAdjust, history: input.history,
+        reuse: input.reuse, bFull: typeof input.requirement === 'string'
+    };
     appendFileSync(join(__dirname, 'calls'), JSON.stringify(record) + '\n');
 
     const reply = { proof };
+
+    if (proof) {
+        const memo = join(__dirname, session + '.receipt');
+
+        if (input.reuse) {
+            reply.previousProof = title === '上下文丢失' ? '' : readFileSync(memo, 'utf8');
+        }
+
+        writeFileSync(memo, proof);
+    }
 
     if (stage === 'plan') {
         reply.plan = '方案 ' + round;
     } else if (stage === 'code') {
         reply.result = '成果 ' + round;
         reply.changes = [{ path: 'src/demo.txt', before: 'old', after: 'new' + round }];
+
+        if (reply.previousProof === '') {
+            reply.changes[0].after = '不应采纳';
+        }
+
+        if (input.duty === 'delegate') {
+            reply.assignments = input.executors.map(assignmentFor);
+
+            if (title === '无效分工') {
+                reply.assignments[0].member = 0;
+            }
+        } else if (input.duty === 'execute') {
+            reply.result = model + ' 已完成 ' + input.assignment;
+            reply.changes[0].after = model;
+        } else if (input.duty === 'integrate') {
+            const members = input.contributions.map(memberIndex).sort();
+            reply.changes[0].after = '整合' + members.join(',');
+        } else if (input.instructions.length) {
+            reply.changes[0].after = input.instructions.at(-1);
+        }
 
         if (title === '文件整理') {
             reply.changes = [
@@ -79,16 +145,64 @@ function perform(model, input) {
         }
     }
 
-    if (typeof input.question === 'string') {
+    if (input.canAdjust !== undefined) {
+        const question = input.question;
+        let action = 'answer';
+
+        if (question === '改成离线模式') {
+            action = 'adjust';
+        } else if (question === '换个方式呢') {
+            action = 'clarify';
+        }
+
+        const answer = JSON.stringify({ action, answer: action + ' / ' + question });
+        waitForFile(marker + '.lead', model, model + '-talk-' + input.history.length, answer);
+    } else if (typeof input.question === 'string') {
         respond(model, model + '-chat', input.member + ' / ' + input.question);
+    } else if (input.duty === 'execute') {
+        if (title === '重试分工提案') {
+            let text = '只供核对的说明。\n\n' + JSON.stringify(reply);
+
+            if (model === 'delta') {
+                if (existsSync(marker)) {
+                    text += '\n' + JSON.stringify(reply);
+                }
+            }
+
+            respond(model, session, text);
+        } else if (model === 'beta') {
+            waitForFile(marker, model, session, JSON.stringify(reply));
+        } else {
+            respond(model, session, JSON.stringify(reply));
+        }
+    } else if (title === '消息与写入') {
+        let bPending = false;
+
+        if (stage === 'code_review') {
+            bPending = model === 'beta';
+        }
+
+        if (bPending) {
+            waitForFile(marker, model, session, JSON.stringify(reply));
+        } else {
+            respond(model, session, JSON.stringify(reply));
+        }
     } else if (bPausePlan) {
         console.error(JSON.stringify({ type: 'thread.started', thread_id: '019abcde-0123-7456-8abc-123456789aaa' }));
         process.stdout.write('{"type":"thread.started","thread_id":"');
         setTimeout(console.log, 60, authorId + '"}');
         setTimeout(process.exit, 30000, 1);
     } else if (stage === 'code_review') {
-        if (model === 'gamma') {
-            respond(model, session, JSON.stringify(reply));
+        if (title === '两人复审失败') {
+            if (model === 'beta') {
+                respond(model, session, 'private-response');
+            } else {
+                respond(model, session, JSON.stringify({ ...reply, proof: 'private-proof' }));
+            }
+        } else if (title === '复用执行会话') {
+            respond(model, 'beta-code', JSON.stringify(reply));
+        } else if (model === 'gamma') {
+            waitForFile(marker + '.review', model, session, JSON.stringify(reply));
         } else if (existsSync(marker)) {
             setTimeout(process.exit, 30000, 1);
         } else if (title === '模型错误') {
@@ -124,9 +238,29 @@ if (args[0] === '--version') {
 `;
 
 interface Call {
+    reuse?: string[];
+
+    bFull: boolean;
+
+    duty?: string;
+
+    assignment?: string;
+
+    contributions?: object[];
+
+    instructions?: string[];
+
+    question?: string;
+
+    canAdjust?: boolean;
+
+    history?: object[];
+
     memberInstructions?: string[];
 
     stage: string;
+
+    round: number;
 
     model: string;
 
@@ -156,7 +290,7 @@ class Fixture {
 
     private origin = '';
 
-    public constructor(root: string, bArgument = false, bStream = false) {
+    public constructor(root: string, bArgument = false, bStream = false, bLargeTeam = false) {
 
         this.saved = join(root, 'Saved');
         this.store = new WorkbenchStore(this.saved);
@@ -182,6 +316,7 @@ class Fixture {
             writeFileSync(join(folder, 'stream'), '');
         }
 
+        const additional = bLargeTeam ? [{ provider: 'mock', model: 'delta' }, { provider: 'mock', model: 'epsilon' }] : [];
         const { config } = new CliRegistry(this.saved).save({
             id: '', revision: 0, name: '模拟执行', template: 'custom', format, executable,
             versionArgs: ['--version'], helpArgs: ['--help'], runArgs: ['--model', '{model}', ...prompt],
@@ -189,7 +324,8 @@ class Fixture {
             models: [
                 { provider: 'mock', model: 'alpha', agentName: '主办' },
                 { provider: 'mock', model: 'beta' },
-                { provider: 'mock', model: 'gamma' }
+                { provider: 'mock', model: 'gamma' },
+                ...additional
             ]
         });
         this.choices = config.models.map(chooseModel.bind(null, config));
@@ -332,6 +468,47 @@ async function reviseBothStages(): Promise<void> {
     assert.deepEqual(new WorkbenchStore(fixture.saved).get(task.id), task);
 }
 
+async function resumeMaterials(bLost: boolean): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path, bLost);
+    await using server = await fixture.start();
+    const title = bLost ? '上下文丢失' : '连续执行';
+    const pending = await fixture.post('', {
+        title, content: '长文执行需求。'.repeat(500), choices: fixture.choices.slice(0, 2),
+        bExecute: true, directory: fixture.directory
+    }, 201);
+    const done = await fixture.wait(pending.id, 'completed');
+    const calls = fixture.calls();
+    assert.equal(calls.length, bLost ? 5 : 4);
+    assert.ok(done.execution);
+    assert.ok(done.execution.startedAt);
+    assert.ok(done.execution.durationMs);
+    assert.deepEqual(calls[2].reuse, ['requirement', 'plan']);
+    assert.equal(calls[2].bFull, false);
+    assert.equal(calls[1].bFull, true);
+    assert.equal(calls[calls.length - 1].bFull, true);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'new1');
+
+    if (bLost) {
+        assert.equal(calls[3].bFull, true);
+        assert.equal(calls[3].args.includes('--resume'), false);
+    }
+
+    const recorded = [];
+
+    for (const event of done.events) {
+        for (const message of event.messages ?? []) {
+            recorded.push(...(message.calls ?? []));
+        }
+    }
+
+    assert.equal(recorded.length, calls.length);
+    assert.equal(recorded[2].bDelta, true);
+    assert.ok(recorded[2].materialBytes < recorded[0].materialBytes);
+    assert.doesNotMatch(JSON.stringify(done), /previousProof|不应采纳/);
+}
+
 async function decideAtLimit(): Promise<void> {
 
     using root = mkdtempDisposableSync(prefix);
@@ -359,6 +536,82 @@ async function decideAtLimit(): Promise<void> {
     await fixture.wait(code.id, 'completed');
     assert.equal(readFileSync(fixture.file, 'utf8'), 'new1');
     assert.equal(fixture.calls().length, 9);
+}
+
+async function continuePastLimit(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    const saved = { planReviewLimit: 1, codeReviewLimit: 1, bContinuousPlanReview: true, bContinuousResultReview: true };
+    fixture.store.saveSettings(saved);
+    await using server = await fixture.start();
+    const pending = await fixture.submit('退回');
+    const path = '/' + pending.id + '/execute';
+    const code = await fixture.wait(pending.id, 'awaiting_review');
+    assert.ok(code.execution);
+    assert.equal(code.execution.stage, 'code_review');
+    assert.match(code.execution.message, /代码复审达到上限/);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+    assertRounds(fixture.calls(), ['plan', 'plan', 'code']);
+
+    const command = { action: 'continue_review', expectedSequence: code.sequence };
+    const next = await fixture.post(path, command);
+    assert.ok(next.execution);
+    assert.equal(next.execution.stage, 'code');
+    assert.equal(next.execution.round, 2);
+    assert.deepEqual(next.execution.reviews, code.execution.reviews);
+    await fixture.post(path, command, 409);
+    const done = await fixture.wait(code.id, 'completed');
+    assert.ok(done.execution);
+    assert.deepEqual(done.execution.settings, { ...saved, bContinuousCodeReview: true });
+    assert.deepEqual(new WorkbenchStore(fixture.saved).get(code.id), done);
+    assert.deepEqual(fixture.store.readSettings(), saved);
+    const calls = fixture.calls();
+    assertRounds(calls, ['plan', 'plan', 'code', 'code']);
+    assert.equal(calls[9].reviews.length, 2);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'new2');
+}
+
+async function switchPausedReviewMode(bEnable: boolean): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    const settings = { planReviewLimit: 1, codeReviewLimit: 1, bContinuousPlanReview: true, bContinuousCodeReview: !bEnable };
+    fixture.store.saveSettings(settings);
+    await using server = await fixture.start();
+    writeFileSync(fixture.pause, '');
+    const pending = await fixture.submit('退回');
+    const base = '/' + pending.id;
+    const deadline = Date.now() + 15000;
+    let task = await fixture.wait(pending.id, 'running', 9);
+    assert.ok(task.execution);
+
+    while (!task.execution.reviews.length) {
+        assert.ok(Date.now() < deadline);
+        await delay(30);
+        task = fixture.store.get(pending.id);
+        assert.ok(task.execution);
+    }
+
+    assert.equal(task.execution.stage, 'code_review');
+    const stopped = await fixture.post(base + '/interrupt', { expectedSequence: task.sequence, confirmed: true });
+    assert.equal(stopped.status, 'execution_interrupted');
+    assert.ok(stopped.execution);
+    assert.deepEqual(stopped.execution.settings, settings);
+    const resume = { expectedSequence: stopped.sequence, action: bEnable ? 'resume_continuous' : 'resume_limited' };
+    const path = base + '/execute';
+    const same = bEnable ? 'resume_limited' : 'resume_continuous';
+    await fixture.post(path, { ...resume, action: same }, 409);
+    await fixture.post(path, { ...resume, action: 'continue_review' }, 409);
+    unlinkSync(fixture.pause);
+    await fixture.post(path, resume);
+    const next = await fixture.wait(task.id, bEnable ? 'completed' : 'awaiting_review', 10);
+    assert.ok(next.execution);
+    assert.equal(next.execution.round, bEnable ? 2 : 1);
+    assert.deepEqual(next.execution.settings, { ...settings, bContinuousCodeReview: bEnable });
+    assert.deepEqual(fixture.store.readSettings(), settings);
+    assert.equal(identify(fixture.calls()[9]), 'beta/code_review');
+    assert.equal(readFileSync(fixture.file, 'utf8'), bEnable ? 'new2' : 'old');
 }
 
 async function interruptAndResume(): Promise<void> {
@@ -432,6 +685,112 @@ async function waitForPeer(fixture: Fixture): Promise<TaskSnapshot> {
     assert.equal(memberStates(task, output)[2].status, 'idle');
 
     return task;
+}
+
+async function switchReadyRole(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const pending = await fixture.post('', { ...draft, choices: fixture.choices }, 201);
+    const ready = await fixture.wait(pending.id, 'ready');
+    assert.ok(ready.bindings);
+    assert.ok(ready.choices);
+    const path = '/' + ready.id + '/agents';
+    const command = { expectedSequence: ready.sequence, action: 'role', member: 1, bExecutor: true, confirmed: true };
+
+    await fixture.post(path, { ...command, member: 0 }, 400);
+    await fixture.post(path, { ...command, bExecutor: 'true' }, 400);
+    await fixture.post(path, { ...command, bExecutor: undefined }, 400);
+    await fixture.post(path, { ...command, confirmed: false }, 400);
+    assert.deepEqual(fixture.store.get(ready.id), ready);
+
+    const changed = await fixture.post(path, command);
+    assert.equal(changed.status, 'ready');
+    assert.equal(changed.execution, undefined);
+    assert.deepEqual(changed.bindings, [
+        ready.bindings[0], { ...ready.bindings[1], bExecutor: true }, ready.bindings[2]
+    ]);
+    assert.deepEqual(changed.choices, [
+        ready.choices[0], { ...ready.choices[1], bExecutor: true }, ready.choices[2]
+    ]);
+
+    await fixture.post(path, { ...command, bExecutor: false }, 409);
+    const restored = await fixture.post(path, { ...command, expectedSequence: changed.sequence, bExecutor: false });
+    assert.equal(restored.status, 'ready');
+    assert.equal(restored.execution, undefined);
+    assert.deepEqual(restored.bindings, ready.bindings);
+    assert.deepEqual(restored.choices, ready.choices);
+    assert.deepEqual(fixture.calls(), []);
+}
+
+async function switchDuringCodeReview(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const task = await waitForPeer(fixture);
+    const path = '/' + task.id + '/agents';
+    const command = { expectedSequence: task.sequence, action: 'role', member: 1, bExecutor: true, confirmed: true };
+    const reviewMarker = fixture.pause + '.review';
+    writeFileSync(reviewMarker, '');
+
+    const changed = await fixture.post(path, command);
+    assert.ok(changed.execution);
+    assert.equal(changed.execution.stage, 'code');
+    assert.deepEqual(changed.execution.reviews, []);
+    assert.deepEqual(changed.execution.changes, []);
+    unlinkSync(fixture.pause);
+
+    const reviewing = await fixture.wait(task.id, 'running', 10);
+    assert.ok(reviewing.execution);
+    assert.equal(reviewing.execution.stage, 'code_review');
+    assert.deepEqual(reviewing.execution.reviews, []);
+    assert.equal(reviewing.execution.changes[0].after, '整合1');
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+    const calls = fixture.calls().slice(6);
+    assert.deepEqual(calls.map(identify), ['alpha/code', 'beta/code', 'alpha/code', 'gamma/code_review']);
+    assert.equal(calls[0].duty, 'delegate');
+    assert.equal(calls[1].duty, 'execute');
+    assert.equal(calls[2].duty, 'integrate');
+
+    unlinkSync(reviewMarker);
+    const done = await fixture.wait(task.id, 'completed');
+    assert.equal(readFileSync(fixture.file, 'utf8'), '整合1');
+    await fixture.post(path, { ...command, expectedSequence: done.sequence, bExecutor: false }, 409);
+}
+
+async function switchAfterSelfReview(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    fixture.store.saveSettings({ planReviewLimit: 1, codeReviewLimit: 1 });
+    await using server = await fixture.start();
+
+    // beta 在首轮退回方案，保留主办自审回执，等待用户处理。
+    const choices = [fixture.choices[1], { ...fixture.choices[2], bExecutor: true }];
+    const pending = await fixture.post('', {
+        ...draft, title: '退回', choices, bExecute: true, directory: fixture.directory
+    }, 201);
+    const paused = await fixture.wait(pending.id, 'awaiting_review');
+    assert.ok(paused.execution);
+    assert.equal(paused.execution.stage, 'plan_review');
+    assert.equal(paused.execution.reviews[0].member, 0);
+
+    const base = '/' + paused.id;
+    const command = { expectedSequence: paused.sequence, action: 'role', member: 1, bExecutor: false, confirmed: true };
+    const changed = await fixture.post(base + '/agents', command);
+    assert.equal(changed.status, 'execution_interrupted');
+    assert.ok(changed.execution);
+    assert.equal(changed.execution.stage, 'plan_review');
+    assert.deepEqual(changed.execution.reviews, []);
+    assert.deepEqual(fixture.calls().map(identify), ['beta/plan', 'beta/plan_review']);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+
+    await fixture.post(base + '/execute', { expectedSequence: changed.sequence, action: 'resume' });
+    await fixture.wait(paused.id, 'completed');
+    assert.deepEqual(fixture.calls().slice(2).map(identify), ['gamma/plan_review', 'beta/code', 'gamma/code_review']);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'new1');
 }
 
 async function replaceReviewer(): Promise<void> {
@@ -637,7 +996,7 @@ async function validateReceipts(): Promise<void> {
     await fixture.post('', { ...submission, directory: fixture.saved }, 400);
     assert.equal(fixture.store.list().length, 0);
 
-    const failures = new Map([['错版', /回执/], ['模型错误', /实际模型/], ['串话', /主办会话/]]);
+    const failures = new Map([['错版', /回执/], ['模型错误', /实际模型/], ['串话', /主办会话/], ['复用复审会话', /历史会话/]]);
 
     for (const [title, message] of failures) {
         const pending = await fixture.submit(title);
@@ -652,6 +1011,27 @@ async function validateReceipts(): Promise<void> {
         assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
     }
 }
+
+async function identifyFailedReviewers(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const pending = await fixture.submit('两人复审失败');
+    const failed = await fixture.wait(pending.id, 'execution_failed');
+    assert.ok(failed.execution);
+    const { message, failedAgentIds } = failed.execution;
+    assert.ok(failedAgentIds);
+    assert.equal(failedAgentIds.length, 2);
+    assert.match(message, /代码复审 · 第 1 轮/);
+    assert.match(message, /复审1 · beta[^\n]*JSON/);
+    assert.match(message, /复审2 · gamma[^\n]*回执/);
+    assert.ok(message.indexOf('beta') < message.indexOf('gamma'));
+    assert.doesNotMatch(message, /private-response|private-proof/);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+}
+
+test('并发复审失败时按成员顺序显示每个原因，隐藏回复和校验码', identifyFailedReviewers);
 
 async function fileHandoff(): Promise<void> {
 
@@ -779,12 +1159,255 @@ async function resumeStreamingAuthor(bFresh: boolean): Promise<void> {
     }
 }
 
+function modelOf(call: Call): string {
+
+    return call.model;
+}
+
+async function delegateAndIntegrate(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path, false, false, true);
+    await using server = await fixture.start();
+    fixture.choices[1].bExecutor = true;
+    fixture.choices[3].bExecutor = true;
+    writeFileSync(fixture.pause, '');
+    const pending = await fixture.submit('分工');
+    const id = pending.id;
+    let task = await fixture.wait(id, 'running', 6);
+    const deadline = Date.now() + 10000;
+    assert.ok(task.execution);
+
+    while (!(task.execution.contributions ?? []).length) {
+        assert.ok(Date.now() < deadline, '没有收到独立执行结果');
+        await delay(30);
+        task = fixture.store.get(id);
+        assert.ok(task.execution);
+    }
+
+    assert.deepEqual(task.execution.assignments, [
+        { member: 1, task: '处理子任务 1' }, { member: 3, task: '处理子任务 3' }
+    ]);
+    assert.ok(task.execution.contributions);
+    assert.equal(task.execution.contributions[0].member, 3);
+    const receipt = { provider: 'mock', model: 'delta', transport: 'cli' };
+    assert.deepEqual(task.execution.contributions[0].receipt, receipt);
+    assert.equal(memberStates(task)[1].status, 'busy');
+    assert.equal(memberStates(task)[3].status, 'idle');
+    const interrupted = await fixture.post('/' + id + '/interrupt', { expectedSequence: task.sequence, confirmed: true });
+    assert.equal(canRetryFresh(interrupted), false);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+    unlinkSync(fixture.pause);
+    await fixture.post('/' + id + '/execute', { expectedSequence: interrupted.sequence, action: 'resume' });
+    const done = await fixture.wait(id, 'completed');
+    assert.ok(done.bindings);
+    assert.equal(done.bindings[3].bExecutor, true);
+    assert.equal(readFileSync(fixture.file, 'utf8'), '整合1,3');
+    const calls = fixture.calls();
+    assert.equal(calls.length, 10);
+    assert.deepEqual(calls.slice(1, 3).map(modelOf).sort(), ['epsilon', 'gamma']);
+    assert.equal(calls[3].duty, 'delegate');
+    assert.deepEqual(calls.slice(4, 6).map(modelOf).sort(), ['beta', 'delta']);
+    assert.equal(calls[6].model, 'beta');
+    assert.equal(calls[6].assignment, '处理子任务 1');
+    assert.equal(calls[6].args.length, 2);
+    assert.equal(calls[6].contributions, undefined);
+    assert.equal(calls[7].duty, 'integrate');
+    assert.equal(calls[7].model, 'alpha');
+    assert.ok(calls[7].contributions);
+    assert.equal(calls[7].contributions.length, 2);
+    assert.deepEqual(calls.slice(8).map(modelOf).sort(), ['epsilon', 'gamma']);
+    assert.equal(calls[8].contributions, undefined);
+    assert.match(JSON.stringify(done.events), /主 Agent 分派任务/);
+}
+
+async function retryFailedProposal(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path, false, false, true);
+    fixture.choices[1].bExecutor = true;
+    fixture.choices[3].bExecutor = true;
+    fixture.store.saveSettings({ planReviewLimit: 1, codeReviewLimit: 1, bContinuousCodeReview: true });
+    writeFileSync(fixture.pause, '');
+    let failed: TaskSnapshot;
+
+    {
+        await using server = await fixture.start();
+        const pending = await fixture.submit('重试分工提案');
+        failed = await fixture.wait(pending.id, 'execution_failed');
+        assert.ok(failed.execution);
+        assert.match(failed.execution.message, /执行3.*CLI 未返回有效的 JSON 结果。无法确认唯一完整的执行提案，已暂停且未重发。点击「继续执行」/);
+        assert.ok(failed.execution.contributions);
+        assert.equal(failed.execution.contributions.length, 1);
+        assert.equal(failed.execution.contributions[0].member, 1);
+        assert.equal(fixture.calls().length, 6);
+        assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+    }
+
+    unlinkSync(fixture.pause);
+    await using restarted = await fixture.start();
+    assert.equal(fixture.store.get(failed.id).sequence, failed.sequence);
+    const resume = { expectedSequence: failed.sequence, action: 'resume' };
+    await fixture.post('/' + failed.id + '/execute', resume);
+    const done = await fixture.wait(failed.id, 'completed');
+    assert.ok(done.execution);
+    assert.equal(done.execution.settings.bContinuousCodeReview, true);
+    assert.doesNotMatch(JSON.stringify(done.events), /只供核对的说明/);
+    const calls = fixture.calls().slice(6);
+    assert.equal(calls.length, 4);
+    assert.equal(calls[0].duty, 'execute');
+    assert.equal(calls[0].assignment, '处理子任务 3');
+    assert.equal(calls[0].round, failed.execution.round);
+    assert.equal(calls[1].duty, 'integrate');
+    assert.ok(calls[1].contributions);
+    assert.deepEqual(calls[1].contributions[0], failed.execution.contributions[0]);
+    assert.deepEqual(calls.slice(2).map(identify).sort(), ['epsilon/code_review', 'gamma/code_review']);
+    assert.equal(readFileSync(fixture.file, 'utf8'), '整合1,3');
+}
+
+async function validateDelegation(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    const first = fixture.choices[0];
+    await fixture.post('', { ...draft, choices: [{ ...first, bExecutor: true }] }, 400);
+    await fixture.post('', { ...draft, choices: [first, { ...fixture.choices[1], bExecutor: 'false' }] }, 400);
+    fixture.choices[1].bExecutor = true;
+    fixture.choices[2].bExecutor = true;
+    const invalid = await fixture.submit('无效分工');
+    const failed = await fixture.wait(invalid.id, 'execution_failed');
+    assert.ok(failed.execution);
+    assert.match(failed.execution.message, /非执行成员/);
+    assert.equal(fixture.calls().length, 3);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+
+    const valid = await fixture.submit('主办自审');
+    await fixture.wait(valid.id, 'completed');
+    const calls = fixture.calls().slice(3);
+    assert.equal(identify(calls[1]), 'alpha/plan_review');
+    assert.equal(identify(calls[6]), 'alpha/code_review');
+    assert.equal(calls[6].args.length, 2);
+    assert.equal(readFileSync(fixture.file, 'utf8'), '整合1,2');
+}
+
+async function rejectSharedSession(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    fixture.choices[1].bExecutor = true;
+    const pending = await fixture.submit('复用执行会话');
+    const failed = await fixture.wait(pending.id, 'execution_failed');
+    assert.ok(failed.execution);
+    assert.equal(failed.execution.stage, 'code_review');
+    assert.match(failed.execution.message, /相同会话编号/);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+}
+
+async function sendLead(fixture: Fixture, task: TaskSnapshot, text: string): Promise<TaskSnapshot> {
+
+    const fields = { expectedSequence: task.sequence, action: 'lead', member: 0, confirmed: true, text };
+    const sent = await fixture.post('/' + task.id + '/agents', fields);
+    assert.ok(sent.chattingAgentIds);
+    assert.equal(sent.chattingAgentIds.length, 1);
+
+    return sent;
+}
+
+async function awaitReply(fixture: Fixture, sent: TaskSnapshot): Promise<TaskSnapshot> {
+
+    const deadline = Date.now() + 10000;
+    let reply = sent;
+
+    while (reply.sequence === sent.sequence) {
+        assert.ok(Date.now() < deadline, '未收到主 Agent 回复');
+        await delay(30);
+        reply = fixture.store.get(sent.id);
+    }
+
+    const answer = reply.events[sent.events.length];
+    assert.ok(answer.messages);
+    assert.equal(answer.messages[0].role, 'agent', JSON.stringify(answer));
+    assert.equal(answer.messages[0].stage, '主 Agent 回复');
+
+    return reply;
+}
+
+async function leadDuringWork(): Promise<void> {
+
+    using root = mkdtempDisposableSync(prefix);
+    const fixture = new Fixture(root.path);
+    await using server = await fixture.start();
+    writeFileSync(fixture.pause, '');
+    const pending = await fixture.submit('消息与写入');
+    let task = await fixture.wait(pending.id, 'running', 6);
+    const deadline = Date.now() + 10000;
+    assert.ok(task.execution);
+
+    while (!task.execution.reviews.length) {
+        assert.ok(Date.now() < deadline);
+        await delay(30);
+        task = fixture.store.get(pending.id);
+        assert.ok(task.execution);
+    }
+
+    for (const question of ['进度如何？', '换个方式呢']) {
+        const answer = await awaitReply(fixture, await sendLead(fixture, task, question));
+        assert.deepEqual(answer.execution, task.execution);
+        task = answer;
+    }
+
+    assert.match(JSON.stringify(task.events), /clarify \/ 换个方式呢/);
+    const hold = fixture.pause + '.lead';
+    writeFileSync(hold, '');
+    const instruction = '改成离线模式';
+    const sent = await sendLead(fixture, task, instruction);
+    unlinkSync(fixture.pause);
+    await delay(300);
+    assert.equal(readFileSync(fixture.file, 'utf8'), 'old');
+    assert.equal(fixture.store.get(sent.id).status, 'running');
+    unlinkSync(hold);
+    const done = await fixture.wait(sent.id, 'completed');
+    assert.ok(done.execution);
+    assert.ok(done.execution.instructions);
+    assert.match(done.execution.instructions.at(-2) ?? '', /换个方式呢/);
+    assert.equal(done.execution.instructions.at(-1), instruction);
+    assert.equal(readFileSync(fixture.file, 'utf8'), instruction);
+    const calls = fixture.calls();
+    assert.equal(calls[8].model, 'alpha');
+    assert.equal(calls[8].canAdjust, true);
+    assert.equal(calls[9].stage, 'plan');
+    assert.deepEqual(calls[9].instructions, done.execution.instructions);
+    assert.equal(calls.length, 15);
+    const reply = await awaitReply(fixture, await sendLead(fixture, done, '结果是什么？'));
+    assert.equal(reply.status, 'completed');
+    assert.deepEqual(reply.execution, done.execution);
+    const last = fixture.calls().at(-1);
+    assert.ok(last);
+    assert.equal(last.canAdjust, false);
+    assert.match(JSON.stringify(last.history), /adjust \/ 改成离线模式/);
+}
+
+test('主 Agent 在执行时答疑、澄清并在旧版写入前重排，完成后可继续追问', leadDuringWork);
+test('拒绝复审成员复用执行成员会话，保留项目原文', rejectSharedSession);
+test('多人独立执行，中断后只补跑缺少的成果，主办整合后仅交给复审成员', delegateAndIntegrate);
+test('持续复审遇多份提案暂停，重启后只重试失败分工，整合并独立复审通过后才写入', retryFailedProposal);
+test('无效角色和派工不可执行，没有独立复审员时主办用新会话自审', validateDelegation);
 test('各模型阶段均忽略旧设置中的总时限和空闲时限', stageLimits);
 test('首轮中断前持久化分块输出的 Codex 主办编号，重启后保留原设置续接，复审保持独立', resumeStreamingAuthor.bind(null, false));
 test('用户明确选择新会话时重试同一主办步骤，后续步骤仍可续接', resumeStreamingAuthor.bind(null, true));
 test('多模型按轮复审方案和成果，退回意见交给原会话，通过后才修改项目', reviseBothStages);
+test('主办续接已验证版本只收变化，独立复审仍收完整材料', resumeMaterials.bind(null, false));
+test('主办不能证明持有旧版时仅新开一次会话，文件交接补齐材料并保存两次用量', resumeMaterials.bind(null, true));
+test('方案持续复审后代码按上限暂停，选择继续可带回全部意见且不影响全局设置', continuePastLimit);
+test('中断持续复审可恢复限次，只补跑未完成的成员并在分歧时停下', switchPausedReviewMode.bind(null, false));
+test('中断限次复审可切换为持续，只补跑未完成的成员并在通过后写入', switchPausedReviewMode.bind(null, true));
 test('冻结复审上限，到限等待人工修改或采纳，过期指令不会重复执行', decideAtLimit);
 test('中断复审后只重试未完成的成员，文件冲突保留用户内容并重新生成', interruptAndResume);
+test('执行前可双向切换成员角色，保留身份和设置，不启动任务并拒绝无效操作', switchReadyRole);
+test('成果复审中改为执行后重新派工和整合，剩余成员通过新版前不写入', switchDuringCodeReview);
+test('暂停时将唯一执行成员改为复审，清除主办自审回执，手动恢复后由该成员复审', switchAfterSelfReview);
 test('复审期间替换阻塞成员为主办同款模型，独立新会话保留其他成员回执并拒绝过期操作', replaceReviewer);
 test('运行中定向对话不改变复审状态，指令只重发给指定成员', directReviewer);
 test('暂停中移除最后一名待审成员仅等待用户采纳，不自动写入', removeLastPending);

@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { agentKey } from '../shared/agents.js';
+import { agentKey, canChangeRole, canMessageLead, canReplan } from '../shared/agents.js';
 import type { CliBinding } from '../shared/cli.js';
 import type { ChatMessage, TaskSnapshot } from '../shared/contracts.js';
 import { failureMessage } from './cli/assessment.js';
 import { readChoices, type CliService } from './cli/service.js';
-import { askAgent } from './dialogue.js';
+import { checkSession, requestDialogue } from './dialogue.js';
 import type { ChangeFeed } from './events.js';
 import { TaskExecution, type Job } from './execution.js';
 import { expectedSequence, noteInput } from './input.js';
 import { Problem } from './problem.js';
 import type { WorkbenchStore } from './store.js';
-import { changeTeam, nameOf, requireStage, type AgentCommand, type TeamChange } from './team.js';
+import { changeTeam, nameOf, requireStage, roleMessages, type AgentCommand, type TeamChange } from './team.js';
 import { prepareBaseline } from './versioning.js';
 
 type Fields = Record<string, unknown>;
@@ -27,7 +27,7 @@ function readCommand(fields: Fields, task: TaskSnapshot): AgentCommand {
         throw new Problem(400, '请选择成员操作。');
     }
 
-    if (!['chat', 'instruct', 'remove', 'replace'].includes(action)) {
+    if (!['lead', 'chat', 'instruct', 'remove', 'replace', 'role'].includes(action)) {
         throw new Problem(400, '未知的成员操作。');
     }
 
@@ -49,23 +49,53 @@ function readCommand(fields: Fields, task: TaskSnapshot): AgentCommand {
         throw new Problem(409, '请先完成成员验证。');
     }
 
+    if (action === 'lead') {
+        if (member !== 0) {
+            throw new Problem(400, '普通消息只能发给主 Agent。');
+        }
+
+        if (!canMessageLead(task)) {
+            throw new Problem(409, '当前任务无法与主 Agent 对话。');
+        }
+    }
+
     let text = '';
 
     if (fields.text !== undefined) {
         text = noteInput(fields).text.trim();
     }
 
-    if (action === 'chat' || action === 'instruct') {
+    if (['lead', 'chat', 'instruct'].includes(action)) {
         if (!text) {
             throw new Problem(400, '请输入要发送的内容。');
         }
     }
 
-    if (action !== 'chat') {
+    const command: AgentCommand = { action, member, text };
+
+    if (action === 'role') {
+        if (member === 0) {
+            throw new Problem(400, '主 Agent 的角色固定，请选择其他成员。');
+        }
+
+        if (typeof fields.bExecutor !== 'boolean') {
+            throw new Problem(400, '请选择执行或复审角色。');
+        }
+
+        if (!canChangeRole(task)) {
+            throw new Problem(409, '当前任务阶段不允许修改角色。');
+        }
+
+        if (Boolean(team[member].bExecutor) === fields.bExecutor) {
+            throw new Problem(409, '成员已是该角色，无需重复修改。');
+        }
+
+        command.bExecutor = fields.bExecutor;
+    } else if (!['chat', 'lead'].includes(action)) {
         requireStage(task);
     }
 
-    return { action, member, text };
+    return command;
 }
 
 function chatKey(id: string, binding: CliBinding): string {
@@ -85,8 +115,35 @@ interface Dialogue {
     signal: AbortSignal;
 }
 
+interface LeadDecision {
+    job: TaskExecution;
+
+    signal: AbortSignal;
+}
+
+function checkLead(input: Dialogue, current: TaskSnapshot): void {
+
+    const lead = (current.bindings ?? [])[0];
+
+    if (!lead) {
+        throw new Problem(409, '主 Agent 已离开，已取消对话。');
+    }
+
+    if (agentKey(lead) !== agentKey(input.binding)) {
+        throw new Problem(409, '主 Agent 已更换，已取消对话。');
+    }
+
+    for (const event of current.events.slice(input.task.events.length)) {
+        if (event.kind === 'edited') {
+            throw new Problem(409, '任务内容已更新，已取消旧对话。');
+        }
+    }
+}
+
 export class AgentActions {
     private readonly pending = new Map<string, AbortController>();
+
+    private readonly replies = new Set<Promise<void>>();
 
     public constructor(
         private readonly store: WorkbenchStore,
@@ -97,6 +154,11 @@ export class AgentActions {
         private readonly lifetime: AbortSignal
     ) {
 
+    }
+
+    public async waitForReplies(): Promise<void> {
+
+        await Promise.allSettled(this.replies);
     }
 
     public get bChatting(): boolean {
@@ -155,34 +217,100 @@ export class AgentActions {
         return next;
     }
 
+    private async deliver(input: Dialogue, decision?: LeadDecision): Promise<void> {
+
+        const { task, binding, command, requestId } = input;
+        let signal = input.signal;
+
+        if (decision) {
+            signal = AbortSignal.any([signal, decision.signal]);
+        }
+
+        const verified = await this.cli.prepareBinding(binding, signal);
+        const bLead = command.action === 'lead';
+        const result = await requestDialogue(
+            task, verified, command.member, command.text, requestId, signal, bLead, Boolean(decision)
+        );
+
+        signal.throwIfAborted();
+        this.cli.checkBinding(verified);
+
+        // 用最新进度核对并追加回复。并行执行期间主办或其他对话也可能登记了新会话。
+        const current = this.store.get(task.id);
+        checkSession(current, result.message.sessionId ?? '');
+
+        if (bLead) {
+            checkLead(input, current);
+        }
+
+        if (result.bAdjust) {
+            if (!decision) {
+                throw new Problem(409, '本次仅答疑，未调整任务。');
+            }
+
+            if (this.jobs.get(task.id) !== decision.job) {
+                throw new Problem(409, '任务已重新启动，未应用旧消息。');
+            }
+
+            if (!canReplan(current)) {
+                throw new Problem(409, '当前阶段不能调整任务。');
+            }
+
+            decision.job.instruct(current.sequence, command.text, result.message, result.context);
+        } else {
+            this.save(current, [result.message]);
+        }
+    }
+
     private async respond(input: Dialogue): Promise<void> {
 
         const { task, binding, command, requestId, signal } = input;
         const key = chatKey(task.id, binding);
-        let reply: ChatMessage;
+        let decision;
 
         try {
-            const verified = await this.cli.prepareBinding(binding, signal);
-            reply = await askAgent(task, verified, command.member, command.text, requestId, this.savedRoot, signal);
-            signal.throwIfAborted();
-            this.cli.checkBinding(verified);
-        } catch (error) {
-            const detail = signal.aborted ? '对话已取消。' : failureMessage(error);
-            reply = { role: 'system', agentId: agentKey(binding), requestId, text: nameOf(binding, command.member) + ' · ' + detail };
+            if (command.action === 'lead') {
+                if (canReplan(task)) {
+                    const job = this.jobs.get(task.id);
 
-            if (signal.aborted) {
+                    if (!(job instanceof TaskExecution)) {
+                        throw new Problem(409, '任务正在恢复，请刷新后重试。');
+                    }
+
+                    decision = { job, signal: job.beginLeadDecision() };
+                }
+            }
+
+            await this.deliver(input, decision);
+        } catch (error) {
+            let bCancelled = signal.aborted;
+
+            if (decision) {
+                if (decision.signal.aborted) {
+                    bCancelled = true;
+                }
+            }
+
+            const detail = bCancelled ? '对话已取消。' : failureMessage(error);
+            const reply: ChatMessage = {
+                role: 'system', agentId: agentKey(binding), requestId, text: nameOf(binding, command.member) + ' · ' + detail
+            };
+
+            if (bCancelled) {
                 reply.bCancelled = true;
             }
-        }
 
-        try {
-            // 与工作流交错时只追加本条消息，不覆盖已经更新的成员和执行进度。
-            const current = this.store.get(task.id);
-            this.save(current, [reply]);
-        } catch {
-            console.warn('未能保存定向对话回复。', task.id, requestId);
+            try {
+                this.save(this.store.get(task.id), [reply]);
+            } catch {
+                console.warn('未能保存对话失败提示。', task.id, requestId);
+            }
         } finally {
             this.pending.delete(key);
+
+            if (decision) {
+                decision.job.endLeadDecision(decision.signal);
+            }
         }
     }
 
@@ -204,7 +332,10 @@ export class AgentActions {
         const controller = new AbortController();
         const signal = AbortSignal.any([controller.signal, this.lifetime]);
         this.pending.set(key, controller);
-        void this.respond({ task, binding, command, requestId, signal });
+        const reply = this.respond({ task, binding, command, requestId, signal });
+        this.replies.add(reply);
+        const remove = this.replies.delete.bind(this.replies, reply);
+        void reply.then(remove, remove);
 
         return next;
     }
@@ -239,13 +370,22 @@ export class AgentActions {
         let next: TaskSnapshot;
         const job = this.jobs.get(id);
         let bInterrupt = false;
+        let bReadyRole = false;
 
         if (action === 'remove') {
             bInterrupt = member === 0;
+        } else if (action === 'role') {
+            bReadyRole = task.status === 'ready';
         }
 
-        if (action === 'chat') {
+        if (    action === 'chat'
+            ||  action === 'lead') {
             next = this.chat(task, command, binding);
+        } else if (bReadyRole) {
+            const bExecutor = command.bExecutor === true;
+            const messages = roleMessages(binding, member, bExecutor, '任务尚未启动。');
+            next = this.store.readyRole(id, task.sequence, member, bExecutor, messages);
+            this.feed.taskChanged(next);
         } else if (bInterrupt) {
             if (!(job instanceof TaskExecution)) {
                 throw new Problem(409, '任务已暂停，可直接替换主办。');

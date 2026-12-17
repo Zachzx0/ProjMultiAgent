@@ -40,8 +40,8 @@ export interface Command {
     cursor?: Cursor;
 }
 
-export interface Location {
-    root: string;
+export interface ConversationExcerpt {
+    messages: { role: string; text: string }[];
 
-    bConfigured: boolean;
+    summary?: string;
 }

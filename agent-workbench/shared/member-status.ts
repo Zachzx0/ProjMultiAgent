@@ -1,4 +1,4 @@
-import { agentKey, maxParallelMembers, pendingMembers } from './agents.js';
+import { agentKey, maxParallelMembers, scheduledTurns } from './agents.js';
 import { agentName, type CliBinding } from './cli.js';
 import type { Execution, LiveOutput, TaskSnapshot } from './contracts.js';
 
@@ -15,19 +15,17 @@ export interface MemberState {
 }
 
 // 服务刚连接或仍是旧版本时，按调度器的派工顺序显示本轮成员。
-function scheduledMembers(state: Execution, members: MemberState[]): string[] {
+function scheduledMembers(state: Execution, team: CliBinding[]): string[] {
 
     const ids: string[] = [];
 
-    if (state.stage === 'plan' || state.stage === 'code') {
-        if (members[0]) {
-            ids.push(members[0].id);
-        }
-    } else if (state.stage === 'plan_review' || state.stage === 'code_review') {
-        const pending = pendingMembers(state, members.length);
+    if (['plan', 'code', 'plan_review', 'code_review'].includes(state.stage)) {
+        const pending = scheduledTurns(state, team);
 
         for (const index of pending.slice(0, maxParallelMembers)) {
-            ids.push(members[index].id);
+            if (team[index]) {
+                ids.push(agentKey(team[index]));
+            }
         }
     }
 
@@ -121,7 +119,7 @@ export function memberStates(task: TaskSnapshot, output?: LiveOutput): MemberSta
                 }
             }
 
-            busy = live.busyAgentIds ?? scheduledMembers(execution, members);
+            busy = live.busyAgentIds ?? scheduledMembers(execution, task.bindings ?? []);
             failed = live.failedAgentIds ?? [];
         } else if (task.status === 'execution_failed') {
             failed = execution.failedAgentIds ?? [];

@@ -1,12 +1,13 @@
 import type { IncomingMessage } from 'node:http';
-import { isReviewLimit, type DraftInput, type DraftUpdate, type NoteInput, type Settings } from '../shared/contracts.js';
+import { isReviewLimit, type DraftInput, type DraftUpdate, type NoteInput, type ReviewModes, type Settings } from '../shared/contracts.js';
+import { reviewFields } from '../shared/reviews.js';
 import { isCliTimeouts } from '../shared/timeouts.js';
 import { Problem } from './problem.js';
 
 type Fields = Record<string, unknown>;
 
 // Even fully escaped UTF-16 code units in a 50,000-character draft fit this budget.
-const maxBytes = 320 * 1024;
+export const maxBytes = 320 * 1024;
 
 export async function readFields(request: IncomingMessage): Promise<Fields> {
 
@@ -46,7 +47,7 @@ export async function readFields(request: IncomingMessage): Promise<Fields> {
     return requireObject(fields);
 }
 
-function requireObject(fields: unknown): Fields {
+export function requireObject(fields: unknown): Fields {
 
     if (typeof fields !== 'object' || fields === null) {
         throw new Problem(400, '请求内容应为 JSON 对象。');
@@ -163,13 +164,44 @@ function reviewLimit(value: unknown): number {
     return value as number;
 }
 
+export function readReviewModes(fields: Fields): ReviewModes {
+
+    const options: ReviewModes = {};
+
+    for (const { mode } of Object.values(reviewFields)) {
+        if (Object.hasOwn(fields, mode)) {
+            const value = fields[mode];
+
+            if (typeof value !== 'boolean') {
+                throw new Problem(400, '复审持续模式必须设为开启或关闭。');
+            }
+
+            options[mode] = value;
+        }
+    }
+
+    return options;
+}
+
+export function readReviewOptions(fields: Fields): Partial<Settings> {
+
+    const options: Partial<Settings> = readReviewModes(fields);
+
+    if (Object.hasOwn(fields, 'resultReviewLimit')) {
+        options.resultReviewLimit = reviewLimit(fields.resultReviewLimit);
+    }
+
+    return options;
+}
+
 export function settingsInput(value: unknown): Settings {
 
     const fields = requireObject(value);
 
     const settings: Settings = {
         planReviewLimit: reviewLimit(fields.planReviewLimit),
-        codeReviewLimit: reviewLimit(fields.codeReviewLimit)
+        codeReviewLimit: reviewLimit(fields.codeReviewLimit),
+        ...readReviewOptions(fields)
     };
 
     if (Object.hasOwn(fields, 'timeouts')) {

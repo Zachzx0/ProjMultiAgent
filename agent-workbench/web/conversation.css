@@ -112,7 +112,7 @@
 .composer footer { display: flex; align-items: center; gap: 16px; margin-top: 9px; }
 .composer footer span, .composer small { color: var(--dim); font-size: 12px; }
 .composer footer span { display: flex; gap: 6px; align-items: center; margin-right: auto; }
-.composer button { min-height: 33px; padding: 0 18px; font-size: 13px; }
+.composer button { flex-shrink: 0; min-height: 33px; padding: 0 14px; font-size: 13px; }
 .composer button:disabled { opacity: 1; background: #303d37; color: #87b4a2; }
 .details > .error { margin: 0 var(--gutter) 8px; }
 .agent-tools {
@@ -220,7 +220,9 @@
     .balloon { padding: 8px 11px; }
     .composer { margin: 0 8px 8px; padding: 9px 12px; }
     .composer textarea { height: 54px; }
-    .composer footer { margin-top: 6px; }
+    .composer footer { margin-top: 6px; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .composer footer span { width: 100%; }
+    .composer button { padding-inline: 10px; }
     .bindings summary { padding: 0 5px; gap: 3px; }
     .bindings summary svg:last-child { display: none; }
 }

@@ -7,6 +7,16 @@ export function readOptions(data: Record<string, unknown>): CliOptions {
 
     const options: CliOptions = {};
 
+    if (data.bExecutor !== undefined) {
+        if (typeof data.bExecutor !== 'boolean') {
+            throw new Problem(400, '执行成员标记必须是布尔值。');
+        }
+
+        if (data.bExecutor) {
+            options.bExecutor = true;
+        }
+    }
+
     if (data.bFast !== undefined) {
         if (typeof data.bFast !== 'boolean') {
             throw new Problem(400, 'Fast 模式必须是布尔值。');

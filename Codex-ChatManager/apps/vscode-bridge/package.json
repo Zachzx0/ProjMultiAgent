@@ -1,0 +1,40 @@
+{
+  "name": "codex-hub-bridge",
+  "displayName": "Codex Hub Bridge",
+  "version": "0.3.0",
+  "publisher": "codex-hub-local",
+  "description": "在独立窗口打开 Codex Hub，按工作区查找并续接本机会话，在选定窗口后引用文件或选区。",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./out/extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "codexHubBridge.open",
+        "title": "Codex Hub · 打开独立窗口"
+      },
+      {
+        "command": "codexHubBridge.status",
+        "title": "Codex Hub · 查看本窗口连接状态"
+      }
+    ]
+  }
+}

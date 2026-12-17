@@ -7,6 +7,8 @@ import { assertCanRun, failureMessage, parseObject, type Target } from './assess
 import { validateConfig } from './config.js';
 import { probeCli, runCli } from './runner.js';
 
+declare const WORKBENCH_SKILL: string;
+
 function redact(text: string): string {
 
     return text.replace(/\x1b\[[0-9;]*m/g, '')
@@ -94,8 +96,13 @@ export async function assist(
     const url = officialSource(templates, config.template);
     await using probeFolder = new SampleDirectory('help');
     await using folder = new SampleDirectory('config');
-    const skillPath = resolve(import.meta.dirname, '../../../skills/configure-cli/SKILL.md');
-    const instructions = readFileSync(skillPath, 'utf8');
+    let instructions: string;
+
+    if (typeof WORKBENCH_SKILL === 'string') {
+        instructions = WORKBENCH_SKILL;
+    } else {
+        instructions = readFileSync(resolve(import.meta.dirname, '../../../skills/configure-cli/SKILL.md'), 'utf8');
+    }
 
     const [probe, reference] = await Promise.all([
         probeCli(config, probeFolder.path, signal), fetchReference(url, signal)

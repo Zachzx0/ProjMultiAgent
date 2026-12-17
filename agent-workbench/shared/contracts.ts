@@ -18,8 +18,52 @@ export interface NoteInput {
     expectedSequence: number;
 }
 
+export interface CallMetrics {
+    inputTokens?: number;
+
+    outputTokens?: number;
+
+    cachedTokens?: number;
+
+    costUsd?: number;
+
+    toolCalls?: number;
+
+    spawnMs?: number;
+
+    firstOutputMs?: number;
+
+    elapsedMs?: number;
+}
+
+export interface TurnUsage extends CallMetrics {
+    stage: string;
+
+    duty: string;
+
+    round: number;
+
+    repairRound: number;
+
+    transport: string;
+
+    bReused: boolean;
+
+    bDelta: boolean;
+
+    materialBytes: number;
+
+    startedAt: number;
+}
+
 export interface ChatMessage {
+    calls?: TurnUsage[];
+
+    reviewSources?: ReviewSource[];
+
     createdAt?: string;
+
+    bClarification?: boolean;
 
     bCancelled?: boolean;
 
@@ -96,10 +140,20 @@ export interface TaskSnapshot extends TaskSummary {
     execution?: Execution;
 }
 
-export interface Settings {
+export interface ReviewModes {
+    bContinuousPlanReview?: boolean;
+
+    bContinuousResultReview?: boolean;
+
+    bContinuousCodeReview?: boolean;
+}
+
+export interface Settings extends ReviewModes {
     planReviewLimit: number;
 
     codeReviewLimit: number;
+
+    resultReviewLimit?: number;
 
     timeouts?: CliTimeouts;
 }
@@ -138,7 +192,51 @@ export interface AppliedFile {
     current: string;
 }
 
+export interface Assignment {
+    member: number;
+
+    task: string;
+}
+
+export interface ContributionReceipt {
+    provider: string;
+
+    model: string;
+
+    transport: string;
+
+    toolCalls?: number;
+}
+
+export interface ReviewSource extends ContributionReceipt {
+    member: number;
+
+    bResultQuoted: boolean;
+
+    matchingChanges: number[];
+}
+
+export interface Contribution {
+    member: number;
+
+    result: string;
+
+    changes: ProjectChange[];
+
+    receipt?: ContributionReceipt;
+}
+
 export interface Execution {
+    startedAt?: number;
+
+    durationMs?: number;
+
+    assignments?: Assignment[];
+
+    contributions?: Contribution[];
+
+    reviewSources?: ReviewSource[];
+
     failedAgentIds?: string[];
 
     profile?: ProjectProfile;
@@ -262,6 +360,12 @@ export function canRetryFresh(task: TaskSnapshot): boolean {
                         bEligible = bindings[0].config.resumeArgs.includes('{session}');
                     }
                 }
+            }
+        }
+
+        if (execution.assignments) {
+            if ((execution.contributions ?? []).length < execution.assignments.length) {
+                bEligible = false;
             }
         }
     }

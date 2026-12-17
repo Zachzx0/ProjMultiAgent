@@ -1,5 +1,5 @@
 import React from 'react';
-import { choiceKey, chooseModel, cliCapabilities, type CliChoice, type CliOverview } from '@workbench/cli';
+import { choiceKey, chooseModel, cliCapabilities, type CliConfig, type CliChoice, type CliOptions, type CliOverview } from '@workbench/cli';
 import type { WorkbenchProps } from '../api';
 
 interface TeamProps {
@@ -17,6 +17,36 @@ function effort(value: string): React.ReactElement {
     return <option key={value}>{value}</option>;
 }
 
+export function roleKey(index: number, member: CliOptions = {}): string {
+
+    let key = 'wbLead';
+
+    if (index > 0) {
+        key = member.bExecutor ? 'wbExecutor' : 'wbReviewer';
+    }
+
+    return key;
+}
+
+export function roleHints(members: CliOptions[], t: WorkbenchProps['t']): React.ReactNode {
+
+    let bExecutor = false;
+    let bReviewer = false;
+
+    for (const member of members.slice(1)) {
+        if (member.bExecutor) {
+            bExecutor = true;
+        } else {
+            bReviewer = true;
+        }
+    }
+
+    return members.length > 0 && <>
+        {!bExecutor && <small>{t('wbLeadExecutes')}</small>}
+        {!bReviewer && <small>{t('wbSolo')}</small>}
+    </>;
+}
+
 export function configurationName(catalog: CliOverview, id: string): string {
 
     let name = id;
@@ -31,6 +61,106 @@ export function configurationName(catalog: CliOverview, id: string): string {
     return name;
 }
 
+export function managedModel(config: CliConfig): boolean {
+
+    return    config.source === 'dsh-native'
+          ||  config.source === 'dsh-acp';
+}
+
+export function supportsRole(config: CliConfig, index: number, bExecutor: boolean, directory: string): boolean {
+
+    const { roles } = config;
+    let bAllowed = true;
+
+    if (roles) {
+        if (index === 0) {
+            bAllowed = roles.bAuthor;
+        } else {
+            bAllowed = bExecutor ? roles.bExecutor : roles.bReviewer;
+        }
+
+        if (directory) {
+            if (!roles.bProject) {
+                if (index === 0) {
+                    bAllowed = false;
+                } else if (bExecutor) {
+                    bAllowed = false;
+                }
+            }
+        }
+    }
+
+    return bAllowed;
+}
+
+export function modelSource(config: CliConfig, t: WorkbenchProps['t']): string {
+
+    let label = 'wbCommand';
+
+    if (config.source === 'dsh-native') {
+        label = 'wbNative';
+    } else if (config.source === 'dsh-acp') {
+        label = 'wbAcp';
+    }
+
+    return t(label);
+}
+
+export function modelCapabilities(config: CliConfig, t: WorkbenchProps['t']): string {
+
+    const { roles } = config;
+    let text = modelSource(config, t);
+
+    if (roles) {
+        const labels = [];
+
+        if (roles.bAuthor) {
+            labels.push(t('wbLead'));
+        }
+
+        if (roles.bExecutor) {
+            labels.push(t('wbExecutor'));
+        }
+
+        if (roles.bReviewer) {
+            labels.push(t('wbReviewer'));
+        }
+
+        if (roles.bProject) {
+            labels.push(t('wbProjectRole'));
+        }
+
+        if (labels.length) {
+            text += ' · ' + labels.join(' / ');
+        } else {
+            text += ' · ' + t('wbNoRoles');
+        }
+
+        if (roles.message) {
+            text += ' · ' + roles.message;
+        }
+    }
+
+    return text;
+}
+
+function canAdd(config: CliConfig, index: number): boolean {
+
+    const { roles } = config;
+    let bAllowed = true;
+
+    if (roles) {
+        if (index > 0) {
+            bAllowed =    roles.bReviewer
+                       || roles.bExecutor;
+        } else {
+            bAllowed = roles.bAuthor;
+        }
+    }
+
+    return bAllowed;
+}
+
 export class Team extends React.Component<TeamProps> {
     public render(): React.ReactElement {
 
@@ -42,8 +172,20 @@ export class Team extends React.Component<TeamProps> {
             for (const model of config.models) {
                 const key = choiceKey(chooseModel(config, model));
 
-                options.push(<option key={key} value={key} disabled={selected.has(key)}>
-                    {model.agentName} {config.name} · {model.provider} / {model.model}
+                let bDisabled = selected.has(key);
+
+                if (!bDisabled) {
+                    bDisabled = !canAdd(config, choices.length);
+                }
+
+                let source = modelSource(config, t);
+
+                if (model.bCodeBuddyAcp) {
+                    source = t('wbBuddy');
+                }
+
+                options.push(<option key={key} value={key} disabled={bDisabled}>
+                    {model.agentName} {config.name} · {model.provider} / {model.model} · {source}
                 </option>);
             }
         }
@@ -51,7 +193,7 @@ export class Team extends React.Component<TeamProps> {
         return <section className="wb-stack">
             <div className="wb-line"><strong>{t('wbTeam')}</strong><small>{t('wbOrder')}</small></div>
             {choices.map(this.member.bind(this))}
-            {choices.length === 1 && <small>{t('wbSolo')}</small>}
+            {roleHints(choices, t)}
             <select value="" aria-label={t('wbPick')} disabled={!options.length} onChange={this.add.bind(this)}>
                 <option value="" disabled>{t(options.length ? 'wbPick' : 'wbNoModels')}</option>
                 {options}
@@ -68,6 +210,14 @@ export class Team extends React.Component<TeamProps> {
                 const choice = chooseModel(config, model);
 
                 if (choiceKey(choice) === event.target.value) {
+                    if (config.roles) {
+                        if (choices.length > 0) {
+                            if (!config.roles.bReviewer) {
+                                choice.bExecutor = true;
+                            }
+                        }
+                    }
+
                     onChange([...choices, choice]);
                 }
             }
@@ -83,6 +233,12 @@ export class Team extends React.Component<TeamProps> {
             updated.splice(index + offset, 0, item);
         }
 
+        if (updated.length) {
+            const lead = { ...updated[0] };
+            delete lead.bExecutor;
+            updated[0] = lead;
+        }
+
         this.props.onChange(updated);
     }
 
@@ -92,7 +248,13 @@ export class Team extends React.Component<TeamProps> {
         const choice = { ...updated[index] };
         const { name, value } = event.target;
 
-        if (name === 'fast') {
+        if (name === 'role') {
+            delete choice.bExecutor;
+
+            if (value === 'executor') {
+                choice.bExecutor = true;
+            }
+        } else if (name === 'fast') {
             delete choice.bFast;
 
             if (value) {
@@ -165,15 +327,47 @@ export class Team extends React.Component<TeamProps> {
 
         const { t, choices, catalog } = this.props;
 
+        let capabilities = '';
+        let bExecutor = true;
+        let bReviewer = true;
+
+        for (const { config } of catalog.entries) {
+            if (config.id === choice.id) {
+                for (const model of config.models) {
+                    if (model.model === choice.model) {
+                        if (model.provider === choice.provider) {
+                            if (model.bCodeBuddyAcp) {
+                                capabilities = t('wbBuddyInfo');
+                            }
+                        }
+                    }
+                }
+
+                if (config.roles) {
+                    capabilities = modelCapabilities(config, t);
+                    bExecutor = config.roles.bExecutor;
+                    bReviewer = config.roles.bReviewer;
+                }
+
+                break;
+            }
+        }
+
         return <div className="wb-line wb-surface" key={choiceKey(choice)}>
-            <span className="wb-badge">{index + 1} · {t(index ? 'wbReviewer' : 'wbLead')}</span>
+            <span className="wb-badge">{index + 1} · {t(roleKey(index, choice))}</span>
             <div className="wb-grow">{choice.provider} / <strong>{choice.model}</strong> · {configurationName(catalog, choice.id)}</div>
+            {index > 0 && <select aria-label={`${t('wbRole')} ${index + 1}`} name="role"
+                value={choice.bExecutor ? 'executor' : 'reviewer'} onChange={this.configure.bind(this, index)}>
+                <option value="executor" disabled={!bExecutor}>{t('wbExecutor')}</option>
+                <option value="reviewer" disabled={!bReviewer}>{t('wbReviewer')}</option>
+            </select>}
             <div className="wb-line">
                 <button title={t('wbUp')} disabled={!index} onClick={this.move.bind(this, index, -1)}>↑</button>
                 <button title={t('wbDown')} disabled={index + 1 === choices.length} onClick={this.move.bind(this, index, 1)}>↓</button>
                 <button title={t('wbRemove')} onClick={this.move.bind(this, index, 0)}>×</button>
             </div>
             {this.options(choice, index)}
+            {capabilities && <small>{capabilities}</small>}
         </div>;
     }
 }

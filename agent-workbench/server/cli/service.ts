@@ -19,6 +19,8 @@ import type { ExecutionOutput } from '../output.js';
 import { movedDesktopPath, signedCodex } from './desktop.js';
 import { harnessCandidate, readHarnessProfile } from './dsh.js';
 import { readAntigravityCatalog } from './antigravity.js';
+import { assertRole, HostCatalog, type HostModels } from './host.js';
+import { supportsCodeBuddyAcp } from './acp.js';
 
 type Fields = Record<string, unknown>;
 
@@ -79,7 +81,15 @@ export function readChoices(input: unknown): CliChoice[] {
         }
     }
 
-    return Array.from(choices.values());
+    const selected = Array.from(choices.values());
+
+    if (selected.length > 0) {
+        if (selected[0].bExecutor) {
+            throw new Problem(400, '首位成员必须是主 Agent，请重新选择执行成员。');
+        }
+    }
+
+    return selected;
 }
 
 function searchText(data: Fields): string {
@@ -212,6 +222,10 @@ async function inspect(source: CliConfig, signal: AbortSignal, bReadCatalog = fa
 }
 
 export class CliService {
+    public readonly bCodeBuddyAcp: boolean;
+
+    private readonly host: HostCatalog;
+
     private readonly registry: CliRegistry;
 
     private readonly receiptPath: string;
@@ -224,11 +238,14 @@ export class CliService {
 
     public constructor(
         savedRoot: string, private readonly store = new WorkbenchStore(savedRoot),
-        private readonly desktop = { movedDesktopPath, signedCodex }
+        private readonly desktop = { movedDesktopPath, signedCodex }, models?: HostModels
     ) {
 
         const bFirst = !existsSync(join(savedRoot, 'Core', 'cli-configs.json'));
+        const mode = process.env.AWB_COMMUNICATION;
+        this.bCodeBuddyAcp = mode === undefined ? Boolean(models) : mode === 'codebuddy-acp';
         this.registry = new CliRegistry(savedRoot);
+        this.host = new HostCatalog(savedRoot, models);
         this.receiptPath = join(savedRoot, 'Core', 'last-handoff.json');
 
         if (bFirst) {
@@ -239,6 +256,14 @@ export class CliService {
     }
 
     public async initialize(signal: AbortSignal): Promise<void> {
+
+        try {
+            await this.refreshHost(signal);
+        } catch {
+            if (!signal.aborted) {
+                console.warn('未能读取宿主模型，请刷新目录。');
+            }
+        }
 
         try {
             await this.refreshDesktop(signal);
@@ -265,7 +290,36 @@ export class CliService {
 
     public overview(): CliOverview {
 
-        return { ...this.registry.overview(), bSupportsTaskOptions: true };
+        const overview = this.registry.overview();
+
+        if (this.bCodeBuddyAcp) {
+            for (const { config } of overview.entries) {
+                for (const model of config.models) {
+                    if (supportsCodeBuddyAcp(config, model)) {
+                        model.bCodeBuddyAcp = true;
+                    }
+                }
+            }
+        }
+
+        overview.entries.push(...this.host.overview());
+
+        return { ...overview, bSupportsTaskOptions: true };
+    }
+
+    public async refreshHost(signal: AbortSignal): Promise<void> {
+
+        await this.host.refresh(signal);
+    }
+
+    public assertRoles(choices: CliChoice[], bProject: boolean): void {
+
+        for (const [index, choice] of choices.entries()) {
+            if (choice.id.startsWith('host-')) {
+                const { config } = this.target(choice);
+                assertRole(config, index === 0, Boolean(choice.bExecutor), bProject);
+            }
+        }
     }
 
     private async refreshDesktop(signal: AbortSignal): Promise<Set<string>> {
@@ -358,8 +412,13 @@ export class CliService {
         if (running) {
             // 并行恢复同一模型只发送一次随机校验码，等待者可单独中断。
             const cancelled = Promise.withResolvers<never>();
-            using listener = addAbortListener(signal, cancelled.reject.bind(null, new Error('CLI 已取消')));
-            entry = await Promise.race([running, cancelled.promise]);
+            const listener = addAbortListener(signal, cancelled.reject.bind(null, new Error('CLI 已取消')));
+
+            try {
+                entry = await Promise.race([running, cancelled.promise]);
+            } finally {
+                listener[Symbol.dispose]();
+            }
         } else {
             const pending = this.verify(choice, signal);
             this.rechecks.set(key, pending);
@@ -386,7 +445,10 @@ export class CliService {
         const path = this.desktop.movedDesktopPath(config);
         let selected = binding;
 
-        if (path) {
+        if (config.source) {
+            this.checkBinding(binding);
+            selected = { ...binding, config: this.get(config.id, config.revision).config };
+        } else if (path) {
             const entry = await this.desktopEntry(config, path, signal);
             selected = { ...binding, config: { ...config, executable: path, revision: entry.config.revision } };
             const current = entry.verifications.find(matchingVerification.bind(null, verification));
@@ -433,7 +495,7 @@ export class CliService {
     public checkBinding(binding: CliBinding): void {
 
         const { config, verification } = binding;
-        const entry = this.registry.get(config.id);
+        const entry = this.lookup(config.id);
 
         if (!compatibleExecution(config, entry)) {
             throw new Problem(409, 'CLI 调用配置已更改，请用当前配置重新提交需求。');
@@ -475,13 +537,26 @@ export class CliService {
         return result;
     }
 
+    private lookup(id: string): CliEntry {
+
+        let entry: CliEntry;
+
+        if (id.startsWith('host-')) {
+            entry = this.host.get(id);
+        } else {
+            entry = this.registry.get(id);
+        }
+
+        return entry;
+    }
+
     private get(id: unknown, revision: unknown): CliEntry {
 
         if (typeof id !== 'string') {
             throw new Problem(400, '请指定配置编号。');
         }
 
-        const entry = this.registry.get(id);
+        const entry = this.lookup(id);
 
         if (entry.config.revision !== revision) {
             throw new Problem(409, '配置已修改，请刷新列表后重试。');
@@ -529,6 +604,7 @@ export class CliService {
 
     public async scan(signal: AbortSignal): Promise<CliOverview> {
 
+        await this.refreshHost(signal);
         const excluded = await this.refreshDesktop(signal);
         const { entries } = this.registry.scan(excluded);
 
@@ -563,7 +639,12 @@ export class CliService {
         let entry: CliEntry;
 
         try {
-            entry = await this.check(target.config, signal, { bVerifying: true });
+            if (target.config.source) {
+                entry = this.get(choice.id, choice.revision);
+            } else {
+                entry = await this.check(target.config, signal, { bVerifying: true });
+            }
+
             let result: Verification;
 
             if (entry.check.bReady) {
@@ -592,7 +673,11 @@ export class CliService {
                 throw new Problem(409, '检查期间 CLI 可用性发生变化，请重新验证。');
             }
 
-            entry = this.registry.verified(choice.id, choice.revision, result);
+            if (target.config.source) {
+                entry = this.host.verified(choice.id, result);
+            } else {
+                entry = this.registry.verified(choice.id, choice.revision, result);
+            }
         } finally {
             this.verifying.delete(key);
         }
@@ -608,6 +693,8 @@ export class CliService {
         const bindings: CliBinding[] = [];
         const templates = cliTemplates();
         const limits = cliLimits('verification', this.store.readSettings().timeouts);
+
+        this.assertRoles(choices, false);
 
         for (const choice of choices) {
             const { config } = this.target(choice);
@@ -653,6 +740,11 @@ export class CliService {
 
         const author = this.target(choiceFields(data.author));
         const reviewer = this.target(choiceFields(data.reviewer));
+
+        if (author.config.source || reviewer.config.source) {
+            throw new Problem(422, '文件交接需要可读取本地文件的 CLI。宿主模型仅能接收工作台提供的材料。');
+        }
+
         const before = [
             this.get(author.config.id, author.config.revision).check,
             this.get(reviewer.config.id, reviewer.config.revision).check
@@ -699,13 +791,24 @@ export class CliService {
             this.registry.remove(config.id, config.revision);
         } else if (path === '/api/cli/check') {
             const { config } = this.get(data.id, data.revision);
-            result = await this.check(config, signal, { bReadCatalog: true });
+
+            if (config.source) {
+                await this.refreshHost(signal);
+                result = this.get(config.id, config.revision);
+            } else {
+                result = await this.check(config, signal, { bReadCatalog: true });
+            }
         } else if (path === '/api/cli/verify') {
             result = await this.verify(choiceFields(data.choice), signal);
         } else if (path === '/api/cli/pair') {
             result = await this.pair(data, signal);
         } else if (path === '/api/cli/assist') {
             const agent = this.target(choiceFields(data.choice));
+
+            if (agent.config.source) {
+                throw new Problem(422, '配置助手需要读取本地材料，请使用可读取文件的 CLI。');
+            }
+
             const proposal = this.registry.suggest(searchText(data));
             result = await assist(agent, proposal, this.overview().templates, signal);
         } else {

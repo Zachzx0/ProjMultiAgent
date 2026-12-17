@@ -211,6 +211,27 @@ function persistTimeouts(): void {
     }
 }
 
+function persistReviewModes(): void {
+
+    using temporary = mkdtempDisposableSync(temporaryPrefix);
+    const store = new WorkbenchStore(temporary.path);
+    const settings = {
+        planReviewLimit: 1, codeReviewLimit: 4, resultReviewLimit: 6,
+        bContinuousPlanReview: true, bContinuousResultReview: false, bContinuousCodeReview: true
+    };
+    store.saveSettings(settings);
+    assert.deepEqual(new WorkbenchStore(temporary.path).readSettings(), settings);
+    const path = join(temporary.path, 'Core', 'settings.json');
+
+    for (const bad of [{ bContinuousCodeReview: 'true' }, { bContinuousPlanReview: 1 }, { resultReviewLimit: 0 }]) {
+        const invalid = JSON.stringify({ ...settings, ...bad });
+        writeFileSync(path, invalid);
+        assert.throws(store.readSettings.bind(store));
+        assert.equal(readFileSync(path, 'utf8'), invalid);
+    }
+}
+
+test('三类复审的持续模式与上限重启后均保留，拒绝损坏的配置', persistReviewModes);
 test('重启保留各阶段超时和禁用的空闲超时，拒绝并保留损坏的超时设置', persistTimeouts);
 test('重建实例后保留草稿和有序事件，任务之间独立且按最近活动排序', persistIndependentTasks);
 test('过期的草稿和笔记均返回 409，已保存内容不变', rejectStaleChanges);

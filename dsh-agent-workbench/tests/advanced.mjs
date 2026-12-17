@@ -69,7 +69,8 @@ class AdvancedFixture {
                     this.bConflict = false;
                     status = 409;
                 } else {
-                    this.settings = { planReviewLimit: data.planReviewLimit, codeReviewLimit: data.codeReviewLimit, timeouts: data.timeouts };
+                    this.settings = { ...data };
+                    delete this.settings.expectedSettings;
                 }
             }
 
@@ -164,8 +165,13 @@ async function checkSettings(root, fixture) {
     const summary = root.getByText('复审轮数与提醒', { exact: true });
     await summary.click();
     await root.getByText(/10、30、60、120 分钟时会提醒，不会自动中断/).waitFor();
-    assert.equal(await summary.locator('..').locator('input[type="number"]').count(), 2);
+    const group = summary.locator('..');
+    assert.equal(await group.getByRole('spinbutton').count(), 3);
+    assert.equal(await group.getByRole('checkbox').count(), 3);
     await root.getByLabel('方案复审上限').fill('7');
+    await group.getByRole('checkbox', { name: '代码复审 · 持续模式' }).check();
+    assert.equal(await group.getByLabel('代码复审上限').isDisabled(), true);
+    assert.equal(await group.getByLabel('成果复审上限').isEnabled(), true);
     await click(root, '保存配置');
     await root.getByText('mock-conflict').waitFor();
     assert.equal(await root.getByLabel('方案复审上限').inputValue(), '7');
@@ -176,6 +182,8 @@ async function checkSettings(root, fixture) {
     assert.deepEqual(first.expectedSettings, { planReviewLimit: 3, codeReviewLimit: 5, timeouts });
     assert.deepEqual(first.timeouts, timeouts);
     assert.equal(first.codeReviewLimit, 5);
+    assert.equal(first.resultReviewLimit, 5);
+    assert.equal(first.bContinuousCodeReview, true);
     assert.equal(first.planReviewLimit, 7);
     assert.deepEqual(first, retry);
 

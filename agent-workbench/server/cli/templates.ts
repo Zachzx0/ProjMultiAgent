@@ -162,6 +162,20 @@ function template(key: string, name: string, aliases: string[], docs: string, fo
     return { key, name, docs, aliases, config };
 }
 
+export function codeBuddyTemplate(): CliTemplate {
+
+    const buddy = template('codebuddy', 'CodeBuddy Code · 混元', ['codebuddy', 'codebuddy code', '混元', 'hunyuan'], 'https://www.codebuddy.cn/docs/cli/cli-reference', 'claude');
+    buddy.config.runArgs = ['--print', '--output-format', 'json', '--tools', 'Read', '--allowedTools', 'Read', '--model', '{model}'];
+    buddy.config.resumeArgs = [...buddy.config.runArgs, '--resume', '{session}'];
+    buddy.config.models = [
+        { provider: 'Hunyuan', model: 'hy4std' },
+        { provider: 'Hunyuan', model: 'hy4flash-free' },
+        { provider: 'DeepSeek', model: 'deepseek-v4.1-flash' }
+    ];
+
+    return buddy;
+}
+
 export function cliTemplates(): CliTemplate[] {
 
     const codex = template('codex', 'Codex', ['codex', 'openai codex', 'codex cli'], 'https://developers.openai.com/codex/cli/reference/', 'codex');
@@ -187,14 +201,7 @@ export function cliTemplates(): CliTemplate[] {
     agy.config.runArgs = ['--mode', 'plan', ...output, ...model, '-p', '{prompt}'];
     agy.config.resumeArgs = [...agy.config.runArgs, '--conversation', '{session}'];
 
-    const buddy = template('codebuddy', 'CodeBuddy Code · 混元', ['codebuddy', 'codebuddy code', '混元', 'hunyuan'], 'https://www.codebuddy.cn/docs/cli/cli-reference', 'claude');
-    buddy.config.runArgs = ['--print', ...output, '--tools', 'Read', '--allowedTools', 'Read', ...model];
-    buddy.config.resumeArgs = [...buddy.config.runArgs, ...resume];
-    buddy.config.models = [
-        { provider: 'Hunyuan', model: 'hy4std' },
-        { provider: 'Hunyuan', model: 'hy4flash-free' },
-        { provider: 'DeepSeek', model: 'deepseek-v4.1-flash' }
-    ];
+    const buddy = codeBuddyTemplate();
 
     const dsh = template('dsh', 'DeepSeek Harness', ['dsh', 'deepseek', 'deepseek harness'], 'https://github.com/deepseek-ai/deepseek-harness');
     const custom = template('custom', '自定义 CLI', [], '');

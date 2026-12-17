@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { checkAdvanced } from './advanced.mjs';
 import { checkScroll } from './scroll.mjs';
 import { checkRecovery } from './recovery.mjs';
-import { checkDraftConflict, checkMemberRefresh, checkService, checkWorkspace } from './workspace.mjs';
+import { checkContext, checkDraftConflict, checkMemberRefresh, checkNativeViews, checkRoleManagement, checkPlugin, checkWorkspace } from './workspace.mjs';
 
 const root = 'http://127.0.0.1:32740/';
 const client = readFileSync('dist/client.js', 'utf8');
@@ -17,12 +17,27 @@ const fixture = await build({
 const model = { provider: 'mock', model: 'test' };
 const config = {
     id: 'unit', revision: 1, format: 'json', template: 'custom', name: 'Test',
-    models: [model], executable: 'test', runArgs: [], resumeArgs: [], versionArgs: [], helpArgs: []
+    models: [model, { ...model, model: 'worker' }, { ...model, model: 'review' }],
+    executable: 'test', runArgs: [], resumeArgs: [], versionArgs: [], helpArgs: []
 };
 const entry = {
     config, check: { bReady: true, version: '1.0.0' },
     verifications: [{ ...model, actualModel: model.model, bPassed: true }]
 };
+
+function hostModel(source, bReady) {
+
+    const roles = {
+        bAuthor: bReady, bReviewer: bReady, bExecutor: false, bProject: false,
+        message: bReady ? '项目仅可复审' : '无法核验角色',
+    };
+
+    return {
+        config: { ...config, id: source, name: source, source, roles, models: [model] },
+        check: { bReady, version: '1', message: '模拟宿主目录' },
+        verifications: [],
+    };
+}
 
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
 body { margin:0; font-family: 'Segoe UI', sans-serif; --dsw-alias-label-primary:#17212b;
@@ -51,8 +66,8 @@ async function respond(route) {
             json = { epoch: 'mock', revision: 0, preview: 0 };
         } else if (cmd.action === 'links') {
             json = { selected: '', ids: [] };
-        } else if (cmd.action === 'location') {
-            json = { root: 'C:/example', bConfigured: false };
+        } else if (cmd.action === 'memoryLocation') {
+            json = { root: '' };
         } else if (cmd.path === '/api/tasks') {
             json = [];
         } else if (cmd.path === '/api/cli') {
@@ -101,14 +116,55 @@ async function checkLayout(page) {
     await page.evaluate(openConversation);
     await page.getByLabel('Task title').waitFor();
     await page.getByRole('button', { name: 'Link existing task' }).waitFor();
-    await page.getByRole('button', { name: 'Restart local service' }).waitFor();
+    await page.getByRole('button', { name: 'Draft from chat' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /Restart local service|Start local service/ }).count(), 0);
     assert.deepEqual(await page.evaluate(checkSurface), []);
     await page.screenshot({ path: '.test-data/mobile.png' });
     await page.evaluate(showSettings);
-    await page.getByLabel('工作台安装目录').waitFor();
+    await page.getByLabel('旧版 Saved 目录').waitFor();
+    assert.equal(await page.getByLabel('工作台安装目录').count(), 0);
     const slots = await page.evaluate(checkLifecycle);
     assert.equal(slots.length, 6);
     await page.getByLabel('任务标题').waitFor();
+}
+
+async function respondModels(route) {
+
+    const cmd = route.request().postDataJSON();
+
+    if (cmd.path === '/api/cli') {
+        const buddy = {
+            ...entry,
+            config: { ...config, id: 'buddy', name: 'Buddy', models: [{ ...model, bCodeBuddyAcp: true }] },
+        };
+        const entries = [buddy, hostModel('dsh-native', true), hostModel('dsh-acp', false)];
+        await route.fulfill({ json: { entries, templates: [], bSupportsTaskOptions: true } });
+    } else {
+        await route.fallback();
+    }
+}
+
+async function checkModels(page) {
+
+    await page.route('**/api/agent-workbench', respondModels);
+    await page.getByRole('button', { name: '刷新', exact: true }).click();
+    const picker = page.getByLabel('添加模型…');
+    const acp = picker.locator('option').filter({ hasText: 'DSH ACP' });
+    await acp.waitFor({ state: 'attached' });
+    assert.equal(await acp.isDisabled(), true);
+    assert.equal(await picker.locator('option').filter({ hasText: 'DSH 原生' }).isDisabled(), false);
+    assert.equal(await picker.locator('option').filter({ hasText: 'CodeBuddy ACP' }).count(), 1);
+    await page.getByText('模型与工作台设置', { exact: true }).click();
+    const summary = page.locator('summary').filter({ hasText: 'dsh-native' });
+    await summary.click();
+    const native = summary.locator('..');
+    await native.getByText(/项目仅可复审/).waitFor();
+    assert.equal(await native.getByRole('button', { name: /编辑配置|删除配置/ }).count(), 0);
+    await native.getByRole('button', { name: '验证模型' }).waitFor();
+    await page.locator('summary').filter({ hasText: 'dsh-acp' }).click();
+    await page.getByText(/无可用角色/).waitFor();
+    await page.getByText('双模型交接验收', { exact: true }).click();
+    assert.equal(await page.getByLabel('撰写模型').locator('option').count(), 2);
 }
 
 async function checkIcon(icon) {
@@ -156,10 +212,14 @@ const browser = await chromium.launch({ executablePath, headless: true });
 
 try {
     await run(browser, checkLayout);
-    await run(browser, checkService);
+    await run(browser, checkPlugin);
+    await run(browser, checkModels);
+    await run(browser, checkContext);
+    await run(browser, checkNativeViews);
     await run(browser, checkWorkspace);
     await run(browser, checkDraftConflict);
     await run(browser, checkMemberRefresh);
+    await run(browser, checkRoleManagement);
     await run(browser, checkScroll);
     await run(browser, checkRecovery);
     await run(browser, checkAdvanced);

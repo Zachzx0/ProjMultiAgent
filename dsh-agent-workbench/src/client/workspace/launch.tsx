@@ -1,9 +1,12 @@
 import React from 'react';
 import { chooseModel, taskChoice, type CliChoice, type CliOverview, type CliOptions } from '@workbench/cli';
-import type { TaskSnapshot } from '@workbench/contracts';
+import type { ReviewModes, Settings, TaskSnapshot } from '@workbench/contracts';
+import { taskReviewModes } from '@workbench/reviews';
+import { TaskReviewSettings } from '@workbench/ReviewSettings';
 import { RequestError, type WorkbenchProps, type LaunchOptions } from '../api';
+import { Memory } from './context';
 import { ProjectOptions } from '../advanced';
-import { configurationName, Team } from './team';
+import { configurationName, roleHints, roleKey, supportsRole, Team } from './team';
 
 export interface TaskProps extends WorkbenchProps {
     task: TaskSnapshot;
@@ -28,6 +31,8 @@ export interface DraftFields {
 interface LaunchState extends DraftFields {
 
     options: LaunchOptions;
+
+    modes: ReviewModes;
 
     error: string;
 
@@ -72,6 +77,7 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
         content: this.props.task.content,
         choices: this.props.task.choices ?? [],
         options: initialOptions(''),
+        modes: {},
         error: '',
         bSaving: false,
         bBusy: false,
@@ -140,6 +146,7 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
         const bDraft = task.status === 'draft';
         const members = bDraft ? choices : task.bindings ?? [];
         const { repairLimit = 3 } = options;
+        const labels = { plan: t('advPlanReview'), result: t('advResultReview'), code: t('advCodeReview') };
         let author = choices[0];
 
         if (!bDraft) {
@@ -166,6 +173,12 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
             }
         }
 
+        const unsupported = this.unsupportedMembers(options.directory.trim());
+
+        if (unsupported.length) {
+            bDisabled = true;
+        }
+
         return <fieldset disabled={bBusy} className="wb-stack wb-form">
             {bDraft && this.editor()}
             <div className="wb-stack">
@@ -179,6 +192,11 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
                 {options.directory.trim() && <ProjectOptions {...this.props} key={options.directory.trim()}
                     author={author} options={options} onChange={this.options.bind(this)} />}
             </div>
+            {bDraft && <Memory {...this.props} key={options.directory.trim()} directory={options.directory.trim()}
+                content={this.state.content} onAttach={this.attach.bind(this)} />}
+            {unsupported.length > 0 && <p className="wb-error" role="alert">
+                {t('wbUnsupported')} · {unsupported.join(', ')}
+            </p>}
             {error && <div className="wb-error" role="alert">{error}</div>}
             <button className="wb-primary" disabled={bDisabled} onClick={this.open.bind(this)}>{t('wbConfirm')}</button>
             <dialog ref={this.dialog} aria-label={t('wbConfirm')}>
@@ -186,10 +204,13 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
                     <h2>{t('wbConfirm')}</h2>
                     <strong>{this.state.title}</strong>
                     <ol>{this.members()}</ol>
-                    {members.length === 1 && <small>{t('wbSolo')}</small>}
+                    {roleHints(members, t)}
                     <p>{t('wbWarn')}</p>
                     <strong>{options.directory.trim()}</strong>
                     <p>{t(options.directory.trim() ? 'wbWrite' : 'wbNoWrite')}</p>
+                    <TaskReviewSettings modes={this.state.modes} directory={options.directory.trim()} labels={labels}
+                        title={t('wbTaskReviewModes')} onChange={this.changeReviewModes.bind(this)} />
+                    <small>{t('wbTaskReviewHint')}</small>
                     {options.bBuild && <span>{t('wbStage_build')}</span>}
                     {options.bTest && <span>{t('wbStage_test')}</span>}
                     {(options.bBuild || options.bTest) && <>
@@ -203,6 +224,34 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
                 </div>
             </dialog>
         </fieldset>;
+    }
+
+    private unsupportedMembers(directory: string): string[] {
+
+        const { task, catalog } = this.props;
+        const names = [];
+
+        if (task.status === 'draft') {
+            for (const [index, choice] of this.state.choices.entries()) {
+                for (const { config } of catalog.entries) {
+                    if (choice.id === config.id) {
+                        if (!supportsRole(config, index, Boolean(choice.bExecutor), directory)) {
+                            names.push(config.name);
+                        }
+
+                        break;
+                    }
+                }
+            }
+        } else {
+            for (const [index, binding] of (task.bindings ?? []).entries()) {
+                if (!supportsRole(binding.config, index, Boolean(binding.bExecutor), directory)) {
+                    names.push(binding.config.name);
+                }
+            }
+        }
+
+        return names;
     }
 
     private settings(options: CliOptions): string {
@@ -224,24 +273,20 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
     private members(): React.ReactElement[] {
 
         const { task, t, catalog } = this.props;
-        const labels = [];
-
-        if (task.status === 'draft') {
-            for (const choice of this.state.choices) {
-                const name = configurationName(catalog, choice.id);
-                labels.push(`${name} · ${choice.provider} / ${choice.model}${this.settings(choice)}`);
-            }
-        } else {
-            for (const binding of task.bindings ?? []) {
-                const { config, verification } = binding;
-                labels.push(`${config.name} · ${verification.provider} / ${verification.model}${this.settings(binding)}`);
-            }
-        }
-
         const rows = [];
 
-        for (const [index, label] of labels.entries()) {
-            rows.push(<li key={index}>{t(index ? 'wbReviewer' : 'wbLead')} · {label}</li>);
+        if (task.status === 'draft') {
+            for (const [index, choice] of this.state.choices.entries()) {
+                const name = configurationName(catalog, choice.id);
+                const label = `${name} · ${choice.provider} / ${choice.model}${this.settings(choice)}`;
+                rows.push(<li key={index}>{t(roleKey(index, choice))} · {label}</li>);
+            }
+        } else {
+            for (const [index, binding] of (task.bindings ?? []).entries()) {
+                const { config, verification } = binding;
+                const label = `${config.name} · ${verification.provider} / ${verification.model}${this.settings(binding)}`;
+                rows.push(<li key={index}>{t(roleKey(index, binding))} · {label}</li>);
+            }
         }
 
         return rows;
@@ -281,7 +326,12 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
 
     private content(event: React.ChangeEvent<HTMLTextAreaElement>): void {
 
-        this.setState({ content: event.target.value }, this.scheduleSave);
+        this.attach(event.target.value);
+    }
+
+    private attach(content: string): void {
+
+        this.setState({ content }, this.scheduleSave);
     }
 
     private team(choices: CliChoice[]): void {
@@ -423,7 +473,33 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
         }
     }
 
-    private open(): void {
+    private changeReviewModes(modes: ReviewModes): void {
+
+        this.setState({ modes });
+    }
+
+    private async open(): Promise<void> {
+
+        const sequence = this.props.task.sequence;
+        this.setState({ bBusy: true, error: '' });
+
+        try {
+            const settings = await this.props.api.request<Settings>('/api/settings');
+
+            if (this.bMounted) {
+                if (sequence === this.props.task.sequence) {
+                    const modes = taskReviewModes(settings, this.state.options.directory.trim());
+                    this.setState({ modes }, this.showConfirmation);
+                }
+            }
+        } catch (error) {
+            this.setState({ error: describeError(error) });
+        } finally {
+            this.setState({ bBusy: false });
+        }
+    }
+
+    private showConfirmation(): void {
 
         const dialog = this.dialog.current;
 
@@ -445,7 +521,8 @@ export class Launch extends React.Component<TaskProps, LaunchState> {
 
         const { api, task, onBusy, onSaved } = this.props;
         const { title, content, choices, options } = this.state;
-        const launch = { ...options, directory: options.directory.trim() };
+        const directory = options.directory.trim();
+        const launch = { ...options, directory, ...taskReviewModes(this.state.modes, directory) };
         this.close();
         this.setState({ bBusy: true, error: '' });
         onBusy(true);

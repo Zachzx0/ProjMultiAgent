@@ -50,6 +50,8 @@ function captionOf(event: TaskEvent, message: ChatMessage): string {
 
         if (isRequirement(event)) {
             label = event.kind === 'edited' ? '我 · 更新需求' : '我 · 任务需求';
+        } else if (event.kind === 'note') {
+            label = '我 · 本地备注';
         }
     } else if (message.role === 'dispatch') {
         label = '主 Agent';
@@ -95,7 +97,7 @@ function historyOf(task: TaskSnapshot): Entry[] {
         let dispatch = '验证调度';
 
         if (event.kind === 'agent_chat') {
-            dispatch = '定向对话';
+            dispatch = '成员对话';
         } else if (event.kind === 'execution' || event.kind === 'team') {
             dispatch = '执行调度';
         }

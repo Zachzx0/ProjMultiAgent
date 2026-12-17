@@ -1,9 +1,16 @@
 import { Component, createRef, type ChangeEvent, type KeyboardEvent, type ReactElement } from 'react';
 import { FolderOpen, Play } from 'lucide-react';
-import { chooseModel, describeAgent, describeOptions, taskOptions, type CliBinding, type CliChoice, type CliOverview } from '../shared/cli';
+import type { ReviewModes } from '../shared/contracts';
+import { taskReviewModes } from '../shared/reviews';
+import { TaskReviewSettings } from '../shared/ReviewSettings';
+import { roleName } from '../shared/agents';
+import {
+    chooseModel, describeAgent, describeOptions, taskOptions,
+    type CliBinding, type CliChoice, type CliOptions, type CliOverview
+} from '../shared/cli';
 import { ProjectChecks } from './ProjectChecks';
 import { ModelReminders } from './ModelReminders';
-import { chooseDirectory, errorText, executionEnabled, request, type LaunchOptions } from './api';
+import { chooseDirectory, errorText, executionEnabled, loadSettings, request, type LaunchOptions } from './api';
 import './execution.css';
 
 interface LaunchProps {
@@ -49,9 +56,9 @@ async function destinations(props: LaunchProps): Promise<string[]> {
     return names;
 }
 
-function modelRole(name: string, index: number): ReactElement {
+function modelRole(members: CliOptions[], name: string, index: number): ReactElement {
 
-    const role = index === 0 ? '主办' : '复审 ' + index;
+    const role = roleName(index, members[index]);
 
     return <li key={index}><strong>{role}</strong> {name}</li>;
 }
@@ -65,7 +72,7 @@ export class Launch extends Component<LaunchProps> {
 
     public state = {
         names: [] as string[], directory: '', bChoosing: false, bEnabled: false, error: '',
-        bEditing: false
+        bEditing: false, modes: {} as ReviewModes
     };
 
     private async checkService(): Promise<void> {
@@ -81,9 +88,10 @@ export class Launch extends Component<LaunchProps> {
             }
 
             const names = await destinations(this.props);
+            const modes = await loadSettings();
 
             if (attempt === this.attempt) {
-                this.setState({ names, bEnabled, error: '' });
+                this.setState({ names, bEnabled, modes, error: '' });
             }
         } catch (error) {
             if (attempt === this.attempt) {
@@ -126,6 +134,11 @@ export class Launch extends Component<LaunchProps> {
         }
     }
 
+    private changeReviewModes(modes: ReviewModes): void {
+
+        this.setState({ modes });
+    }
+
     private submit(): void {
 
         if (this.state.bEnabled) {
@@ -138,7 +151,7 @@ export class Launch extends Component<LaunchProps> {
             }
 
             this.close();
-            void this.props.launch(options);
+            void this.props.launch({ ...options, ...taskReviewModes(this.state.modes, directory) });
         }
     }
 
@@ -206,7 +219,17 @@ export class Launch extends Component<LaunchProps> {
 
         const { choices, bindings, label } = this.props;
         const members = bindings ?? choices ?? [];
-        const { names } = this.state;
+        let executors = 0;
+
+        for (const member of members.slice(1)) {
+            if (member.bExecutor) {
+                executors += 1;
+            }
+        }
+
+        const reviewers = members.length - executors - 1;
+        const { names, modes } = this.state;
+        const labels = { plan: '方案复审', result: '成果复审', code: '代码复审' };
         const { directory, bChoosing, bEnabled, error } = this.state;
         let bChecking = !bEnabled;
 
@@ -245,9 +268,11 @@ export class Launch extends Component<LaunchProps> {
                 <h2 id="launch-title">确认执行范围</h2>
                 <ModelReminders />
                 {bChecking && <p role="status">正在检查本地服务…</p>}
-                <ol>{names.map(modelRole)}</ol>
-                {members.length === 1 && <p>同一模型会另开会话自审。</p>}
-                {members.length > 2 && <p>多位复审者会自动并行复审。</p>}
+                <ol>{names.map(modelRole.bind(null, members))}</ol>
+                {executors === 0 && <p>主 Agent 兼任执行。</p>}
+                {executors > 0 && <p>主 Agent 负责分工并整合执行成果。</p>}
+                {reviewers === 0 && <p>主 Agent 将另开独立会话自审。</p>}
+                {reviewers > 1 && <p>多位复审者会自动并行复审。</p>}
                 <p>需求和相关项目内容会发送给以上模型，多轮调用可能消耗额度。</p>
                 <label htmlFor="directory">项目目录</label>
                 <div className="directory">
@@ -265,6 +290,11 @@ export class Launch extends Component<LaunchProps> {
                     {bEnabled && <ProjectChecks key={directory.trim()} ref={this.checks} directory={directory.trim()}
                         bChoosing={bChoosing} author={this.author()} onEdit={this.edit.bind(this)} />}
                 </section>}
+                {bEnabled && <>
+                    <TaskReviewSettings modes={modes} directory={directory.trim()} labels={labels}
+                        title="持续模式（仅本次任务）" onChange={this.changeReviewModes.bind(this)} />
+                    <p>勾选后，有修改意见就持续修订和复审，直至通过。可随时中断，可能产生额外费用。</p>
+                </>}
                 {error && <div role="alert" className="error">{error}</div>}
                 <footer className="actions">
                     <button type="button" className="secondary" onClick={this.close.bind(this)}>取消</button>

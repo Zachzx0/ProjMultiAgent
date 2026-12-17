@@ -1,4 +1,4 @@
-import type { DraftInput, Settings, TaskSnapshot, TaskSummary } from '../shared/contracts';
+import type { DraftInput, ReviewModes, Settings, TaskSnapshot, TaskSummary } from '../shared/contracts';
 import type { CliChoice } from '../shared/cli';
 import type { ProfileInfo, ProjectProfile, ProjectRecommendation } from '../shared/project';
 
@@ -6,7 +6,7 @@ export interface DraftForm extends DraftInput {
     choices: CliChoice[];
 }
 
-export interface LaunchOptions {
+export interface LaunchOptions extends ReviewModes {
     directory: string;
 
     bBuild: boolean;
@@ -129,6 +129,13 @@ export function contactAgent(task: TaskSnapshot, member: number, action: string,
 
     return submit('/api/tasks/' + task.id + '/agents', 'POST', {
         expectedSequence: task.sequence, member, action, text, choice, confirmed: true
+    });
+}
+
+export function changeAgentRole(task: TaskSnapshot, member: number, bExecutor: boolean): Promise<TaskSnapshot> {
+
+    return submit('/api/tasks/' + task.id + '/agents', 'POST', {
+        expectedSequence: task.sequence, action: 'role', member, bExecutor, confirmed: true
     });
 }
 

@@ -1,7 +1,9 @@
 import React from 'react';
 import { chooseModel, type CliConfig, type CliEntry, type CliModel, type CliOverview } from '@workbench/cli';
 import { idleReminderMinutes, type Settings } from '@workbench/contracts';
+import { ReviewSettings } from '@workbench/ReviewSettings';
 import { Confirm, errorMessage, readLines, type PanelProps } from './common';
+import { managedModel, modelCapabilities } from '../workspace/team';
 import { Handoff, Suggestion } from './tools';
 
 interface SettingsState {
@@ -91,32 +93,25 @@ export class Configuration extends React.Component<ConfigurationProps, SettingsS
         }
     }
 
-    private changeLimit(event: React.ChangeEvent<HTMLInputElement>): void {
+    private changeReviewSettings(settings: Settings): void {
 
-        const { settings } = this.state;
-        const { name, value } = event.currentTarget;
-
-        if (settings) {
-            if (name === 'planReviewLimit' || name === 'codeReviewLimit') {
-                this.setState({ settings: { ...settings, [name]: Number(value) }, notice: '' });
-            }
-        }
+        this.setState({ settings, notice: '', error: '' });
     }
 
     private limits(settings: Settings): React.ReactElement {
 
         const { t } = this.props;
-        const change = this.changeLimit.bind(this);
+        const { bBusy, original } = this.state;
+        const labels = { plan: t('advPlanReview'), result: t('advResultReview'), code: t('advCodeReview') };
         const minutes = idleReminderMinutes.join(t('advMinuteSeparator'));
 
         return <details open={this.props.section === 'wbWorkflow'}>
             <summary>{t('advLimits')}</summary>
-            <div className="awb-grid">
-                <label>{t('advPlanLimit')}<input name="planReviewLimit" type="number" min={1} max={20}
-                    value={settings.planReviewLimit} onChange={change} /></label>
-                <label>{t('advCodeLimit')}<input name="codeReviewLimit" type="number" min={1} max={20}
-                    value={settings.codeReviewLimit} onChange={change} /></label>
-            </div>
+            <p>{t('advReviewScope')}</p>
+            <ReviewSettings settings={settings} original={original ?? settings} labels={labels}
+                continuous={t('advContinuous')} limitSuffix={t('advRounds')} bDisabled={bBusy}
+                onChange={this.changeReviewSettings.bind(this)} />
+            <p>{t('advContinuousHint')}</p>
             <p>{t('advIdleReminders').replace('{minutes}', minutes)}</p>
             <button type="button" onClick={this.saveLimits.bind(this)}>{t('advSave')}</button>
         </details>;
@@ -171,6 +166,7 @@ export class Configuration extends React.Component<ConfigurationProps, SettingsS
             const { config, check } = entry;
             const { id, revision } = config;
             const identity = { id, revision };
+            const bManaged = managedModel(config);
             const models = [];
 
             for (const model of config.models) {
@@ -179,12 +175,13 @@ export class Configuration extends React.Component<ConfigurationProps, SettingsS
 
             items.push(<details key={JSON.stringify(identity)}>
                 <summary>{config.name} · {models.length} · {check.version || check.message}</summary>
-                <p>{config.executable}</p>
+                <p>{modelCapabilities(config, t)}</p>
+                {!bManaged && <p>{config.executable}</p>}
                 <p>{check.message}</p>
-                <button type="button" onClick={this.edit.bind(this, config)}>{t('advEdit')}</button>
+                {!bManaged && <button type="button" onClick={this.edit.bind(this, config)}>{t('advEdit')}</button>}
                 <button type="button" onClick={this.operate.bind(this, 'check', identity)}>{t('advCheck')}</button>
-                <Confirm t={t} label={t('advDelete')} detail={`${config.name}\n${t('advDeleteWarning')}`}
-                    run={this.operate.bind(this, 'remove', identity)} />
+                {!bManaged && <Confirm t={t} label={t('advDelete')} detail={`${config.name}\n${t('advDeleteWarning')}`}
+                    run={this.operate.bind(this, 'remove', identity)} />}
                 {models}
             </details>);
         }
@@ -213,6 +210,7 @@ export class Configuration extends React.Component<ConfigurationProps, SettingsS
 
         return <section key={JSON.stringify(choice)}>
             <strong>{label}</strong>
+            {model.bCodeBuddyAcp && <p>{t('wbBuddyInfo')}</p>}
             <Confirm t={t} label={t('advVerify')} detail={`${label}\n${t('advCharge')}`}
                 run={this.operate.bind(this, 'verify', { choice })} />
             {report && <p>{report}</p>}

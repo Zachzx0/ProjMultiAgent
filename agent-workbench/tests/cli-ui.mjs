@@ -771,7 +771,7 @@ async function interruptFromAnotherTab(page, url, calls) {
     assert.equal(await page.getByRole('combobox', { name: '能力等级' }).inputValue(), 'xhigh');
     await choice.uncheck();
     await other.getByLabel('会话消息').fill('从另一页补充需求。');
-    await button(other, '发送').click();
+    await button(other, '保存备注').click();
     await page.locator('.messages').getByText('从另一页补充需求。').waitFor();
     assert.equal(await choice.isChecked(), false);
 

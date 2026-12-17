@@ -143,6 +143,9 @@
     background: var(--wb-pane);
 }
 .awb .wb-change pre.wb-before { border-color: #e78087; }
+.awb .wb-sources ul { margin: 4px 0; padding-inline-start: 18px; }
+.awb .wb-sources > ul > li + li { margin-top: 8px; }
+.awb .wb-sources small { color: var(--wb-muted); font-size: 12px; }
 .awb button.wb-jump {
     display: flex;
     align-items: center;

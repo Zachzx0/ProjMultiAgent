@@ -1,4 +1,7 @@
 export interface CliModel {
+    // 仅标记任务轮次可尝试的传输方式，实际使用情况以该轮回执为准。
+    bCodeBuddyAcp?: boolean;
+
     provider: string;
 
     model: string;
@@ -6,7 +9,24 @@ export interface CliModel {
     agentName?: string;
 }
 
+export interface ModelRoles {
+    bAuthor: boolean;
+
+    bExecutor: boolean;
+
+    bReviewer: boolean;
+
+    // 能否为指定项目主办或分工执行。只根据提交材料复审不要求访问项目。
+    bProject: boolean;
+
+    message: string;
+}
+
 export interface CliConfig {
+    source?: string;
+
+    roles?: ModelRoles;
+
     id: string;
 
     revision: number;
@@ -94,6 +114,8 @@ export interface CliCapabilities {
 }
 
 export interface CliOptions {
+    bExecutor?: boolean;
+
     bFast?: boolean;
 
     effort?: string;
@@ -191,6 +213,10 @@ export function taskOptions(source: CliOptions): CliOptions {
 
     const options: CliOptions = {};
 
+    if (source.bExecutor) {
+        options.bExecutor = true;
+    }
+
     if (source.bFast !== undefined) {
         options.bFast = source.bFast;
     }
@@ -228,7 +254,7 @@ export function modelIdentity(item: CliModel): CliModel {
 function executionKey(config: CliConfig): string {
 
     return JSON.stringify([
-        config.template, config.executable, config.versionArgs, config.helpArgs,
+        config.source, config.template, config.executable, config.versionArgs, config.helpArgs,
         config.runArgs, config.resumeArgs, config.format, config.models.map(modelIdentity)
     ]);
 }

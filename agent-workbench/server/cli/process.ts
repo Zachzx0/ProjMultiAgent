@@ -1,10 +1,13 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { lstatSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { executablePath, isLocalPath } from './config.js';
 import { failureMessage } from './decode.js';
 import { desktopHarnessCommand, desktopLauncher, forwardedLauncher, readLauncher } from './desktop-launchers.js';
+import { ManagedProcess, processes, type CliProcess } from './managed.js';
+import { projectNode } from './project-command.js';
+import type { CallMeter } from './metrics.js';
 
 interface Command {
     file: string;
@@ -225,6 +228,53 @@ interface ProcessOutput {
     diagnostics: string;
 }
 
+function killParent(child: ChildProcessWithoutNullStreams): void {
+
+    if (child.exitCode === null) {
+        if (child.signalCode === null) {
+            child.kill('SIGKILL');
+        }
+    }
+}
+
+export async function terminateCliTree(child: CliProcess): Promise<void> {
+
+    if (child instanceof ManagedProcess) {
+        await child.stop();
+    } else if (child instanceof ChildProcess) {
+        await terminateLocalTree(child as ChildProcessWithoutNullStreams);
+    }
+}
+
+async function terminateLocalTree(child: ChildProcessWithoutNullStreams): Promise<void> {
+
+    const pid = child.pid;
+
+    if (child.exitCode === null && child.signalCode === null) {
+        if (pid !== undefined) {
+            try {
+                if (process.platform === 'win32') {
+                    const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+                    // 多个任务同时中断时，Windows 枚举进程树可能超过 3 秒。过早终止 taskkill 会遗留子进程。
+                    const killer = spawn(taskkill, ['/T', '/F', '/PID', String(pid)], {
+                        windowsHide: true, shell: false, stdio: 'ignore', timeout: 15000
+                    });
+
+                    const stopped = Promise.withResolvers<void>();
+                    killer.once('error', killParent.bind(null, child));
+                    killer.once('close', killParent.bind(null, child));
+                    killer.once('close', stopped.resolve.bind(null, undefined));
+                    await stopped.promise;
+                } else {
+                    process.kill(-pid, 'SIGKILL');
+                }
+            } catch {
+                killParent(child);
+            }
+        }
+    }
+}
+
 class Execution {
     private readonly outcome = Promise.withResolvers<ProcessOutput>();
 
@@ -236,7 +286,7 @@ class Execution {
 
     private readonly timer?: NodeJS.Timeout;
 
-    private readonly idleTimer?: NodeJS.Timeout;
+    private idleTimer?: NodeJS.Timeout;
 
     private readonly started = performance.now();
 
@@ -253,14 +303,15 @@ class Execution {
     private launchFailure = '';
 
     public constructor(
-        private readonly child: ChildProcessWithoutNullStreams,
+        private readonly child: CliProcess,
         cwd: string,
         private readonly signal: AbortSignal,
         timeout: number,
         private readonly output?: OutputSink,
         private readonly limit = maxBytes,
         idleMs = 0,
-        private readonly onActivity?: () => void
+        private readonly onActivity?: () => void,
+        private readonly meter?: CallMeter
     ) {
 
         if (timeout > 0) {
@@ -272,6 +323,15 @@ class Execution {
         }
 
         signal.addEventListener('abort', this.cancel, { once: true });
+
+        if (meter) {
+            child.once('spawn', meter.spawned.bind(meter));
+        }
+
+        // DSH 分别通知主命令退出和整个作业回收。后者有自己的时限，完成前仍须响应取消。
+        if (child instanceof ManagedProcess) {
+            child.once('exit', this.clearRunTimers.bind(this));
+        }
 
         child.once('error', this.launchFailed.bind(this, cwd));
         child.once('close', this.closed.bind(this));
@@ -311,6 +371,12 @@ class Execution {
             destination.push(chunk);
             const bDiagnostic = destination === this.stderr;
 
+            if (this.meter) {
+                if (!bDiagnostic) {
+                    this.meter.stdout(chunk);
+                }
+            }
+
             if (hasActivity(chunk, bDiagnostic)) {
                 this.lastActivity = performance.now();
 
@@ -347,52 +413,27 @@ class Execution {
         this.bStopping = true;
         this.failure = message;
 
-        const pid = this.child.pid;
-
-        if (this.child.exitCode === null) {
-            if (pid !== undefined) {
-                this.terminateTree(pid);
-            }
-        }
+        this.treeStopped = terminateCliTree(this.child);
 
         this.child.stdin.destroy();
         this.child.stdout.destroy();
         this.child.stderr.destroy();
     }
 
-    private terminateTree(pid: number): void {
+    private clearRunTimers(): void {
 
-        try {
-            if (process.platform === 'win32') {
-                const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
-                const killer = spawn(taskkill, ['/T', '/F', '/PID', String(pid)], {
-                    windowsHide: true, shell: false, stdio: 'ignore', timeout: 3000
-                });
-
-                const stopped = Promise.withResolvers<void>();
-                this.treeStopped = stopped.promise;
-                killer.once('error', this.killParent.bind(this));
-                killer.once('close', this.killParent.bind(this));
-                killer.once('close', stopped.resolve.bind(null, undefined));
-            } else {
-                process.kill(-pid, 'SIGKILL');
-            }
-        } catch {
-            this.killParent();
-        }
-    }
-
-    private killParent(): void {
-
-        if (this.child.exitCode === null) {
-            this.child.kill('SIGKILL');
-        }
+        clearTimeout(this.timer);
+        clearTimeout(this.idleTimer);
+        delete this.idleTimer;
     }
 
     private async closed(code: unknown): Promise<void> {
 
-        clearTimeout(this.timer);
-        clearTimeout(this.idleTimer);
+        if (this.meter) {
+            this.meter.closed();
+        }
+
+        this.clearRunTimers();
         this.signal.removeEventListener('abort', this.cancel);
 
         const output = Buffer.concat(this.stdout).toString('utf8');
@@ -400,6 +441,17 @@ class Execution {
 
         if (this.bStopping) {
             await this.treeStopped;
+        }
+
+        let stopError = '';
+
+        if (this.child instanceof ManagedProcess) {
+            stopError = this.child.stopError;
+        }
+
+        if (stopError) {
+            this.outcome.reject(new Error(stopError));
+        } else if (this.bStopping) {
             this.outcome.reject(new Error(this.failure));
         } else if (this.launchFailure) {
             this.outcome.reject(new Error(this.launchFailure));
@@ -416,34 +468,103 @@ class Execution {
     }
 }
 
+function environmentKey(key: string): string {
+
+    let name = key;
+
+    if (process.platform === 'win32') {
+        name = key.toUpperCase();
+    }
+
+    return name;
+}
+
+function managedEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+
+    // 只传显式改动，让宿主保留凭据过滤。项目检查的白名单之外用 undefined 删除继承项。
+    const overrides: NodeJS.ProcessEnv = {};
+    const retained = new Set(Object.keys(env).map(environmentKey));
+
+    for (const key of Object.keys(process.env)) {
+        if (!retained.has(environmentKey(key))) {
+            overrides[key] = undefined;
+        }
+    }
+
+    for (const [key, value] of Object.entries(env)) {
+        if (value !== process.env[key]) {
+            overrides[key] = value;
+        }
+    }
+
+    return overrides;
+}
+
+function spawnCommand(command: Command, cwd: string): CliProcess {
+
+    let child: CliProcess;
+    const service = processes.getStore();
+    const env = { ...command.env };
+
+    if (process.versions.electron) {
+        if (command.file === process.execPath) {
+            env.ELECTRON_RUN_AS_NODE = '1';
+        }
+    }
+
+    try {
+        let provider;
+
+        if (service) {
+            if (service.spawn) {
+                if (!command.bVerbatim) {
+                    provider = { spawn: service.spawn.bind(service) };
+                }
+            }
+        }
+
+        if (provider) {
+            child = new ManagedProcess(provider, [command.file, ...command.args], cwd, managedEnvironment(env));
+        } else {
+            child = spawn(command.file, command.args, {
+                cwd, env, windowsHide: true, shell: false, detached: process.platform !== 'win32',
+                windowsVerbatimArguments: command.bVerbatim ?? false
+            });
+        }
+    } catch (error) {
+        throw new Error(launchMessage(error, cwd));
+    }
+
+    return child;
+}
+
+export function spawnCli(executable: string, args: string[], cwd: string): CliProcess {
+
+    return spawnCommand(resolveCommand(executable, args), cwd);
+}
+
 async function launch(
     command: Command, cwd: string, input: string, signal: AbortSignal, timeout: number,
-    output?: OutputSink, limit = maxBytes, idleMs = 0, onActivity?: () => void
+    output?: OutputSink, limit = maxBytes, idleMs = 0, onActivity?: () => void, meter?: CallMeter
 ): Promise<ProcessOutput> {
 
     if (signal.aborted) {
         throw new Error('CLI 已取消');
     }
 
-    let child: ChildProcessWithoutNullStreams;
-
-    try {
-        child = spawn(command.file, command.args, {
-            cwd, env: command.env, windowsHide: true, shell: false, detached: process.platform !== 'win32',
-            windowsVerbatimArguments: command.bVerbatim ?? false
-        });
-    } catch (error) {
-        throw new Error(launchMessage(error, cwd));
+    if (meter) {
+        meter.start();
     }
 
-    const execution = new Execution(child, cwd, signal, timeout, output, limit, idleMs, onActivity);
+    const child = spawnCommand(command, cwd);
+    const execution = new Execution(child, cwd, signal, timeout, output, limit, idleMs, onActivity, meter);
 
     return execution.run(input);
 }
 
 export async function executeCaptured(
     executable: string, args: string[], cwd: string, input: string, signal: AbortSignal, timeout: number,
-    output?: OutputSink, idleMs = 0, onActivity?: () => void
+    output?: OutputSink, idleMs = 0, onActivity?: () => void, meter?: CallMeter
 ): Promise<ProcessOutput> {
 
     if (signal.aborted) {
@@ -453,7 +574,7 @@ export async function executeCaptured(
     const command = resolveCommand(executable, args);
     const limit = output ? 32 * 1024 * 1024 : maxBytes;
 
-    return launch(command, cwd, input, signal, timeout, output, limit, idleMs, onActivity);
+    return launch(command, cwd, input, signal, timeout, output, limit, idleMs, onActivity, meter);
 }
 
 export async function execute(
@@ -486,7 +607,8 @@ export async function runProjectScript(
         throw new Error('CLI 项目 package.json 必须是普通文件');
     }
 
-    const npm = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    const node = projectNode(cwd);
+    const npm = join(dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js');
     const args = [npm, '--prefix', cwd, '--workspaces=false'];
 
     if (stage === 'build') {
@@ -495,7 +617,7 @@ export async function runProjectScript(
         args.push('test');
     }
 
-    await launchProject(process.execPath, args, cwd, signal, output, 600000, false);
+    await launchProject(node, args, cwd, signal, output, 600000, false);
 }
 
 export async function launchProject(
