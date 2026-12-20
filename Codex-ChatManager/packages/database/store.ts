@@ -37,6 +37,19 @@ export class Store {
     this.db = new DatabaseSync(file);
     this.db.exec('PRAGMA busy_timeout=5000;');
     this.db.function('hub_basename', { deterministic: true }, databaseBasename);
+    this.db.exec(`
+      CREATE TEMP TABLE desktop_roots(root TEXT PRIMARY KEY, folder TEXT NOT NULL);
+      CREATE TEMP TABLE desktop_threads(id TEXT PRIMARY KEY, folder TEXT NOT NULL);
+      CREATE TEMP VIEW main_roots AS
+        SELECT root, name AS label, 1 AS priority FROM workspace_roots
+          WHERE name NOT GLOB 'VS Code · * · ??????' GROUP BY root HAVING count(*)=1
+        UNION ALL SELECT root, name, 2 FROM project_roots
+        UNION ALL SELECT root, folder, 3 FROM desktop_roots
+        UNION ALL SELECT DISTINCT wr.root, coalesce(
+          (SELECT s.cwd FROM sessions s WHERE s.normalized=wr.root ORDER BY s.rowid LIMIT 1),
+          CASE WHEN wr.root GLOB '[a-z]:*' THEN replace(upper(substr(wr.root,1,1)) || substr(wr.root,2), '/', char(92))
+               ELSE wr.root END), 4 FROM workspace_roots wr;
+    `);
     const version = this.db.prepare('PRAGMA user_version').get();
 
     if (version) {

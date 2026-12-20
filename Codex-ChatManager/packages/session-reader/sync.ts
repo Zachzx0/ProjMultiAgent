@@ -5,6 +5,7 @@ import { Store } from '../database/store';
 import { FileIndex, logFiles } from './files';
 import { MetadataReader } from './catalog';
 import { syncActivity } from './activity';
+import { syncProjects } from './projects';
 
 export class Synchronizer {
   public diagnostics: string[] = [];
@@ -143,6 +144,7 @@ export class Synchronizer {
   private async readSources(notes: string[]) {
 
     if (Date.now() >= this.nextNative) {
+      syncProjects(this.home, this.store, notes);
       await this.metadata(notes);
       this.nextNative = Date.now() + 55000;
     }

@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Queries } from '../packages/database/query';
@@ -8,6 +8,59 @@ import { Store } from '../packages/database/store';
 import { blankSession, defaultQuery, SESSION_FILTERS } from '../packages/protocol/types';
 import { toolSpecs } from '../packages/protocol/tools';
 import { syncActivity } from '../packages/session-reader/activity';
+import { syncProjects } from '../packages/session-reader/projects';
+
+function projectFilters() {
+
+  const store = new Store(':memory:', 'projects');
+  const queries = new Queries(store);
+  const home = mkdtempSync(join(tmpdir(), 'hub-projects-'));
+  const folder = 'D:/Studio/Game';
+  const temporary = 'C:/Users/test/Documents/Codex/2026-09-02/new-chat';
+  writeFileSync(join(home, '.codex-global-state.json'), JSON.stringify({
+    'local-projects': { game: { rootPaths: [folder] } },
+    'thread-project-assignments': { moved: { projectKind: 'local', projectId: 'game' } },
+    'projectless-thread-ids': ['outside'],
+  }));
+  const notes: string[] = [];
+  syncProjects(home, store, notes);
+  expect(notes).toEqual([]);
+  store.assignRoots('workspace', 'VS Code · Game · 4089fd', ['d:\\STUDIO\\game']);
+
+  store.upsert({ ...blankSession('first'), cwd: temporary }, '测试');
+  store.upsert({ ...blankSession('second'), cwd: temporary.replace('09-02', '09-03') }, '测试');
+  store.upsert({ ...blankSession('outside'), cwd: folder }, '测试');
+  store.upsert({ ...blankSession('nested'), cwd: 'd:/studio/game/src' }, '测试');
+  store.upsert({ ...blankSession('moved'), cwd: temporary }, '测试');
+  store.upsert(blankSession('empty'), '测试');
+
+  expect(queries.catalog().facets.mainWorkspace).toEqual([folder, '无工作区']);
+  expect(queries.list({ ...defaultQuery(), facets: { mainWorkspace: ['无工作区'] } }).total).toBe(4);
+  expect(queries.detail('moved').session).toMatchObject({ mainWorkspace: folder, cwd: temporary });
+  expect(queries.detail('nested').session.mainWorkspace).toBe(folder);
+  store.close();
+}
+
+test('无项目会话合并筛选，VS Code 和桌面端的相同项目共用一个路径', projectFilters);
+
+function multiRootFilters() {
+
+  const store = new Store(':memory:', 'multi-root');
+  const queries = new Queries(store);
+  store.assignRoots('workspace', 'VS Code · Untitled (Workspace) · 7c34bc', ['D:/Master', 'D:/Shared']);
+  store.assignRoots('workspace', 'VS Code · Untitled (Workspace) · d4e802', ['D:/Weekly', 'd:/shared']);
+  store.upsert({ ...blankSession('master'), cwd: 'D:/Master/src' }, '测试');
+  store.upsert({ ...blankSession('weekly'), cwd: 'D:/Weekly' }, '测试');
+  store.upsert({ ...blankSession('shared'), cwd: 'D:/Shared' }, '测试');
+  store.upsert({ ...blankSession('nested'), cwd: 'd:/SHARED/lib' }, '测试');
+
+  expect(queries.catalog().facets.mainWorkspace).toEqual(['D:/Shared', 'D:/Weekly', 'D:\\master']);
+  expect(queries.list({ ...defaultQuery(), facets: { mainWorkspace: ['D:/Shared'] } }).total).toBe(2);
+  expect(queries.detail('master').session.mainWorkspace).toBe('D:\\master');
+  store.close();
+}
+
+test('VS Code 多目录工作区按所属根路径筛选，共用目录只显示一次', multiRootFilters);
 
 function viewFilters() {
 

@@ -15,11 +15,11 @@ interface Raw extends Summary {
   tagList: string;
 }
 
-// 优先使用最深的匹配根。多个工作区共用该根时保留会话自身的工作目录。
-const mainWorkspace = `coalesce((SELECT CASE WHEN count(*)=1 THEN min(wr.name) END
-  FROM workspace_roots wr WHERE c.normalized=wr.root OR substr(c.normalized,1,length(wr.root)+1)=wr.root||'/'
-    OR (wr.root='/' AND substr(c.normalized,1,1)='/')
-  GROUP BY wr.root ORDER BY length(wr.root) DESC LIMIT 1),c.cwd)`;
+// 显式归属优先。跨来源按最长路径匹配，只在同一根目录上比较显示优先级。
+const mainWorkspace = `coalesce((SELECT folder FROM desktop_threads WHERE id=c.id),
+  (SELECT label FROM main_roots WHERE c.normalized=root OR substr(c.normalized,1,length(root)+1)=root||'/'
+    OR (root='/' AND substr(c.normalized,1,1)='/') ORDER BY length(root) DESC,priority,label LIMIT 1),
+  '无工作区')`;
 const dimensions = ['project', 'source', 'model', 'branch', 'repo', 'worktree', 'phase', 'runtime'];
 const flags: Record<string, string> = {
   agent: "CASE WHEN c.parent='' THEN '主会话' ELSE '子会话' END",
