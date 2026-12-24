@@ -1,0 +1,3452 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChatManager · 交互原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;background:#e7ebf1;color:#222c3c;--bg:white;--soft:#f6f8fb;--edge:#e3e7ee;--dim:#627085;--accent:#5245c9;--tint:#efedff;--live:#087959;--warn:#a1550a}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--edge);border-radius:7px;padding:7px 11px;max-width:100%}button,select,summary{cursor:pointer}button:hover,button.on{background:var(--tint);color:var(--accent)}button:disabled{opacity:.5;cursor:default}button.primary{background:#5648d6;color:white;border-color:transparent}button.primary:hover{background:#4638bd}button.flat{border:none;background:transparent}button.flat:hover{background:var(--tint)}:focus-visible{outline:2px solid #8978ff}h1,h2,h3,p{margin:0 0 12px}h1{font-size:23px;letter-spacing:-.6px}h2{font-size:18px}h3{font-size:14px}small,.muted{font-size:12px;color:var(--dim)}.row,header,footer,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.spread{justify-content:space-between}.bar{padding:10px 2%;background:#172235;color:white;font-size:13px}.bar button{background:#2a374d;color:#edf2ff;border-color:#42516a;padding:5px 10px}.bar .on{background:#dce3ff;color:#302782}.bar b{margin-right:10px}.push{margin-left:auto}.mark{display:inline-grid;place-items:center;width:28px;height:28px;background:#594bdc;color:white;border-radius:8px;margin-right:8px}
+#shell{display:flex;height:calc(100dvh - 60px);min-height:540px;background:var(--bg);position:relative;margin:auto;overflow:hidden}body[data-theme]{--bg:#1f2228;--soft:#191c21;--edge:#363b44;--tint:#313958;--accent:#b6bcff;--dim:#a4adbe;--live:#65dcb2;--warn:#ffc178;color:#e4e8f0;color-scheme:dark}
+#shell.preview{max-width:580px}nav{width:230px;flex:none;border-right:1px solid var(--edge);padding:18px 12px;background:var(--soft);overflow:auto}nav button{width:100%;text-align:left;border:none;background:transparent;overflow-wrap:anywhere}nav .row{flex-wrap:nowrap}nav .row button:last-child{width:auto}nav .chat{padding-left:25px;font-size:13px}nav h3{padding:0 6px 20px;font-size:16px}nav summary{margin:14px 6px;font-weight:600}main{min-width:0;flex:1;display:flex;flex-direction:column;container-type:inline-size}header{padding:10px 18px;border-bottom:1px solid var(--edge);font-size:13px}header button{padding:4px 8px}#tabs{display:flex;overflow:auto;background:var(--soft)}#tabs span{display:flex;flex:none;border-right:1px solid var(--edge)}#tabs button{border:0;border-radius:0;background:transparent;font-size:13px}#tabs .active{background:var(--bg);box-shadow:inset 0 2px var(--accent)}
+#work{position:relative;display:flex;flex:1;min-height:0}article,aside{overflow:auto;padding:24px;min-width:0}article{flex:1}aside{width:310px;background:var(--bg);border-left:1px solid var(--edge);overflow-wrap:anywhere}aside:empty,#tabs:empty{display:none}aside h2{margin:18px 0}hr{border:none;border-top:1px solid var(--edge);margin:18px 0}progress{width:100%;height:9px;accent-color:var(--accent);margin:12px 0 20px}.section{color:var(--dim);font-size:12px;padding:18px 0 7px;font-weight:600}.task{width:100%;border:0;border-top:1px solid var(--edge);border-radius:0;padding:13px 8px;display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;text-align:left}.task.on{box-shadow:inset 3px 0 var(--accent)}.tag{font-size:12px;white-space:nowrap;color:var(--dim)}.s1{color:var(--live)}.s2{color:var(--warn)}.s3{color:var(--accent)}.box{border:1px solid var(--edge);background:var(--soft);border-radius:10px;padding:14px;margin:15px 0}.switch{display:flex;gap:2px;padding:3px;border-radius:8px;background:var(--soft)}.switch button{background:transparent;border:0;padding:5px 12px;font-size:13px}.switch .on{background:var(--bg);box-shadow:0 1px 4px #0002}label{display:block;margin:9px 0}dialog{width:min(430px,94%);background:var(--bg);color:inherit;border:1px solid var(--edge);border-radius:14px;padding:22px}dialog::backdrop{background:#0f183868}dialog input,dialog select,dialog button:not(.flat){width:100%;margin:5px 0}textarea{width:100%;resize:vertical;min-height:76px}footer{justify-content:space-between;padding:10px 0}.message{white-space:pre-wrap;overflow-wrap:anywhere;margin:15px 0;padding:12px 16px;background:var(--tint);border-radius:10px}.hint{font-size:12px;color:var(--dim);padding:8px 18px;border-top:1px solid var(--edge)}#shell.hide nav{display:none}
+@container (max-width:760px){aside{position:absolute;inset:0 0 0 auto;z-index:2;width:min(350px,92%);box-shadow:-15px 0 50px #0003}article{padding:16px}h1{font-size:19px}}
+@media(max-width:780px){#shell{height:calc(100dvh - 104px)}nav{position:absolute;inset:0 auto 0 0;z-index:3;box-shadow:8px 0 35px #0003}.bar{gap:5px}.bar b{display:none}.bar button{font-size:12px}.push{margin-left:0}}
+nav .row{gap:3px}nav .row button:first-child,nav .row button:last-child{flex:0 0 26px;padding:6px}nav .row button:nth-child(2){padding:6px;font-weight:600}
+@container (min-width:761px){article .task{padding:11px 8px}article .task br{display:none}article .task small:last-child{float:right;margin-right:10px}.section{padding-top:12px}article{padding-top:16px}progress{margin:6px 0 12px}}
+#shell.narrow nav{position:absolute;inset:0 auto 0 0;z-index:3;box-shadow:8px 0 35px #0003}
+.runbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;border-top:1px solid var(--edge);padding-top:12px}.runbar label,footer label{margin:0}.runbar select{margin-left:6px}.meta{margin-bottom:14px;gap:6px 16px}.meta b{color:var(--accent);background:var(--tint);padding:3px 9px;border-radius:6px}.history{overflow-wrap:anywhere}footer{justify-content:flex-start}footer button{margin-left:auto}
+dialog{width:min(485px,94%);max-height:90dvh;overflow:auto}dialog .choice{display:flex;gap:12px;align-items:center;border-top:1px solid var(--edge);padding:8px 0}dialog .choice input{width:18px;height:18px;accent-color:var(--accent)}dialog .row select{width:42%}.s5{color:var(--warn)}.message{overflow-wrap:anywhere}.meta button{padding:5px 10px;font-size:13px}.meta{gap:6px 9px}.hold{border-left:3px solid var(--warn);padding:10px 12px;background:var(--soft);margin:8px 0}.hold button{margin-left:6px}
+nav{width:244px}nav select,nav .primary{width:100%;margin-top:10px}nav .primary{text-align:center}nav .on{font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);padding:16px;border-radius:12px}.welcome{max-width:680px;margin:6vh auto}.welcome h1{font-size:32px;margin-top:12px}.welcome .box{padding:24px;margin-top:30px}.welcome p{color:var(--dim)}.welcome h3{color:var(--accent)}article h1{overflow-wrap:anywhere}dialog input[type=checkbox]{width:auto}#crumb{overflow-wrap:anywhere}nav details>button{margin:1px 0}.bar{overflow:auto;flex-wrap:nowrap;white-space:nowrap}.bar button{flex:none}
+.chatline{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.chatline .chat{padding-left:9px}.danger{color:#bc3348}.code .danger{color:#ff93a4}.danger:hover{background:#da53621c;color:#da5362}.chatline .danger{font-size:12px;padding:6px}
+.treeTools{display:flex;align-items:center;gap:0}.treeTools small{margin-right:auto;padding-left:6px}.treeTools button{display:grid;place-items:center;width:24px;height:26px;padding:0;color:var(--dim)}.children{margin:2px 0 6px 15px;padding-left:4px;border-left:1px solid var(--edge)}
+.reqRow{display:grid;grid-template-columns:minmax(0,1fr) 26px;align-items:start;margin:3px 0}.reqRow button{padding:6px}.reqRow small{display:block;font-size:11px;line-height:1.55;font-variant-numeric:tabular-nums}.reqRow .danger{text-align:center;font-size:16px}.reqRow b{font-weight:500;display:block;margin-bottom:3px}
+.reqRow{display:block;position:relative;margin:1px 0;border-bottom:1px solid var(--edge)}.reqRow button:first-child{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:3px 5px;padding:8px 7px;text-align:left}.reqRow b,.reqRow .summary{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0}.reqRow b{font-weight:600;font-size:13px}.reqRow time{font:12px/1.5 "Segoe UI",sans-serif;color:var(--dim);font-variant-numeric:tabular-nums}.reqRow .summary{grid-column:2/-1;font-size:12px;padding-right:17px}.reqRow .danger{position:absolute;bottom:4px;right:2px;width:24px;height:24px;line-height:1;padding:0;opacity:0}.reqRow:hover .danger,.reqRow:focus-within .danger{opacity:1}.reqRow .caret{color:var(--dim);font-size:12px}.reqRow .on{background:var(--tint)}@media(hover:none){.reqRow .danger{opacity:1}}
+#tree{width:var(--side,270px);container-type:inline-size;scrollbar-width:thin}
+#divider{flex:0 0 7px;cursor:col-resize;touch-action:none;background:linear-gradient(90deg,var(--soft) 3px,var(--edge) 3px 4px,var(--bg) 4px)}
+#divider:hover,#divider:focus-visible,#divider.moving{background:var(--accent)}
+#shell.hide #divider,#shell.narrow #divider{display:none}
+#shell.narrow #tree{width:min(88%,var(--side,270px))}
+#tree .summary{display:flex;gap:6px;align-items:center;white-space:normal;flex-wrap:wrap;overflow:visible;font-variant-numeric:tabular-nums}
+.summary em{font-style:normal;color:var(--accent);white-space:nowrap}
+#crumb{min-width:0;flex:1 1 140px}
+@container(max-width:240px){.summary .year{display:none}#tree .summary{gap:4px;font-size:11px}.reqRow button:first-child{grid-template-columns:10px minmax(0,1fr) auto;gap:3px}}
+@container(max-width:540px){.task{grid-template-columns:30px minmax(0,1fr) auto;overflow-wrap:anywhere}.runbar label,footer label{min-width:0}header{padding:8px}article{padding:12px}}
+@media(max-width:780px){#divider{display:none}#tree{max-width:90%}}
+#sections{display:flex;flex:none;overflow-x:auto;gap:16px;padding:0 18px;border-bottom:1px solid var(--edge)}
+#sections:empty{display:none}
+#sections button{flex:none;background:transparent;border:0;border-radius:0;color:var(--dim);padding:11px 4px;font-size:14px}
+#sections button:hover,#sections .active{color:var(--accent);background:var(--tint)}
+#sections .active{box-shadow:inset 0 -2px var(--accent);font-weight:600}
+#tabs{flex:none;gap:8px;padding:12px 24px 0;background:var(--bg)}
+#tabs span{border:1px solid var(--edge);border-radius:7px;overflow:hidden}
+#tabs span:hover{background:var(--soft)}
+#tabs .active{background:var(--tint);border-color:var(--accent);box-shadow:none}
+#tabs button{white-space:nowrap;padding:6px 10px}
+#tabs button:last-child{color:var(--dim);padding-left:4px}
+#tabs button:hover{color:var(--accent)}
+@container(max-width:480px){#tabs{padding:10px 12px 0;gap:6px}}
+@container(max-width:480px){#sections{gap:4px;padding:0 4px}#sections button{font-size:13px}}
+#sessionBar{display:flex;align-items:center;flex:none}
+#tabs{flex:1;min-width:0;padding-right:6px}
+#tools:not(:empty){margin:12px 24px 0 auto}
+#addAction{anchor-name:--add-action;width:34px;height:34px;padding:0;font-size:20px}
+#actions{position:fixed;position-anchor:--add-action;inset:auto;top:anchor(bottom);right:anchor(right);margin:6px 0 0;padding:5px;background:var(--soft);border:1px solid var(--edge);border-radius:10px;box-shadow:0 8px 26px #0004}
+#actions button{display:block;width:100%;text-align:left;border:none;background:transparent;padding:9px 14px}
+#actions button:hover,#actions button:focus-visible{background:var(--tint)}
+#actions small{display:block;margin-top:3px}
+.requirementMain{min-height:66%}
+.history{border-top:1px solid var(--edge);padding-top:6px}
+#quoteMenu{position:fixed;inset:auto;margin:0;padding:4px;border:1px solid var(--edge);border-radius:8px;background:var(--soft);box-shadow:0 6px 22px #0004}
+#quoteMenu button{border:0}
+#tree .chatline{grid-template-columns:minmax(0,1fr) 22px 21px}
+#tree .power{text-align:center;padding:4px 0;color:var(--dim);font-size:12px}
+#tree .power:hover{background:var(--tint);color:var(--accent)}
+#tree .muted{opacity:.55;filter:grayscale(1)}
+#thread{user-select:text}
+.topic{display:flex;align-items:baseline;gap:12px;padding:10px 0;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.topic small{flex:none}
+footer button+button{margin-left:0}
+.scopeRow{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(95px,30%);gap:8px;align-items:center}
+.scopeRow>*{min-width:0}
+#popup .scopeRow input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent)}
+#tree .children{margin-left:5px;padding-left:2px}
+#tree .chatline{grid-template-columns:16px minmax(0,1fr) 19px 19px;gap:1px}
+#tree .chatline .branch,#tree .chatline .danger{padding:5px 0;text-align:center;color:var(--dim)}
+#tree .chatline .chat{display:flex;align-items:center;gap:6px;padding:7px 4px;min-width:0}
+.chatline .chat small{flex:none;font-size:11px}
+.chatline .chat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chatNode>[role=group]:not(:empty){margin-left:8px;padding-left:4px;border-left:1px solid var(--edge)}
+#tree .chatNode[aria-level="5"] [role=group]{margin-left:2px;padding-left:1px}
+.localScope details{margin:8px 4px;padding:6px 12px;border-left:2px solid var(--edge)}
+.localScope p{color:var(--dim);font-size:13px}
+ .agentMark{display:inline-block;border-radius:6px;padding:3px 9px;font-size:12px;margin-right:12px;background:var(--soft)}
+.codex{--brand:var(--live)}
+.gravity{--brand:var(--accent)}
+.agentMark{color:var(--brand)}
+.agentBox{margin-top:18px;background:var(--soft);border:1px solid var(--edge);border-radius:18px;padding:10px 14px;box-shadow:0 4px 14px #0001}
+.agentBox:focus-within{border-color:var(--brand)}
+.agentBox #draft{background:transparent;border:0;outline:none;padding:6px;min-height:72px;margin:0}
+.agentBox footer{margin:4px 0;gap:7px;display:flex;flex-wrap:wrap;align-items:center}
+.agentBox footer button,.agentBox footer select{font-size:13px;padding:5px 9px;margin:0;border-radius:9px}
+.agentBox footer label{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:4px}
+.agentBox footer [data-action=send]{margin-left:auto;background:var(--brand);color:var(--bg)}
+.gravity .agentBox{border-radius:12px;border-top:2px solid var(--brand)}
+.artifactCard{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:14px 18px;border-radius:12px;background:linear-gradient(115deg,var(--tint),var(--soft));margin-top:12px}
+.artifactCard button{color:var(--accent)}
+#popup .citation{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+#content:has(.session){padding:12px 20px 16px;container-type:inline-size}
+.session{display:flex;flex-direction:column;height:100%;min-height:315px;--bubble:white;--chat:#f2f3f5;--green:#95ec69}
+.code .session{--bubble:#30343a;--chat:#191c20;--green:#79cd66}
+.chatTitle{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.chatTitle h1{margin:0 7px 0 0;font-size:20px;max-width:55%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatTitle .titleIcon{display:grid;place-items:center;width:30px;height:30px;padding:0;color:var(--dim);border:0;background:transparent}
+.chatTitle .titleIcon:hover{background:var(--tint);color:var(--accent)}
+.chatTitle .titleIcon[title="禁用会话"]:hover{color:#e45f66}
+.chatTitle small{margin:0 6px}
+.chatHint{font-size:12px;color:var(--dim);margin:5px 0 12px}
+.chatHint:empty{margin:0 0 10px}
+.chatHint button{font-size:12px;border:0;padding:1px 6px 1px 0;color:var(--accent);margin-right:8px}
+.chatSplit{display:flex;flex:1;min-height:0;border:1px solid var(--edge);overflow:hidden;border-radius:10px;position:relative}
+.dialogue{display:flex;flex-direction:column;min-width:0;flex:1}
+#thread{flex:1;overflow:auto;padding:18px;background:var(--chat);min-height:100px}
+.talk{display:flex;gap:12px;align-items:flex-start;margin-bottom:20px}
+.mine{flex-direction:row-reverse}
+.avatar{width:34px;height:34px;display:grid;place-items:center;background:var(--tint);color:var(--accent);font-size:13px;font-weight:600;border-radius:7px;flex:none;user-select:none}
+.mine .avatar{background:#255d50;color:#d6fae6}
+.bubble{position:relative;background:var(--bubble);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;padding:9px 13px;max-width:74%;line-height:1.65}
+.bubble:before{content:'';position:absolute;left:-4px;top:13px;width:9px;height:9px;transform:rotate(45deg);background:inherit}
+.mine .bubble{color:#142b16;background:var(--green)}
+.mine .bubble:before{left:auto;right:-4px}
+.writeBox{max-height:50%;overflow:auto;border-top:1px solid var(--edge);padding:10px 14px}
+.writeBox .agentBox{margin:0;padding:0;border:none;box-shadow:none;background:transparent}
+.writeBox #draft{width:100%;height:72px;min-height:48px;padding:5px;border:0;resize:vertical;background:transparent;outline:none}
+.writeBox:focus-within{border-color:var(--live)}
+.writeBox footer{margin:0;padding:4px 0;gap:6px;justify-content:flex-start}
+.writeBox footer :is(button,select){font-size:13px;padding:5px 8px}
+.writeBox footer [data-action=send]{background:#14884c;color:white;margin-left:auto}
+.taskSheet{width:clamp(265px,30%,425px);border-left:1px solid var(--edge);padding:18px;overflow:auto;background:var(--bg);overflow-wrap:anywhere}
+.taskSheet .box{background:transparent;margin:0;padding:0;border:0}
+.taskSheet .topic{display:grid;gap:3px;padding:14px 0}
+.taskSheet .task{display:block;text-align:left;width:100%;white-space:normal}
+.taskSheet .task small{float:none;display:block}
+.taskSheet .tag{display:block;width:fit-content}
+.taskSheet .runbar{display:flex;flex-wrap:wrap}
+.sheetSwitch,.sheetClose,#sheetToggle{display:none}
+@container(max-width:795px){
+.chatSplit .taskSheet{display:none;width:100%;border:none}
+.sheetSwitch,.sheetClose{display:block;cursor:pointer;color:var(--accent);margin:0 0 0 auto;font-size:13px}
+.sheetClose{margin-bottom:16px}
+#sheetToggle:checked~.chatSplit .taskSheet{display:block}
+#sheetToggle:checked~.chatSplit .dialogue{display:none}
+#thread{padding:12px}
+.chatTitle h1{max-width:46%}
+}
+.citeMenu{position:fixed;inset:auto;margin:0;padding:4px;background:var(--soft);border:1px solid var(--edge);border-radius:8px;box-shadow:0 5px 20px #0003}
+#popup .citeMenu button,.citeMenu button{border:0;margin:0;padding:7px 12px}
+.planText,.taskSheet .topic{user-select:text}
+.planQuote{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:5px;border-left:3px solid var(--accent);background:var(--soft);font-size:13px;margin-bottom:6px}
+.planQuote strong{color:var(--accent);flex:none}
+.planQuote span{white-space:pre-wrap;overflow:auto;max-height:64px;overflow-wrap:anywhere}
+.planQuote button{margin-left:auto;padding:1px 6px;border:0;background:transparent}
+#sections .findChat{margin-left:auto;display:grid;place-items:center;padding:0 10px}
+#popup[open]:has(#matches){width:min(580px,94%);height:min(540px,85dvh);display:flex;flex-direction:column}
+#popup #query{padding:11px 14px}
+#matchCount{display:block;padding:7px 0}
+#matches{overflow:auto;min-height:0}
+#matches .chatHit{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:4px;text-align:left;padding:12px;margin:0;border:0;border-bottom:1px solid var(--edge);background:transparent}
+#matches .chatHit:hover,#matches .chatHit:focus-visible{background:var(--tint)}
+.chatHit small{color:var(--accent)}
+.chatHit span{grid-column:2;color:var(--dim);font-size:13px}
+.chatHit span,.chatHit b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#matches p{text-align:center;color:var(--dim)}
+#treeShade,#tree .treeClose{display:none}
+#treeShade{position:absolute;inset:0;z-index:3;background:#090e1859;border:0;border-radius:0}
+#tree .treeClose{float:right;width:30px;height:30px;padding:0;text-align:center;font-size:21px;line-height:1;color:var(--dim)}
+#shell.narrow:not(.hide) #treeShade,#shell.narrow #tree .treeClose{display:block}
+#shell.narrow #tree h3{position:sticky;top:-18px;background:var(--soft);z-index:2;padding:14px 4px;margin-top:-14px}
+@media(max-width:780px){
+#shell:not(.hide) #treeShade,#tree .treeClose{display:block}
+#tree h3{position:sticky;top:-18px;background:var(--soft);z-index:2;padding:14px 4px;margin-top:-14px}
+}
+body[data-theme]{--primary:#5648d6;--surface:#191c20;--reply:#30343a;background:var(--soft);display:flex;flex-direction:column;height:100dvh}
+body[data-theme=light]{--bg:#fff;--soft:#f4f6f9;--edge:#d5dce6;--dim:#52637a;--accent:#1456a0;--primary:#1765bb;--tint:#dfedff;--surface:#eef2f7;--reply:white;--live:#096649;--warn:#894506;color:#212d40;color-scheme:light}
+body[data-theme=ocean]{--bg:#102139;--soft:#0b182b;--edge:#2a4664;--dim:#a1bbd5;--accent:#7cdfff;--primary:#086f9b;--tint:#173e5b;--surface:#0c1c30;--reply:#213b58;--live:#66e5c0;--warn:#f9cb80;color:#e1efff}
+body[data-theme=forest]{--bg:#172721;--soft:#11201c;--edge:#354e44;--dim:#a6c2b6;--accent:#90e2bc;--primary:#197558;--tint:#234b3e;--surface:#12211d;--reply:#2a4138;--live:#92eebb;--warn:#f4cd87;color:#e5f3ea}
+body[data-theme=contrast]{--bg:black;--soft:black;--edge:#a6a6a6;--dim:#eee;--accent:#ffeb65;--primary:#004fc4;--tint:#153d69;--surface:black;--reply:#262626;--live:#7fff98;--warn:#ffd766;color:white}
+body[data-theme] #shell{width:100%;flex:1;min-height:0;margin:0 auto}
+body[data-theme] .bar{flex:none;background:var(--soft);color:inherit;border-bottom:1px solid var(--edge);padding:8px 14px}
+.bar button,.palette select{background:var(--bg);color:inherit;border:1px solid var(--edge);padding:5px 10px}
+.bar button.on,.bar button:hover{color:var(--accent);background:var(--tint);border-color:var(--accent)}
+.palette{display:flex;align-items:center;gap:6px;flex:none;margin:0}
+.palette span{width:13px;height:13px;border-radius:50%;background:var(--accent)}
+body[data-theme] .session{--chat:var(--surface);--bubble:var(--reply)}
+body[data-theme] button.primary,.mark{background:var(--primary)}
+body[data-theme] button.primary:hover{filter:brightness(1.12)}
+body[data-theme] :focus-visible{outline-color:var(--accent)}
+body[data-theme=light] .danger{color:#ac273f}
+body[data-theme=contrast] :focus-visible{outline:2px solid var(--accent)}
+@media(max-width:780px){.bar #editor{display:none}.bar #size:disabled{opacity:1}.bar .palette{order:-1}.bar button,.palette select{padding:5px 7px}}
+</style>
+<div class="bar"><b>◇ 交互原型 · 模拟数据</b><button id="editor" title="按窗口尺寸自动布局">VS Code</button><button id="size" title="模拟窄屏布局">窄屏预览</button><label class="palette"><span aria-hidden="true"></span><select id="theme" aria-label="界面主题"><option value="dark">经典深色</option><option value="light">纸白浅色</option><option value="ocean">深海蓝</option><option value="forest">松林绿</option><option value="contrast">高对比度</option></select></label><button class="push" id="step">模拟完成一轮</button><button id="run">推进至等待</button><button id="exitDemo">模拟退出</button><button id="reset">重置</button></div>
+<div id="shell"><button id="treeShade" data-action="dismissTree" tabindex="-1" aria-label="收起侧栏"></button><nav id="tree"></nav><div id="divider" role="separator" aria-orientation="vertical" aria-label="调整需求列表宽度" title="拖动调整宽度，双击恢复默认" tabindex="0"></div><main><header><button id="menu" aria-label="切换需求树">☰</button><span id="crumb"></span><button class="push" id="plus">＋ 新建会话</button></header><div id="sections"></div><div id="sessionBar"><div id="tabs"></div><div id="tools"></div></div><div id="work"><article id="content"></article><aside id="info"></aside></div><div class="hint" role="status" id="notice">模拟数据 · 点击任务查看详情，或打开多个会话页签。</div></main><div id="quoteMenu" popover></div><div id="sheetQuote" class="citeMenu" popover><button data-action="citePlan">引用到当前会话</button></div><dialog id="popup"></dialog></div>
+<script>
+'use strict';
+const shell = document.getElementById('shell');
+const content = document.getElementById('content');
+const info = document.getElementById('info');
+const popup = document.getElementById('popup');
+const notice = document.getElementById('notice');
+const stages = ['讨论', '计划', '执行'];
+const models = ['模型 A', '模型 B', '模型 C', 'Codex', 'Antigravity'];
+const levels = ['Medium', 'High', 'Extra High'];
+const states = ['已完成', '执行中', '已暂停', '待执行', '等待依赖', '变更中'];
+const marks = ['✓', '●', 'Ⅱ', '○', '◇', 'Ⅱ'];
+let chats = [];
+const titles = ['创建行为树', '配置黑板', '接入基础接口', '搜索目标', '检测交互', '移动控制', '开发行为树节点', '优化跟随逻辑', '开发聊天气泡', '验证完整流程'];
+let tasks = [];
+let opened = new Set([-1]);
+let active = -1;
+let selected = 7;
+let bSession = false;
+let bDrain = false;
+let modified = '';
+let version = 1;
+let revision = '';
+let draftPlan = '';
+let log = [];
+let plans = [];
+const decisionNames = ['待确认', '已确认', '已否决'];
+let bWhole = false;
+let bApproved = false;
+
+function byId(id) {
+
+  return document.getElementById(id);
+}
+
+function escapeText(value) {
+
+  const node = document.createElement('span');
+  node.textContent = value;
+
+  return node.innerHTML.replaceAll('"', '&quot;');
+}
+
+function makeChat(title, stage, model, level) {
+
+  chats.push({ key: crypto.randomUUID(), title, stage, model, level, draft: '', messages: [], picks: new Set() });
+}
+
+function seed() {
+
+  makeChat('需求讨论', 0, 0, 0);
+  makeChat('整体技术方案', 1, 1, 1);
+  makeChat('行为树开发', 2, 2, 2);
+  makeChat('交互功能开发', 2, 1, 1);
+
+  chats[1].source = chats[0].key;
+  chats[2].source = chats[1].key;
+  chats[3].source = chats[1].key;
+
+  const owners = [2, 2, 3, 2, 3, 2, 2, 2, -1, -1];
+  const statuses = [0, 0, 0, 0, 0, 0, 1, 2, 3, 4];
+
+  for (const [id, title] of titles.entries()) {
+    tasks.push({ id, title, owner: owners[id], status: statuses[id], history: [], bHeld: false, bReview: false, before: 0, decision: id === 7 ? 0 : 1, bRevoked: id === 7 });
+  }
+}
+
+function button(label, action, index = 0, style = '') {
+
+  return `<button class="${style}" data-action="${action}" data-index="${index}">${label}</button>`;
+}
+
+function taskId(id) {
+
+  return `T${String(id + 1).padStart(2, '0')}`;
+}
+
+function statusTag(task) {
+
+  const code = task.status;
+  let label = states[code];
+
+  if (task.bRevoked) {
+    label = decisionNames[task.decision];
+  } else if (task.bHeld) {
+    label = revision ? '变更暂停' : '待恢复';
+  }
+
+  return `<span class="tag s${code}">${marks[code]} ${label}</span>`;
+}
+
+function isDone(task) {
+
+  return task.status === 0;
+}
+
+function isRunning(task) {
+
+  return task.status === 1;
+}
+
+function isWaiting(task) {
+
+  return available(task);
+}
+
+function owned(index) {
+
+  const result = [];
+
+  for (const task of tasks) {
+    if (task.owner === index) {
+      result.push(task);
+    }
+  }
+
+  return result;
+}
+
+function ownerName(index) {
+
+  let name = '未分配';
+
+  if (index >= 0) {
+    name = escapeText(chats[index].title);
+  }
+
+  return name;
+}
+
+const key = 'chatmanager.sandbox.5';
+let data = { projects: ['TikiStar', '空白项目'], defaults: [0, 1, 2], effort: [0, 1, 2], records: [], current: -1, project: 0, theme: 'dark' };
+const sectionKeys = ['任务', '设置'];
+const sectionLabels = ['会话管理', '需求设置'];
+let page = '任务';
+let bPersistent = true;
+
+function now() {
+
+  return new Date().toLocaleString('zh-CN', { hour12: false });
+}
+
+function current() {
+
+  return data.records[data.current];
+}
+
+function snapshot() {
+
+  if (current()) {
+    Object.assign(current(), { chats, tasks, opened, active, bSession, modified, version, revision, draftPlan, log, plans, bWhole, bApproved });
+  }
+}
+
+function serialize(field, value) {
+
+  let result = value;
+
+  if (value instanceof Set) {
+    result = [...value];
+  }
+
+  return result;
+}
+
+function persist() {
+
+  snapshot();
+
+  try {
+    localStorage.setItem(key, JSON.stringify(data, serialize));
+  } catch {
+    bPersistent = false;
+  }
+}
+
+function loadRecord(index) {
+
+  snapshot();
+  data.current = index;
+  const item = current();
+
+  ({ chats, tasks, active, bSession, modified, version, revision, draftPlan, log, plans, bWhole, bApproved } = item);
+  opened = new Set(item.opened);
+
+  for (const chat of chats) {
+    chat.picks = new Set(chat.picks);
+  }
+
+  data.project = item.project;
+  selected = -1;
+  page = '任务';
+  if (item.bExpanded === undefined) {
+    item.bExpanded = true;
+  }
+
+  content.scrollTop = 0;
+  popup.close();
+
+  if (window.innerWidth <= 780) {
+    shell.classList.add('hide');
+  }
+}
+
+function addRecord(name, goal, project) {
+
+  const created = now();
+  data.records.push({ name, goal, project, created, notes: '', bArchived: false, bAccepted: false, chats: [], tasks: [], active: -1, opened: [-1], bSession: false, modified: created, version: 0, revision: '', draftPlan: '', log: ['创建需求'], plans: [], bWhole: false, bApproved: false });
+  loadRecord(data.records.length - 1);
+}
+
+function initDemo() {
+
+  let saved = '';
+
+  try {
+    saved = localStorage.getItem(key);
+  } catch {
+    bPersistent = false;
+  }
+
+  if (saved) {
+    data = JSON.parse(saved);
+    const index = data.current;
+    data.current = -1;
+    loadRecord(index);
+    bDrain = Boolean(data.bDrain);
+  } else {
+    addRecord('新手引导 AI 优化', '优化跟随、交互和聊天气泡。', 0);
+    resetDemo();
+    current().created = '2026/12/15 09:30';
+    snapshot();
+    addRecord('开始使用', '', 1);
+    current().bHome = true;
+  }
+
+  shell.classList.add('code');
+  applyTheme(data.theme || 'dark');
+  notice.textContent = '演示环境 · 本地模拟，使用「模拟完成一轮」推进各会话。';
+  render();
+}
+
+function chooseProject(index) {
+
+  let target = -1;
+
+  for (const [id, item] of data.records.entries()) {
+    if (item.project === index) {
+      if (!item.bDeleted) {
+        target = id;
+      }
+    }
+  }
+
+  if (target < 0) {
+    addRecord('开始使用', '', index);
+    current().bHome = true;
+  } else {
+    loadRecord(target);
+  }
+}
+
+function newRequirement() {
+
+  showDialog('新建需求', `<label>所属项目${selectBox('projectField', data.projects.map(escapeText), data.project)}</label><label>需求名称<input id="reqName" placeholder="例如，背包搜索" maxlength="50"></label><label>目标和验收要求<textarea id="goal" placeholder="玩家可按名称筛选道具，清空后恢复全部。"></textarea></label><label>创建后${selectBox('first', ['进入讨论','制定计划','直接执行','仅创建需求'], 0)}</label>${button('填入示例', 'sample')}${button('创建需求', 'submitReq', 0, 'primary')}`);
+  byId('reqName').focus();
+}
+
+function sample() {
+
+  byId('reqName').value = '背包搜索';
+  byId('goal').value = '按名称筛选道具，支持模糊匹配。清空输入后恢复完整列表。';
+}
+
+function submitReq() {
+
+  const title = byId('reqName').value.trim();
+  const first = Number(byId('first').value);
+
+  if (title) {
+    addRecord(title, byId('goal').value.trim() || title, Number(byId('projectField').value));
+
+    if (first < 3) {
+      quickCreate(first);
+    }
+  } else {
+    byId('reqName').required = true;
+    byId('reqName').reportValidity();
+  }
+}
+
+function welcome() {
+
+  const example = data.records[0].bDeleted ? '' : button('打开示例需求','example',0);
+
+  return `<section class="welcome"><small>CHATMANAGER　 /　 交互演示</small><h1>从一个需求开始</h1><p>在空白项目里试一次完整开发流程，或打开已有任务试用暂停与变更。</p><div class="row">${button('＋ 新建需求','requirement',0,'primary')}${example}</div><div class="box"><h3>01　讨论需求</h3>描述目标，模拟 AI 整理需求说明。<hr><h3>02　确认计划</h3>编辑拆分结果，确认后生成可分配任务。<hr><h3>03　执行与验收</h3>选择模型、启动任务，模拟推进后提交验收。</div><small>所有操作只影响浏览器中的演示数据，不访问真实工作区。</small></section>`;
+}
+
+function chatLine(item, id, index, bParent) {
+
+  const chat = item.chats[index];
+  let mode = 'chat';
+  let flag = '';
+  let caret = '<span></span>';
+
+  if (bParent) {
+    const icon = chat.bFolded ? '▸' : '▾';
+    const verb = chat.bFolded ? '展开' : '收起';
+    caret = `<button class="branch" data-action="fold" data-index="${index}" aria-expanded="${!chat.bFolded}" aria-label="${verb}子会话">${icon}</button>`;
+  }
+
+  if (id === data.current) {
+    if (active === index) {
+      mode += ' on';
+    }
+  }
+
+  for (const task of item.tasks) {
+    if (task.owner === index) {
+      if (isRunning(task)) {
+        flag = '● ';
+      }
+    }
+  }
+
+  if (chat.bDisabled) {
+    mode += ' muted';
+    flag = '已禁用 · ';
+  }
+
+  const title = escapeText(chat.title);
+  const verb = chat.bDisabled ? '启用会话' : '禁用会话';
+  const icon = chat.bDisabled ? '▷' : 'Ⅱ';
+
+  return `<div class="chatline">${caret}<button class="${mode}" data-action="open" data-index="${index}" title="${title}"><small>${stages[chat.stage]}</small><span>${flag}${title}</span></button><button class="power" data-action="toggleChat" data-index="${index}" title="${verb}">${icon}</button><button class="danger" data-action="deletePrompt" data-index="${index}" title="删除会话" aria-label="删除会话 ${title}">×</button></div>`;
+}
+
+function chatBranch(item, id, index, children, depth) {
+
+  const chat = item.chats[index];
+  const list = children.get(index);
+  const row = chatLine(item, id, index, list.length > 0);
+  let nested = '';
+
+  if (!chat.bFolded) {
+    for (const child of list) {
+      nested += chatBranch(item, id, child, children, depth + 1);
+    }
+  }
+
+  return `<div class="chatNode" role="treeitem" aria-level="${depth}">${row}<div role="group">${nested}</div></div>`;
+}
+
+function chatChildren(item, id) {
+
+  const children = new Map([[-1, []]]);
+  const keys = new Map();
+
+  for (const [index, chat] of item.chats.entries()) {
+    prepareChat(chat);
+    keys.set(chat.key, index);
+    children.set(index, []);
+  }
+
+  for (const [index, chat] of item.chats.entries()) {
+    const parent = keys.get(chat.source);
+    const target = parent === undefined ? -1 : parent;
+    children.get(target).push(index);
+  }
+
+  let html = `<div class="children" data-record="${id}"><div role="tree" aria-label="会话树">`;
+
+  for (const root of children.get(-1)) {
+    html += chatBranch(item, id, root, children, 1);
+  }
+
+  html += '</div>' + button('＋ 新建会话', 'new', 0, 'chat');
+
+  if (item.trash) {
+    if (item.trash.length) {
+      html += button(`回收站 · ${item.trash.length}`, 'trashPanel', 0, 'chat');
+    }
+  }
+
+  return `${html}</div>`;
+}
+
+function lineage(index) {
+
+  const chain = [];
+  const seen = new Set();
+  let cursor = index;
+
+  while (cursor >= 0) {
+    if (seen.has(cursor)) {
+      break;
+    }
+
+    seen.add(cursor);
+    chain.push(cursor);
+    cursor = sourceIndex(chats[cursor]);
+  }
+
+  return chain;
+}
+
+function revealChat(index) {
+
+  for (const parent of lineage(index).slice(1)) {
+    chats[parent].bFolded = false;
+  }
+}
+
+function readLocalContext(index) {
+
+  const scope = [];
+
+  for (const owner of lineage(index)) {
+    const chat = chats[owner];
+    const entries = [];
+
+    for (const entry of chat.messages) {
+      if (!entry.startsWith('讨论结论 · ')) {
+        entries.push(entry);
+      }
+    }
+
+    scope.push({ owner, title: chat.title, entries });
+  }
+
+  return scope;
+}
+
+function contextPanel() {
+
+  const scope = readLocalContext(active);
+  let body = '';
+
+  for (const record of scope) {
+    const role = record.owner === active ? '当前' : '上级';
+    const entries = record.entries.map(message).join('') || '<small>暂无本地消息</small>';
+    body += `<details><summary>${role} · ${escapeText(record.title)}　${record.entries.length} 条</summary>${entries}</details>`;
+  }
+
+  showDialog('本地上下文 · 可读取 ' + scope.length + ' 个会话', `<div class="localScope"><p>仅检索当前会话和上级的本地消息。同步到计划的讨论要点单独保存在草稿中。</p>${body}<small>发送「检索上下文 关键词」试查当前范围。</small></div>`);
+}
+
+function searchContext(keyword) {
+
+  let html = '';
+
+  for (const record of readLocalContext(active)) {
+    let matches = '';
+
+    for (const entry of record.entries) {
+      if (entry.includes(keyword)) {
+        matches += message(entry);
+      }
+    }
+
+    if (matches) {
+      html += '<b>' + escapeText(record.title) + '</b>' + matches;
+    }
+  }
+
+  showDialog('本地上下文检索', html || '<p>当前会话及上级会话中没有匹配的消息。</p>');
+}
+
+function foldBranch(index) {
+
+  chats[index].bFolded = !chats[index].bFolded;
+}
+
+function recordTimes(item) {
+
+  return `<small>创建时间　${escapeText(item.created)}</small><small>最近修改　${escapeText(item.modified)}</small>`;
+}
+
+function requestRemoval(index) {
+
+  const item = data.records[index];
+  const summary = `<div class="box history"><b>${escapeText(item.name)}</b><br>${recordTimes(item)}<p>${item.chats.length} 个会话 · ${item.tasks.length} 项任务</p></div>`;
+  let actions = '<p>移入项目回收站后，可连同会话、档案和任务一起恢复。</p>' + button('确认删除', 'removeRequirement', index, 'danger') + button('取消', 'cancel');
+
+  if (item.tasks.some(isRunning)) {
+    actions = '<p>还有任务正在运行，请先暂停或完成任务。</p>' + button('查看任务', 'example', index);
+  }
+
+  showDialog('删除需求', summary + actions);
+}
+
+function removeRequirement(index) {
+
+  const item = data.records[index];
+  item.bDeleted = true;
+  popup.close();
+
+  if (index === data.current) {
+    chooseProject(item.project);
+  }
+
+  notice.textContent = '需求已移入项目回收站，随时可以恢复。';
+}
+
+function restoreRequirement(index) {
+
+  data.records[index].bDeleted = false;
+  focusRecord(index);
+  notice.textContent = '已恢复需求、会话和任务记录。';
+}
+
+function projectTrash(project) {
+
+  let html = '';
+  let count = 0;
+
+  for (const [id, item] of data.records.entries()) {
+    if (item.project === project) {
+      if (item.bDeleted) {
+        count += 1;
+        html += `<div class="box history">${escapeText(item.name)}<br>${recordTimes(item)}${button('恢复需求', 'restoreRequirement', id)}</div>`;
+      }
+    }
+  }
+
+  if (count > 0) {
+    html = `<details><summary>需求回收站 · ${count}</summary>${html}</details>`;
+  }
+
+  return html;
+}
+
+function compactTime(value) {
+
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  let label = value;
+
+  if (date.toDateString() === today.toDateString()) {
+    label = date.toTimeString().slice(0, 5);
+  } else if (date.toDateString() === yesterday.toDateString()) {
+    label = '昨天';
+  } else if (Number.isFinite(date.getTime())) {
+    label = `${date.getMonth() + 1}/${date.getDate()}`;
+
+    if (date.getFullYear() !== today.getFullYear()) {
+      label = `${date.getFullYear()}/${label}`;
+    }
+  }
+
+  return escapeText(label);
+}
+
+function rowSummary(item) {
+
+  let phase = '待讨论';
+
+  if (item.chats.length) {
+    phase = ['讨论中', '计划中', '待执行'][item.chats.at(-1).stage];
+  }
+
+  if (item.revision) {
+    phase = item.revision;
+  } else if (item.tasks.some(isRunning)) {
+    phase = '执行中';
+  } else if (item.tasks.some(isPaused)) {
+    phase = '已暂停';
+  } else if (item.tasks.length) {
+    phase = '待执行';
+
+    if (item.tasks.every(isDone)) {
+      phase = item.bAccepted ? '已验收' : '待验收';
+    }
+  }
+
+  const stamp = new Date(item.created);
+  let created = escapeText(item.created);
+
+  if (Number.isFinite(stamp.getTime())) {
+    const month = String(stamp.getMonth() + 1).padStart(2, '0');
+    const day = String(stamp.getDate()).padStart(2, '0');
+    created = `<span class="year">${stamp.getFullYear()}/</span>${month}/${day} ${stamp.toTimeString().slice(0, 5)}`;
+  }
+
+  return `<span>${created}</span><em>${escapeText(phase)}</em>`;
+}
+
+function recordLink(item, id) {
+
+  let html = '';
+
+  if (!item.bHome) {
+    const style = data.current === id ? 'on' : '';
+    const prefix = item.bArchived ? '已归档 · ' : '';
+    const arrow = item.bExpanded ? '▾' : '▸';
+    const name = escapeText(item.name);
+    const tip = `${name}&#10;创建时间　${escapeText(item.created)}&#10;最近修改　${escapeText(item.modified)}`;
+    html = `<div class="reqRow"><button title="${tip}" class="${style}" data-action="record" data-index="${id}" aria-expanded="${Boolean(item.bExpanded)}"><span class="caret">${arrow}</span><b>${prefix}${name}</b><time>${compactTime(item.modified)}</time><small class="summary">${rowSummary(item)}</small></button><button class="danger" title="删除需求" aria-label="删除需求 ${name}" data-action="requestRemoval" data-index="${id}">×</button></div>`;
+
+    if (item.bExpanded) {
+      html += chatChildren(item, id);
+    }
+  }
+
+  return html;
+}
+
+function treeTools() {
+
+  const icons = ['M5 4l7 6 7-6M5 20l7-6 7 6', 'M5 9l7-6 7 6M5 15l7 6 7-6'];
+  let html = '<div class="treeTools" role="group" aria-label="需求列表操作"><small>需求列表</small>';
+
+  for (const [index, path] of icons.entries()) {
+    const action = index === 0 ? 'collapse' : 'expand';
+    const label = index === 0 ? '全部收起' : '全部展开';
+    html += `<button data-action="${action}" title="${label}" aria-label="${label}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+  }
+
+  return `${html}</div>`;
+}
+
+function renderTree() {
+
+  let html = `<h3><button class="treeClose" data-action="dismissTree" title="收起需求列表" aria-label="收起需求列表">×</button><span class="mark">◈</span>VS CODE</h3><small>模拟工作区</small>${selectBox('workspace',data.projects.map(escapeText),data.project)}${button('＋ 新建需求','requirement',0,'primary')}<hr>`;
+
+  html += treeTools();
+
+  for (const [project, title] of data.projects.entries()) {
+    if (project !== data.project) {
+      continue;
+    }
+
+    html += `<details open><summary>${escapeText(title)}</summary>`;
+
+    for (const [id, item] of data.records.entries()) {
+      if (item.project === project) {
+        if (!item.bDeleted) {
+          html += recordLink(item, id);
+        }
+      }
+    }
+
+    html += projectTrash(project) + '</details>';
+  }
+
+  byId('tree').innerHTML = html + '<hr>' + button('⚙ 阶段默认模型','settings') + button('使用指南','guide');
+  byId('crumb').textContent = `${data.projects[data.project]}　/　${current().name}`;
+  byId('plus').hidden = Boolean(current().bHome);
+}
+
+function focusRecord(index) {
+
+  loadRecord(index);
+  openChat(-1);
+}
+
+function settings() {
+
+  let html = '';
+
+  for (const [id, title] of stages.entries()) {
+    html += `<div class="box"><b>${title}</b><div class="row">${selectBox('m' + id, models, data.defaults[id])}${selectBox('e' + id, levels, data.effort[id])}</div></div>`;
+  }
+
+  showDialog('全局默认值 · 仅影响新会话', html + button('保存设置','saveDefaults',0,'primary'));
+}
+
+function saveDefaults() {
+
+  for (const id of stages.keys()) {
+    data.defaults[id] = Number(byId('m' + id).value);
+    data.effort[id] = Number(byId('e' + id).value);
+  }
+
+  popup.close();
+}
+
+function prepareChat(chat) {
+
+  if (!chat.key) {
+    chat.key = crypto.randomUUID();
+  }
+
+  if (!chat.outline) {
+    chat.outline = [];
+  }
+}
+
+function sourceIndex(chat) {
+
+  let result = -1;
+
+  for (const [index, item] of chats.entries()) {
+    if (chat.source) {
+      if (item.key === chat.source) {
+        result = index;
+      }
+    }
+  }
+
+  return result;
+}
+
+function addTopic(chat, text) {
+
+  prepareChat(chat);
+  chat.outline.push({ text, bConfirmed: false });
+
+  if (chat.stage === 0) {
+    const index = sourceIndex(chat);
+
+    if (index >= 0) {
+      const plan = chats[index];
+
+      if (plan.stage === 1) {
+        prepareChat(plan);
+        plan.outline.push({ text, source: chat.key, bConfirmed: false });
+        log.push('已同步至「' + plan.title + '」草稿');
+      }
+    }
+  }
+}
+
+function branchChat(stage) {
+
+  const parent = chats[active];
+  prepareChat(parent);
+  const text = byId('quoteMenu').dataset.quote;
+  const title = text.slice(0, 24);
+
+  createChat(stage, title, data.defaults[stage], data.effort[stage]);
+  const child = chats[active];
+  child.source = parent.key;
+  revealChat(active);
+  child.messages.push('引用 · ' + text);
+
+  if (stage === 1) {
+    addTopic(child, text);
+  }
+}
+
+function citePlan() {
+
+  const menu = document.querySelector('[popover]:popover-open[data-plan-quote]');
+
+  if (menu) {
+    chats[active].planQuote = menu.dataset.planQuote;
+    menu.hidePopover();
+    popup.close();
+    byId('sheetToggle').checked = false;
+  }
+}
+
+function clearPlanQuote() {
+
+  chats[active].planQuote = '';
+}
+
+function quotePreview(chat) {
+
+  let html = '';
+
+  if (chat.planQuote) {
+    html = `<div class="planQuote"><strong>实施计划</strong><span>${escapeText(chat.planQuote)}</span><button data-action="clearPlanQuote" aria-label="移除引用" title="移除引用">×</button></div>`;
+  }
+
+  return html;
+}
+
+function planMenu(event) {
+
+  const area = event.target.closest('.planText, .taskSheet .topic');
+  const selection = window.getSelection();
+  const text = selection.toString().trim();
+  const chat = chats[active];
+  let bShow = true;
+
+  if (!area) {
+    bShow = false;
+  } else if (!text) {
+    bShow = false;
+  } else if (chat.stage !== 1) {
+    bShow = false;
+  } else if (chat.bDisabled) {
+    bShow = false;
+  } else if (!area.contains(selection.anchorNode)) {
+    bShow = false;
+  } else if (!area.contains(selection.focusNode)) {
+    bShow = false;
+  }
+
+  if (bShow) {
+    event.preventDefault();
+    const menu = byId(popup.open ? 'dialogQuote' : 'sheetQuote');
+    menu.dataset.planQuote = text;
+    menu.showPopover();
+    menu.style.left = Math.max(0, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8)) + 'px';
+  }
+}
+
+function quoteMenu(event) {
+
+  const menu = byId('quoteMenu');
+  const selection = window.getSelection();
+  const text = selection.toString().trim();
+  const chat = chats[active];
+  let bShow = Boolean(text);
+
+  if (!event.target.closest('#thread')) {
+    bShow = false;
+  } else if (!byId('thread').contains(selection.anchorNode)) {
+    bShow = false;
+  } else if (!byId('thread').contains(selection.focusNode)) {
+    bShow = false;
+  } else if (chat.bDisabled) {
+    bShow = false;
+  } else if (chat.stage === 2) {
+    bShow = false;
+  }
+
+  if (bShow) {
+    event.preventDefault();
+    const stage = 1 - chat.stage;
+    const label = stage === 1 ? '生成计划会话' : '新建讨论会话';
+    menu.dataset.quote = text;
+    menu.innerHTML = button(label, 'branchChat', stage);
+    menu.showPopover();
+    menu.style.left = Math.max(0, Math.min(event.clientX, innerWidth - menu.offsetWidth - 8)) + 'px';
+    menu.style.top = Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight - 8)) + 'px';
+  }
+}
+
+function titleIcon(label, action, path) {
+
+  return `<button class="titleIcon" title="${label}" aria-label="${label}" data-action="${action}" data-index="${active}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+}
+
+function sessionTitle(chat) {
+
+  const source = sourceIndex(chat);
+  let actions = titleIcon('本地上下文', 'contextPanel', 'M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5');
+  let hint = '';
+
+  if (chat.bDisabled) {
+    actions += titleIcon('启用会话', 'toggleChat', 'M7 4v16l13-8Z');
+    hint = '已禁用 · 仅可查看历史';
+  } else {
+    actions += titleIcon('会话设置', 'editChat', 'M4 6h5m4 0h7M4 12h10m4 0h2M4 18h3m4 0h9M9 4v4h4V4ZM14 10v4h4v-4ZM7 16v4h4v-4Z');
+    actions += titleIcon('禁用会话', 'toggleChat', 'M12 2v10M6 5a9 9 0 1 0 12 0');
+
+    if (chat.stage === 0) {
+      hint = '选中文字后右键生成计划会话';
+    } else if (chat.stage === 1) {
+      hint = '选中文字后右键新建讨论，结论自动同步至本计划';
+    } else if (chat.bStopped) {
+      actions += button('继续执行', 'continueChat', active, 'primary');
+    }
+  }
+
+  if (source >= 0) {
+    hint = button('来源 · ' + ownerName(source) + ' ↗', 'open', source) + hint;
+  }
+
+  const label = ['讨论要点', '任务草稿', '任务队列'][chat.stage];
+
+  return `<div class="chatTitle"><h1>${ownerName(active)}</h1>${actions}<small>${stages[chat.stage]}会话</small>${agentHeader(chat)}<label class="sheetSwitch" for="sheetToggle">${label} ☰</label></div><div class="chatHint">${hint}</div>`;
+}
+
+function requestToggle(index) {
+
+  const chat = chats[index];
+
+  if (chat.bDisabled) {
+    toggleChat(index);
+  } else {
+    let note = '禁用后只能查看历史记录，可随时重新启用。';
+
+    if (chat.stage === 2) {
+      note = '当前会话中正在执行和排队的任务会立即暂停。重新启用后，需手动继续执行。';
+    }
+
+    showDialog('禁用「' + ownerName(index) + '」？', '<p>' + note + '</p>' + button('取消', 'cancel') + button('确认禁用', 'disableChat', index, 'danger'));
+  }
+}
+
+function disableChat(index) {
+
+  popup.close();
+  toggleChat(index);
+}
+
+function chatBubble(text, bMine, avatar) {
+
+  const side = bMine ? 'mine' : 'theirs';
+
+  return `<div class="talk ${side}"><span class="avatar" aria-hidden="true">${avatar}</span><div class="bubble">${escapeText(text)}</div></div>`;
+}
+
+function agentThread(chat) {
+
+  let html = chatBubble(current().goal, false, '需');
+
+  for (const [index, entry] of chat.messages.entries()) {
+    let bMine = !/^(模拟 AI|模拟执行|Codex ·|Antigravity ·|引用 ·|讨论结论 ·|请先处理进行中的计划变更)/.test(entry);
+
+    if (chat.speakers) {
+      if (chat.speakers[index]) {
+        bMine = chat.speakers[index] === 'user';
+      }
+    }
+
+    const avatar = bMine ? '我' : 'AI';
+    html += chatBubble(entry, bMine, avatar);
+  }
+
+  return html;
+}
+
+function sessionSheet(chat) {
+
+  let html = outlinePanel(chat);
+
+  if (chat.stage === 2) {
+    if (!chat.bDisabled) {
+      html += '<div class="row">' + revisionActions() + '</div>';
+    }
+
+    html += group('当前队列', owned(active));
+
+    if (!blockedOwner(active)) {
+      html += pendingList(chat);
+    }
+  } else if (!html) {
+    html = '<b>讨论要点</b><p>发送消息后，讨论要点会显示在这里。</p>';
+  }
+
+  if (chat.model === 4) {
+    if (!chat.bFast) {
+      if (!chat.bDisabled) {
+        const label = chat.stage === 1 ? '查看计划 ↗' : '查看与批注 ↗';
+        html += `<div class="artifactCard"><div><b>▤　${artifactTitle(chat)}</b><br><small>${reviewSummary(chat)}</small></div>${button(label, 'artifactReview')}</div>`;
+      }
+    }
+  }
+
+  return html;
+}
+
+function conversation() {
+
+  const chat = chats[active];
+  const sheet = sessionSheet(chat);
+  let input = '';
+
+  if (!chat.bDisabled) {
+    input = '<div class="writeBox">' + composer(chat) + '</div>';
+  }
+
+  return `<div class="session ${agentTheme(chat)}"><input type="checkbox" id="sheetToggle" aria-label="切换任务栏">${sessionTitle(chat)}
+    <div class="chatSplit"><div class="dialogue"><div id="thread" data-key="${chat.key}" data-count="${chat.messages.length}">${agentThread(chat)}</div>${input}</div>
+    <section class="taskSheet"><label class="sheetClose" for="sheetToggle">返回聊天 ×</label>${sheet}</section></div></div>`;
+}
+
+function restoreDialogue(previous) {
+
+  const thread = byId('thread');
+
+  if (thread) {
+    let top = thread.scrollHeight;
+
+    if (previous) {
+      if (previous.dataset.key === thread.dataset.key) {
+        if (previous.dataset.count === thread.dataset.count) {
+          top = Number(previous.dataset.offset);
+        }
+
+        byId('sheetToggle').checked = previous.dataset.sheet === 'true';
+      }
+    }
+
+    thread.scrollTop = top;
+  }
+}
+
+function toggleChat(index) {
+
+  const chat = chats[index];
+  chat.bDisabled = !chat.bDisabled;
+
+  if (chat.bDisabled) {
+    for (const task of owned(index)) {
+      if ([1, 3, 4].includes(task.status)) {
+        task.bSuspended = true;
+        task.status = 2;
+        chat.bStopped = true;
+      }
+    }
+  }
+
+  const verb = chat.bDisabled ? '禁用' : '启用';
+  log.push(verb + '会话 · ' + chat.title);
+  notice.textContent = verb + '成功 · 已暂停的任务需手动继续。';
+}
+
+function continueChat(index) {
+
+  const chat = chats[index];
+
+  if (!chat.bDisabled) {
+    chat.bStopped = false;
+
+    for (const task of owned(index)) {
+      if (task.bSuspended) {
+        task.bSuspended = false;
+
+        if (!task.bRevoked) {
+          if (!task.bHeld) {
+            task.status = 3;
+          }
+        }
+      }
+    }
+
+    refreshQueues();
+  }
+}
+
+function outlinePanel(chat) {
+
+  prepareChat(chat);
+  let html = '';
+
+  if (chat.stage === 1) {
+    if (!chat.outline.length) {
+      addTopic(chat, current().goal);
+    }
+  }
+
+  if (chat.outline.length) {
+    const label = chat.stage === 1 ? '任务草稿' : '讨论要点';
+    html = '<section class="box"><b>' + label + '</b><small>　自动维护</small>';
+
+    for (const item of chat.outline) {
+      const state = item.bConfirmed ? '已确认' : '待确认';
+      html += `<div class="topic"><small>${state}</small><span>${escapeText(item.text)}</span></div>`;
+    }
+
+    html += '</section>';
+  }
+
+  return html;
+}
+
+function confirmScope() {
+
+  const plan = chats[active];
+  let rows = '';
+  let options = '<option value="-1">无前置任务</option>';
+
+  for (const task of tasks) {
+    options += `<option value="${task.id}">${taskId(task.id)} · ${task.title}</option>`;
+  }
+
+  for (const [index, item] of plan.outline.entries()) {
+    if (!item.bConfirmed) {
+      rows += `<div class="scopeRow"><input type="checkbox" checked data-scope="${index}" aria-label="选择任务"><input aria-label="任务内容" value="${escapeText(item.text)}"><select aria-label="前置任务">${options}</select></div>`;
+    }
+  }
+
+  let body = '<p>当前草稿已全部确认。继续讨论可补充新任务。</p>';
+
+  if (rows) {
+    body = `<p>勾选本次执行的任务，可编辑内容并指定前置任务。未选项保留在草稿中。</p>${rows}<label>执行模型${selectBox('runModel', models, data.defaults[2])}</label>${button('确认并执行', 'launchPlan', 0, 'primary')}${button('取消', 'cancel')}`;
+  }
+
+  showDialog('确认计划 · ' + ownerName(active), body);
+}
+
+function launchPlan() {
+
+  const plan = chats[active];
+  const picks = popup.querySelectorAll('[data-scope]:checked');
+  const model = Number(byId('runModel').value);
+
+  if (picks.length) {
+    const names = [];
+    createChat(2, '执行 · ' + plan.title, model, data.effort[2]);
+    chats[active].source = plan.key;
+    revealChat(active);
+
+    for (const pick of picks) {
+      const item = plan.outline[Number(pick.dataset.scope)];
+      const text = pick.nextElementSibling.value.trim() || item.text;
+      const dependency = Number(pick.parentElement.querySelector('select').value);
+      const id = tasks.length;
+      tasks.push({
+        id, title: escapeText(text), owner: active, dependency, planKey: plan.key,
+        planName: plan.title, status: 3, history: [], bHeld: false, bReview: false,
+        before: 0, decision: 1, bRevoked: false,
+      });
+      names.push(text);
+      item.text = text;
+      item.bConfirmed = true;
+    }
+
+    version += 1;
+    plans.push(plan.title + '\n' + names.join('\n'));
+    log.push('确认并执行 · ' + plan.title + ' · ' + names.length + ' 项');
+    current().bAccepted = false;
+    refreshQueues();
+    notice.textContent = '已创建执行队列 · 使用「模拟完成一轮」推进，依赖未满足的任务将等待。';
+  } else {
+    notice.textContent = '请至少选择一个任务。';
+    popup.querySelector('p').textContent = notice.textContent;
+  }
+}
+
+function prerequisites(task) {
+
+  let list = [];
+
+  if (task.dependency >= 0) {
+    list = [tasks[task.dependency]];
+  } else if (!task.planKey) {
+    if (task.id === 9) {
+      list = tasks.slice(0, 9);
+    }
+  }
+
+  return list;
+}
+
+function blockedOwner(index) {
+
+  let bBlocked = false;
+
+  if (index >= 0) {
+    const chat = chats[index];
+    bBlocked = Boolean(chat.bDisabled || chat.bStopped);
+  }
+
+  return bBlocked;
+}
+
+function refreshQueues() {
+
+  for (const task of tasks) {
+    if ([1, 3, 4].includes(task.status)) {
+      if (!prerequisites(task).every(isDone)) {
+        task.status = 4;
+      } else if (task.status === 4) {
+        task.status = 3;
+      }
+    }
+  }
+
+  for (const index of chats.keys()) {
+    advance(index);
+  }
+}
+
+function planGroups() {
+
+  const buckets = new Map();
+  let html = '';
+
+  for (const task of tasks) {
+    const key = task.planKey || 'original';
+
+    if (!buckets.has(key)) {
+      buckets.set(key, []);
+    }
+
+    buckets.get(key).push(task);
+  }
+
+  for (const list of buckets.values()) {
+    const first = list[0];
+
+    if (first.planKey) {
+      html += group(escapeText(first.planName), list);
+    } else {
+      html += group('01　基础结构', list.slice(0, 3));
+      html += group('02　行为开发', list.slice(3, 9));
+      html += group('03　功能验证', list.slice(9));
+    }
+  }
+
+  return html;
+}
+
+function actionMenu() {
+
+  let items = button('新建讨论<small>澄清需求和验收条件</small>', 'create', 0);
+  items += button('新建计划<small>开一个会话，讨论实现方案</small>', 'create', 1);
+
+  items += button('新建执行<small>手动选择已确认的任务</small>', 'create', 2);
+
+  return `<button id="addAction" popovertarget="actions" aria-label="新建会话或管理计划">＋</button><div id="actions" popover>${items}</div>`;
+}
+
+function archiveText() {
+
+  const item = current();
+  const lines = [`# ${item.name}`,item.goal,item.notes,'## 计划',...plans,'## 任务进度'];
+
+  for (const task of tasks) {
+    lines.push(`- ${taskId(task.id)} ${task.title} · ${states[task.status]} · ${decisionNames[task.decision]}`);
+  }
+
+  return [...lines,'## 记录',...log].join('\n\n');
+}
+
+function archivePanel() {
+
+  return `<h2>需求档案</h2><label>需求说明<textarea id="goalEdit">${escapeText(current().goal)}</textarea></label><label>讨论记录与补充<textarea id="notes">${escapeText(current().notes)}</textarea></label><div class="row">${button('保存设置', 'saveSettings', 0, 'primary')}${button('导出 Markdown','download')}</div><pre>${escapeText(archiveText())}</pre>`;
+}
+
+function saveSettings() {
+
+  const item = current();
+  item.name = byId('rename').value.trim() || item.name;
+  item.goal = byId('goalEdit').value;
+  item.notes = byId('notes').value;
+  log.push('已保存需求设置');
+  notice.textContent = '已保存 · 涉及执行范围的变更请通过「调整计划」确认。';
+}
+
+function download() {
+
+  saveSettings();
+
+  const link = document.createElement('a');
+  link.download = 'requirement.md';
+  link.href = URL.createObjectURL(new Blob([archiveText()], { type: 'text/markdown' }));
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function searchChats() {
+
+  const input = '<input id="query" type="search" autocomplete="off" aria-label="搜索会话标题或消息" placeholder="输入标题或消息关键词…">';
+  showDialog('搜索会话 · ' + escapeText(current().name), input + '<small id="matchCount" role="status"></small><div id="matches"></div>');
+  popup.querySelector('[data-action="cancel"]').dataset.action = 'closeSearch';
+  filterMessages('');
+  byId('query').focus();
+}
+
+function matchText(value, query) {
+
+  const text = value.toLowerCase();
+  let start = text.indexOf(query);
+  let rank = 0;
+
+  if (start < 0) {
+    rank = 2;
+    let cursor = 0;
+
+    for (const letter of query) {
+      const pos = text.indexOf(letter, cursor);
+
+      if (pos < 0) {
+        start = -1;
+        break;
+      }
+
+      if (start < 0) {
+        start = pos;
+      }
+
+      cursor = pos + letter.length;
+    }
+  }
+
+  return { start, rank };
+}
+
+function chatMatch(chat, query, index) {
+
+  const title = matchText(chat.title, query);
+  let rank = 4;
+  let preview = chat.messages.at(-1) || '';
+  let offset = 0;
+
+  if (title.start >= 0) {
+    rank = title.rank;
+  }
+
+  if (query) {
+    for (const entry of chat.messages) {
+      const hit = matchText(entry, query);
+
+      if (hit.start >= 0) {
+        if (hit.rank + 1 < rank) {
+          rank = hit.rank + 1;
+          preview = entry;
+          offset = Math.max(0, hit.start - 16);
+        }
+      }
+    }
+  }
+
+  const prefix = offset > 0 ? '…' : '';
+  const snippet = prefix + preview.slice(offset, offset + 140);
+
+  return { index, rank, snippet };
+}
+
+function compareMatches(left, right) {
+
+  return left.rank - right.rank;
+}
+
+function section(id) {
+
+  if (page === '任务' && sectionKeys[id] === '任务') {
+    active = -1;
+  }
+
+  page = sectionKeys[id];
+  selected = -1;
+  content.scrollTop = 0;
+}
+
+function requirementBody() {
+
+  let html = '';
+
+  if (current().bHome) {
+    html = welcome();
+  } else if (page === '设置') {
+    html = settingsPanel() + archivePanel();
+  } else if (active >= 0) {
+    html = conversation();
+  } else if (!tasks.length) {
+    html = `<div class="requirementMain"><h1>${escapeText(current().name)}</h1>${metadata()}</div>${changeHistory()}`;
+  } else {
+    html = `<div class="requirementMain">${dashboard()}</div>${changeHistory()}`;
+  }
+
+  return html;
+}
+
+function settingsPanel() {
+
+  return `<h1>需求设置</h1><div class="row"><label>名称<input id="rename" value="${escapeText(current().name)}"></label>${button(current().bArchived ? '取消归档' : '归档需求','archive')}</div>`;
+}
+
+function archive() {
+
+  saveSettings();
+  current().bArchived = !current().bArchived;
+  log.push('调整归档标记');
+}
+
+function single() {
+
+  const chat = chats[active];
+  chat.messages.push(`模拟执行完成 · ${chat.instruction} · ${models[chat.model]} / ${levels[chat.level]}`);
+  log.push(`单项执行完成 · ${chat.instruction}`);
+  chat.instruction = '';
+}
+
+function guide() {
+
+  showDialog('试用指南', '<p>① 新建需求 → 填入示例 → 创建需求。</p><p>② 选中讨论文字，右键生成计划会话。</p><p>③ 补充计划细节，或选中文字右键新建讨论。讨论结论会同步到计划草稿。</p><p>④ 点击执行，勾选任务并确认。使用模拟完成一轮推进。</p><p>可随时切换视图、搜索会话或调整计划。重置会清除本演示数据。</p>' + button('新建需求','requirement',0,'primary'));
+}
+
+function deletePrompt(index) {
+
+  const list = owned(index);
+  const name = ownerName(index);
+  let body = `<p>将「${name}」移入本需求的回收站。可恢复聊天记录，需求档案和任务进度会保留。</p>`;
+
+  if (list.some(isRunning)) {
+    body = '<p>会话仍在执行，请先暂停或转移运行中的任务。</p>' + button('查看会话', 'inspectChat', index);
+  } else {
+    if (list.length) {
+      body += `<p>关联的 ${list.length} 项任务将移到「未分配」。恢复会话时不会自动接管任务。</p>`;
+    }
+
+    body += button('确认删除', 'removeChat', index, 'danger') + button('取消', 'cancel');
+  }
+
+  showDialog('删除会话', body);
+}
+
+function inspectChat(index) {
+
+  popup.close();
+  openChat(index);
+}
+
+function shiftIndex(value, removed) {
+
+  let result = value;
+
+  if (value > removed) {
+    result -= 1;
+  } else if (value === removed) {
+    result = -1;
+  }
+
+  return result;
+}
+
+function removeChat(index) {
+
+  const item = current();
+
+  if (!item.trash) {
+    item.trash = [];
+  }
+
+  const chat = chats[index];
+  item.trash.unshift(chat);
+
+  for (const task of tasks) {
+    if (task.owner === index) {
+      task.bSuspended = false;
+      task.history.push(`原会话「${chat.title}」已删除，等待重新分配`);
+      task.bHeld = false;
+
+      if ([2, 5].includes(task.status)) {
+        task.status = 3;
+      }
+    }
+
+    task.owner = shiftIndex(task.owner, index);
+  }
+
+  const remaining = new Set([-1]);
+
+  for (const tab of opened) {
+    remaining.add(shiftIndex(tab, index));
+  }
+
+  opened = remaining;
+  active = shiftIndex(active, index);
+  chats.splice(index, 1);
+  log.push(`删除会话 · ${chat.title}`);
+  popup.close();
+  notice.textContent = '会话已移入回收站，可在需求树下恢复。';
+}
+
+function trashPanel() {
+
+  let body = '';
+
+  for (const [index, chat] of current().trash.entries()) {
+    body += `<div class="box history">${stages[chat.stage]} · ${escapeText(chat.title)}${button('恢复会话', 'restoreChat', index)}</div>`;
+  }
+
+  showDialog('回收站', body);
+}
+
+function restoreChat(index) {
+
+  const [chat] = current().trash.splice(index, 1);
+  chat.picks = new Set();
+  chats.push(chat);
+  log.push(`恢复会话 · ${chat.title}`);
+  inspectChat(chats.length - 1);
+  notice.textContent = '已恢复会话，任务归属保持不变。';
+}
+
+function editChat() {
+
+  showDialog('会话设置', `<label>名称<input id="chatTitle" value="${ownerName(active)}"></label>${button('保存名称','saveChat')}<hr>${button('删除会话','deletePrompt',active,'danger')}`);
+}
+
+function saveChat() {
+
+  chats[active].title = byId('chatTitle').value.trim() || chats[active].title;
+  popup.close();
+}
+
+function selectAll() {
+
+  for (const task of owned(-1)) {
+    if (available(task)) {
+      chats[active].picks.add(task.id);
+    }
+  }
+}
+
+function simulateReply(text) {
+
+  const chat = chats[active];
+  const decision = /^(确认|否决|待确认)\s*T(\d+)$/i.exec(text);
+
+  let bApplicable = Boolean(decision);
+
+  if (!tasks.length) {
+    bApplicable = false;
+  }
+
+  if (bApplicable) {
+    const task = tasks[Number(decision[2]) - 1];
+    bApplicable = false;
+
+    if (task) {
+      for (const index of lineage(active)) {
+        if (task.owner === index) {
+          bApplicable = true;
+        } else if (task.planKey) {
+          if (task.planKey === chats[index].key) {
+            bApplicable = true;
+          }
+        }
+      }
+    }
+  }
+
+  if (bApplicable) {
+    const id = Number(decision[2]) - 1;
+    const value = ['待确认','确认','否决'].indexOf(decision[1]);
+
+    if (revision) {
+      chat.messages.push('请先处理进行中的计划变更。');
+    } else {
+      applyDecision(id, value);
+      chat.messages.push(`模拟 AI · 已将 ${taskId(id)} 标为${decisionNames[value]}。`);
+    }
+  } else if (chat.stage === 2) {
+    const queue = owned(active);
+    chat.messages.push(`模拟 AI · 当前队列已完成 ${queue.filter(isDone).length}/${queue.length}。`);
+  } else {
+    addTopic(chat, text);
+    replyToTopic(chat);
+    log.push('更新讨论记录');
+  }
+}
+
+function accept() {
+
+  current().bAccepted = true;
+  log.push('验收通过');
+}
+
+function runUntilWait() {
+
+  let rounds = 0;
+
+  while (tasks.some(isRunning)) {
+    completeRound();
+    rounds += 1;
+  }
+
+  notice.textContent = `推进 ${rounds} 轮 · 尚未启动的任务仍需手动选择。`;
+}
+
+function resetPrompt() {
+
+  showDialog('重置演示', '<p>清除所有本地演示需求和会话，恢复初始示例。</p>' + button('确认重置','clearDemo'));
+}
+
+function clearDemo() {
+
+  if (bPersistent) {
+    localStorage.removeItem(key);
+  }
+
+  window.location.reload();
+}
+
+function filterMessages(text) {
+
+  const query = text.toLowerCase().replace(/\s+/g, '');
+  const hits = [];
+
+  for (const [index, chat] of chats.entries()) {
+    const match = chatMatch(chat, query, index);
+
+    if (match.rank < 4) {
+      hits.push(match);
+    }
+  }
+
+  let html = '';
+
+  for (const hit of hits.sort(compareMatches)) {
+    const chat = chats[hit.index];
+    const status = chat.bDisabled ? ' · 已禁用' : '';
+    const label = `<small>${stages[chat.stage]}${status}</small><b>${escapeText(chat.title)}</b><span>${escapeText(hit.snippet)}</span>`;
+    html += button(label, 'inspectChat', hit.index, 'chatHit');
+  }
+
+  byId('matchCount').textContent = `${hits.length} 个会话`;
+  const list = byId('matches');
+  list.innerHTML = html || '<p>没有匹配的会话</p>';
+  list.scrollTop = 0;
+}
+
+function renderSections() {
+
+  let html = '';
+
+  if (!current().bHome) {
+    for (const [index, label] of sectionLabels.entries()) {
+      const style = page === sectionKeys[index] ? 'active' : '';
+      html += button(label, 'section', index, style);
+    }
+
+    html += '<button class="findChat" data-action="searchChats" title="搜索会话" aria-label="搜索会话"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>';
+  }
+
+  byId('sections').innerHTML = html;
+}
+
+function renderTabs() {
+
+  let html = '';
+  let menu = '';
+
+  if (!current().bHome && page === '任务') {
+    menu = actionMenu();
+
+    for (const index of opened) {
+      if (index >= 0) {
+        const style = index === active ? 'active' : '';
+        html += `<span class="${style}">${button(ownerName(index), 'open', index)}${button('×', 'close', index)}</span>`;
+      }
+    }
+  }
+
+  byId('tabs').innerHTML = html;
+  byId('tools').innerHTML = menu;
+}
+
+function taskRow(task) {
+
+  const style = selected === task.id ? 'task on' : 'task';
+  const label = `<small>${taskId(task.id)}</small><span>${task.title}<br><small>${ownerName(task.owner)}</small></span>${statusTag(task)}`;
+
+  return button(label, 'detail', task.id, style);
+}
+
+function group(title, list) {
+
+  let html = '';
+
+  if (list.length > 0) {
+    html = `<div class="section row spread">${title}<span>${list.filter(isDone).length} / ${list.length}</span></div>${list.map(taskRow).join('')}`;
+  }
+
+  return html;
+}
+
+function groups() {
+
+  let html = '';
+
+  if (bSession) {
+    for (const index of chats.keys()) {
+      html += group(ownerName(index), owned(index));
+    }
+
+    html += group('未分配', owned(-1));
+  } else {
+    html = planGroups();
+  }
+
+  return html;
+}
+
+function requirementState() {
+
+  let state = '待执行';
+
+  if (revision) {
+    state = revision;
+  } else if (tasks.every(isDone)) {
+    state = '已完成';
+  } else if (tasks.some(isRunning)) {
+    state = '执行中';
+  } else if (tasks.some(isPaused)) {
+    state = '已暂停';
+  }
+
+  return state;
+}
+
+function isPaused(task) {
+
+  return task.status === 2;
+}
+
+function metadata() {
+
+  let state = requirementState();
+
+  if (!tasks.length) {
+    state = '需求梳理中';
+  } else if (tasks.every(isDone)) {
+    state = current().bAccepted ? '已验收' : '待验收';
+  }
+
+  let controls = '';
+
+  if (tasks.length) {
+    controls = revisionActions();
+  }
+
+  return `<div class="row meta"><b>${state}</b><small>创建时间　${current().created}</small><small>最近修改　${modified}</small><small>计划 v${version}</small></div>
+    ${message(current().goal)}<div class="row meta">${controls}</div>`;
+}
+
+function changeHistory() {
+
+  const history = log.map(message).join('');
+
+  return `<details class="history"><summary>变更记录 · ${log.length}</summary>${history}</details>`;
+}
+
+function revisionActions() {
+
+  let html = button('重新讨论需求', 'discuss') + button('调整计划', 'revise');
+
+  if (revision) {
+    html = `<div class="hold">${scopeNote()}${button('继续处理变更', 'review', 0, 'primary')}</div>`;
+  } else {
+    if (tasks.some(canContinue)) {
+      html = button('批量恢复', 'recovery', 0, 'primary');
+    }
+
+    html += button('决策管理', 'decisions');
+  }
+
+  if (!tasks.length) {
+    html = '';
+  } else {
+    html += button('版本对比', 'versions');
+  }
+
+  return html;
+}
+
+function acceptAction() {
+
+  let html = '';
+
+  if (tasks.every(isDone)) {
+    if (!current().bAccepted) {
+      if (!revision) {
+        html = button('验收通过', 'accept', 0, 'primary');
+      }
+    }
+  } else {
+    current().bAccepted = false;
+  }
+
+  return html;
+}
+
+function dashboard() {
+
+  const count = tasks.filter(isDone).length;
+  const plan = button('计划视图', 'plan', 0, bSession ? '' : 'on');
+  const session = button('会话视图', 'session', 0, bSession ? 'on' : '');
+
+  return `<small>需求概览　/　会话管理</small><h1>${escapeText(current().name)}</h1>${metadata()}${acceptAction()}<div class="row spread"><b>${count} / ${tasks.length} 已完成</b><small>${tasks.filter(isRunning).length} 项执行中</small></div><progress max="${tasks.length}" value="${count}"></progress><div class="row spread"><div class="switch">${plan}${session}</div>${button('＋ 执行会话', 'create', 2, 'primary')}</div>${groups()}`;
+}
+
+function controls(task) {
+
+  let html = '';
+
+  if (bWhole) {
+    html = button('查看计划变更', 'review');
+  } else if (task.bRevoked) {
+    if (!revision) {
+      html = button('管理关联决策', 'decisions');
+    }
+  } else if (task.status === 0) {
+    html = button('重新执行', 'retry', task.id);
+  } else if (task.status === 5) {
+    html = button('查看计划变更', 'review');
+  } else if (task.status === 1) {
+    html = button('暂停任务', 'pause', task.id);
+  } else if (task.status === 2) {
+    html = button('恢复任务', 'resume', task.id, 'primary');
+  } else if (task.owner === -1) {
+    if (task.status === 3) {
+      html = button('新建执行会话并勾选', 'assign', task.id, 'primary');
+    }
+  }
+
+  if (!revision) {
+    if (task.status === 3) {
+      if (task.owner >= 0) {
+        html += button('跳过并暂停','skip',task.id);
+      }
+    }
+
+    if ([1, 2, 3].includes(task.status)) {
+      html += button('重新分配', 'transfer', task.id);
+    }
+  } else if (affectedTask(task)) {
+    html = button('查看计划变更', 'review');
+  }
+
+  if (blockedOwner(task.owner)) {
+    html = '<small>请先启用所属会话并手动继续执行。</small>';
+  }
+
+  return html;
+}
+
+function renderInfo() {
+
+  let html = '';
+
+  if (selected >= 0) {
+    const task = tasks[selected];
+    let link = '未分配';
+
+    if (task.owner >= 0) {
+      link = button(`${ownerName(task.owner)} ↗`, 'open', task.owner);
+    }
+
+    html = `<div class="row spread"><small>任务详情　/　${taskId(selected)}</small>${button('关闭 ×', 'dismiss', 0, 'flat')}</div><h2>${task.title}</h2>${statusTag(task)}<hr><h3>所属会话</h3>${link}<hr>`;
+
+    if (task.bHeld) {
+      html += '<div class="box">变更暂停 · 已保留原任务进度</div>';
+    }
+
+    if (task.bRevoked) {
+      html += `<div class="box"><b class="s2">决策${decisionNames[task.decision]}</b><p>保留当前进度，确认关联决策后才可启动。</p></div>`;
+    }
+
+    html += group('前置任务', prerequisites(task));
+
+    for (const next of tasks) {
+      if (prerequisites(next).includes(task)) {
+        html += group('后续任务', [next]);
+      }
+    }
+
+    html += `<hr>${controls(task)}<div class="history">${task.history.map(message).join('')}</div>`;
+  }
+
+  info.innerHTML = html;
+}
+
+function selectBox(id, items, current) {
+
+  let options = '';
+
+  for (const [index, name] of items.entries()) {
+    const mark = index === current ? 'selected' : '';
+    options += `<option value="${index}" ${mark}>${name}</option>`;
+  }
+
+  return `<select id="${id}">${options}</select>`;
+}
+
+function preferences(chat) {
+
+  return `<label>模型 ${selectBox('model', models, chat.model)}</label><label>推理强度 ${selectBox('level', levels, chat.level)}</label>`;
+}
+
+function available(task) {
+
+  let bReady = task.status === 3;
+
+  if (task.bRevoked) {
+    bReady = false;
+  }
+
+  if (bWhole) {
+    bReady = false;
+  }
+
+  if (revision) {
+    if (affectedTask(task)) {
+      bReady = false;
+    }
+  }
+
+  if (!prerequisites(task).every(isDone)) {
+    bReady = false;
+  }
+
+  return bReady;
+}
+
+function pendingList(chat) {
+
+  let html = '';
+
+  for (const task of owned(-1)) {
+    if (isDone(task)) {
+      continue;
+    }
+
+    const bPicked = chat.picks.has(task.id);
+    const checked = bPicked ? 'checked' : '';
+    const bAvailable = available(task);
+    const disabled = bAvailable ? '' : 'disabled';
+    html += `<label><input type="checkbox" data-pick="${task.id}" ${checked} ${disabled}> ${taskId(task.id)}　${task.title}　${statusTag(task)}</label>`;
+  }
+
+  if (html) {
+    html = `<div class="box"><b>可分配任务</b> ${button('全选可执行项','all')}${html}<div class="runbar">${preferences(chat)}${button('开始执行', 'start', 0, 'primary')}</div></div>`;
+  } else {
+    html = `<div class="runbar">${preferences(chat)}<small>暂无待分配任务</small></div>`;
+  }
+
+  return html;
+}
+
+function message(text) {
+
+  return `<div class="message">${escapeText(text)}</div>`;
+}
+
+function agentTheme(chat) {
+
+  let theme = '';
+
+  if (chat.model === 3) {
+    theme = 'codex';
+  } else if (chat.model === 4) {
+    theme = 'gravity';
+  }
+
+  return theme;
+}
+
+function reviewSummary(chat) {
+
+  const queue = owned(active);
+  let summary = '当前队列 ' + queue.filter(isDone).length + ' / ' + queue.length + ' 项已完成。';
+
+  if (chat.stage !== 2) {
+    let pending = 0;
+    const seen = new Set();
+
+    for (const item of chat.outline) {
+      if (!item.bConfirmed) {
+        pending += 1;
+      }
+
+      seen.add(item.text);
+    }
+
+    const repeats = chat.outline.length - seen.size;
+    summary = `共 ${chat.outline.length} 条要点，${pending} 条待确认，${repeats} 条重复。`;
+  }
+
+  return summary;
+}
+
+function codexCommand(command) {
+
+  const chat = chats[active];
+  let result = reviewSummary(chat);
+
+  if (command === '/status') {
+    result = `${stages[chat.stage]} · ${levels[chat.level]} · 可读取 ${lineage(active).length} 个会话`;
+  } else {
+    for (const task of owned(active)) {
+      if (!prerequisites(task).every(isDone)) {
+        result += ' ' + taskId(task.id) + ' 正在等待前置任务。';
+      }
+    }
+  }
+
+  chat.messages.push('Codex · ' + command + '\n' + result);
+}
+
+function commandMenu() {
+
+  showDialog('Codex · 模拟命令', button('/review　审查当前草稿或执行队列', 'runCommand', 0) + button('/status　查看会话状态', 'runCommand', 1));
+}
+
+function runCommand(index) {
+
+  codexCommand(index === 0 ? '/review' : '/status');
+  popup.close();
+}
+
+function referenceMenu() {
+
+  let html = '<p>选取当前会话或上级的一条消息，插入输入框。</p>';
+  let index = 0;
+
+  for (const record of readLocalContext(active)) {
+    if (record.entries.length) {
+      html += '<h3>' + escapeText(record.title) + '</h3>';
+
+      for (const entry of record.entries) {
+        html += button(escapeText(entry), 'citeEntry', index, 'citation');
+        index += 1;
+      }
+    }
+  }
+
+  if (!index) {
+    html += '<small>暂无消息，可先发送一条消息。</small>';
+  }
+
+  showDialog('引用本地上下文', html);
+}
+
+function citeEntry(index) {
+
+  const chat = chats[active];
+  const entries = [];
+
+  for (const record of readLocalContext(active)) {
+    entries.push(...record.entries);
+  }
+
+  chat.draft += '「' + entries[index] + '」\n';
+  popup.close();
+}
+
+function artifactTitle(chat) {
+
+  return ['讨论摘要', '实施计划', '执行报告'][chat.stage];
+}
+
+function artifactReview() {
+
+  const chat = chats[active];
+  let body = message(current().goal);
+  let count = 0;
+
+  for (const item of chat.outline) {
+    count += 1;
+    body += message(count + '. ' + item.text);
+  }
+
+  for (const task of owned(active)) {
+    body += '<p>' + taskId(task.id) + '　' + task.title + '　' + statusTag(task) + '</p>';
+  }
+
+  if (chat.stage === 1) {
+    body = '<small>选中计划文字，右键引用到当前会话</small><div class="planText">' + body + '</div>';
+    body += '<div id="dialogQuote" class="citeMenu" popover>' + button('引用到当前会话', 'citePlan') + '</div>';
+  } else {
+    if (chat.comments) {
+      body += '<h3>批注</h3>' + chat.comments.map(message).join('');
+    }
+
+    body += '<label>添加批注<textarea id="feedback" placeholder="指出需要调整的地方"></textarea></label>';
+    body += button('提交批注', 'annotate', 0, 'primary');
+  }
+
+  showDialog(artifactTitle(chat), body);
+}
+
+function annotate() {
+
+  const chat = chats[active];
+  const text = byId('feedback').value.trim();
+
+  if (text) {
+    if (!chat.comments) {
+      chat.comments = [];
+    }
+
+    chat.comments.push(text);
+    chat.messages.push('批注 · ' + text);
+
+    if (chat.stage !== 2) {
+      addTopic(chat, text);
+    }
+
+    popup.close();
+  }
+}
+
+function agentBar(chat) {
+
+  let html = '';
+
+  if (chat.model === 3) {
+    html = button('＋ 引用', 'referenceMenu') + button('/ 命令', 'commandMenu');
+  } else if (chat.model === 4) {
+    const mode = chat.bFast ? 1 : 0;
+    html = selectBox('gravityMode', ['Planning · 规划', 'Fast · 快速'], mode);
+    html += button('▤ ' + artifactTitle(chat), 'artifactReview');
+  }
+
+  return html;
+}
+
+function agentComposer(chat, fields, execute) {
+
+  const theme = agentTheme(chat);
+  let hint = '输入消息，补充需求或计划细节…';
+
+  if (theme === 'codex') {
+    hint = '向 Codex 提问，或输入 /review、/status';
+  } else if (theme === 'gravity') {
+    hint = chat.bFast ? '描述要快速处理的问题…' : '描述目标、约束和验收条件…';
+  }
+
+  const input = `${quotePreview(chat)}<textarea id="draft" aria-label="消息" placeholder="${hint}">${escapeText(chat.draft)}</textarea>`;
+  const send = button('发送 ↑', 'send');
+  let html = input + '<footer>' + fields + send + execute + '</footer>';
+
+  if (theme) {
+    const tools = agentBar(chat);
+    html = `<section class="agentBox">${input}<footer>${tools}${fields}${send}${execute}</footer></section>`;
+  }
+
+  return html;
+}
+
+function replyToTopic(chat) {
+
+  let reply = '模拟 AI · 已记录本轮要点，相关草稿已更新。';
+
+  if (chat.model === 3) {
+    reply = 'Codex · 已更新草稿。' + reviewSummary(chat);
+  } else if (chat.model === 4) {
+    reply = chat.bFast ? 'Antigravity · 已快速记录要点。' : 'Antigravity · 已更新' + artifactTitle(chat) + '，可打开查看。';
+  }
+
+  chat.messages.push(reply);
+}
+
+function switchModel(field) {
+
+  chats[active].model = Number(field.value);
+  render();
+  byId('draft').scrollIntoView({ block: 'nearest' });
+}
+
+function agentHeader(chat) {
+
+  let html = '';
+
+  if (agentTheme(chat)) {
+    html = `<b class="agentMark">${models[chat.model]}　·　模拟</b>`;
+  }
+
+  return html;
+}
+
+function composer(chat) {
+
+  let html = '';
+  let fields = preferences(chat);
+
+  if (chat.stage === 2) {
+    if (!chat.bStopped) {
+      fields = '';
+    }
+  }
+
+  let execute = '';
+
+  if (chat.stage === 1) {
+    execute = button('执行 →', 'confirmScope', 0, 'primary');
+
+    if (revision) {
+      execute = button('继续处理变更', 'review');
+    }
+  }
+
+  if (chat.stage === 2) {
+    if (!tasks.length) {
+      if (chat.instruction) {
+        html += button('执行单项', 'single', 0, 'primary');
+      }
+    }
+  }
+
+  return html + agentComposer(chat, fields, execute);
+}
+
+function render() {
+
+  const offset = content.scrollTop;
+
+  if (bDrain) {
+    notice.innerHTML = `队列暂停中 · ${button('恢复队列', 'restart')}`;
+  }
+
+  snapshot();
+  renderTree();
+  renderSections();
+  renderTabs();
+
+  const previous = byId('thread');
+
+  if (previous) {
+    previous.dataset.offset = previous.scrollTop;
+    previous.dataset.sheet = byId('sheetToggle').checked;
+  }
+
+  content.innerHTML = requirementBody();
+  restoreDialogue(previous);
+  data.bDrain = bDrain;
+  persist();
+
+  if (!bPersistent) {
+    notice.textContent = '此环境仅保留本次页面中的模拟数据。';
+  }
+
+  content.scrollTop = offset;
+  renderInfo();
+
+  for (const item of document.querySelectorAll('[data-action="start"],[data-action="send"],[data-action="resume"],[data-action="retry"]')) {
+    item.disabled = bDrain;
+  }
+
+  if (bWhole) {
+    for (const item of document.querySelectorAll('[data-action="start"]')) {
+      item.disabled = true;
+    }
+  }
+}
+
+function openChat(index) {
+
+  page = '任务';
+  active = index;
+  selected = -1;
+  current().bExpanded = true;
+  opened.add(index);
+  revealChat(index);
+  content.scrollTop = 0;
+
+  const bCompact = shell.classList.contains('narrow');
+
+  if (    window.innerWidth <= 780
+      ||  bCompact) {
+    shell.classList.add('hide');
+  }
+}
+
+function closeChat(index) {
+
+  opened.delete(index);
+
+  if (active === index) {
+    openChat(-1);
+  }
+
+  notice.textContent = '标签页已关闭 · 任务仍在后台运行，可从需求树重新打开。';
+}
+
+function showDialog(title, body) {
+
+  popup.innerHTML = `<div class="row spread"><b>${title}</b>${button('关闭 ×', 'cancel', 0, 'flat')}</div><hr>${body}`;
+
+  if (!popup.open) {
+    popup.showModal();
+  }
+}
+
+function newMenu() {
+
+  showDialog('新建会话', button('讨论', 'create', 0) + button('计划', 'create', 1) + button('执行', 'create', 2) + button('自定义创建…', 'custom'));
+}
+
+function customize() {
+
+  showDialog('自定义创建', `<label>名称<input id="titleField" maxlength="32" placeholder="可选"></label><label>阶段${selectBox('stage', stages, 2)}</label><label>模型${selectBox('customModel', models, 2)}</label><label>推理强度${selectBox('customLevel', levels, 2)}</label>${button('创建会话', 'save', 0, 'primary')}`);
+}
+
+function createChat(stage, title, model, level) {
+
+  const name = title || `新${stages[stage]}会话 ${chats.length + 1}`;
+  makeChat(name, stage, model, level);
+  popup.close();
+  openChat(chats.length - 1);
+  notice.textContent = '已创建会话 · 不会自动启动任务。';
+}
+
+function advance(index) {
+
+  const queue = owned(index);
+
+  if (index >= 0) {
+    let bReady = !blockedOwner(index);
+
+    if (bDrain) {
+      bReady = false;
+    }
+
+    if (bReady) {
+      if (!queue.some(isRunning)) {
+        const next = queue.find(isWaiting);
+
+        if (next) {
+          tasks[next.id].status = 1;
+        }
+      }
+    }
+  }
+}
+
+function startQueue() {
+
+  const chat = chats[active];
+  let count = 0;
+
+  for (const task of owned(-1)) {
+    if (chat.picks.has(task.id)) {
+      if (available(task)) {
+        task.owner = active;
+        count += 1;
+      }
+    }
+  }
+
+  chat.picks.clear();
+
+  if (count) {
+    advance(active);
+    notice.textContent = `已加入 ${count} 项 · 使用顶部「模拟完成一轮」推进。`;
+  } else {
+    notice.textContent = '请先选择尚未分配且依赖已满足的任务。';
+  }
+}
+
+function sendMessage() {
+
+  const chat = chats[active];
+  const text = chat.draft.trim();
+
+  const query = /^检索上下文(?:\s+|[：:])(.+)$/.exec(text);
+
+  const bCommand = ['/review', '/status'].includes(text);
+  let bRun = false;
+
+  if (chat.model === 3) {
+    bRun = bCommand;
+  }
+
+  if (bRun) {
+    chat.draft = '';
+    codexCommand(text);
+  } else if (query) {
+    chat.draft = '';
+    searchContext(query[1].trim());
+  } else if (text) {
+    if (!chat.speakers) {
+      chat.speakers = {};
+    }
+
+    chat.speakers[chat.messages.length] = 'user';
+    let entry = text;
+
+    if (chat.planQuote) {
+      entry = '引用实施计划「' + chat.planQuote + '」\n' + text;
+      clearPlanQuote();
+    }
+
+    chat.messages.push(entry);
+    chat.draft = '';
+    const match = /^执行\s*T(\d+)$/i.exec(text);
+
+    if (!tasks.length) {
+      if (chat.stage === 2) {
+        chat.messages.push('模拟 AI · 可直接点击下方的「执行单项」运行当前指令，也可先生成计划。');
+        chat.instruction = text;
+      } else {
+        simulateReply(text);
+      }
+    } else if (match) {
+      if (chat.stage === 2) {
+        chat.picks.clear();
+        chat.picks.add(Number(match[1]) - 1);
+        startQueue();
+      } else {
+        notice.textContent = '请在执行会话中启动任务。';
+      }
+    } else {
+      simulateReply(text);
+    }
+  }
+}
+
+function completeRound() {
+
+  const running = tasks.filter(isRunning);
+
+  for (const task of running) {
+    task.status = 0;
+    task.history.push(`计划 v${version} · 已完成`);
+    advance(task.owner);
+  }
+
+  refreshQueues();
+
+  notice.textContent = `模拟完成 ${running.length} 项 · 每个运行中的会话推进一轮。`;
+}
+
+function changeTask(id, bPause) {
+
+  const task = tasks[id];
+  task.status = bPause ? 2 : 3;
+  task.bHeld = false;
+  task.bReview = false;
+
+  if (!bPause) {
+    task.bRevoked = false;
+  }
+
+  advance(task.owner);
+  notice.textContent = '任务状态已同步到两种视图。';
+}
+
+function exitMenu() {
+
+  showDialog('模拟关闭最后一个客户端', '<p>请选择后台队列的处理方式。仅演示本页状态。</p>' + button('继续后台执行', 'leave', 0) + button('完成当前任务后暂停', 'leave', 1) + button('立即请求暂停', 'leave', 2) + button('模拟异常退出', 'leave', 3));
+}
+
+function leave(mode) {
+
+  bDrain = mode !== 0;
+
+  if (mode === 2) {
+    for (const task of tasks.filter(isRunning)) {
+      task.status = 2;
+    }
+  } else {
+    completeRound();
+  }
+
+  const summary = bDrain ? '队列已暂停，重新连接后需手动恢复。' : '后台继续运行，已模拟推进一轮。';
+  popup.innerHTML = `<h2>模拟离线</h2><p>${summary}</p>${button('重新连接', 'connect', 0, 'primary')}`;
+  notice.innerHTML = `${summary} ${button('恢复队列', 'restart')}`;
+}
+
+function restart() {
+
+  bDrain = false;
+
+  for (const index of chats.keys()) {
+    advance(index);
+  }
+
+  notice.textContent = '已恢复自动推进。单独暂停的任务仍需在详情中恢复。';
+}
+
+function handleInput(event) {
+
+  const field = event.target;
+
+  if (field.id === 'theme') {
+    applyTheme(field.value);
+  } else if (field.id === 'workspace') {
+    chooseProject(Number(field.value));
+    render();
+  } else if (field.id === 'query') {
+    filterMessages(field.value);
+  } else if (['leftVersion', 'rightVersion'].includes(field.id)) {
+    compareVersions();
+  } else if (field.id === 'revisionText') {
+    draftPlan = field.value;
+  } else if (field.id === 'draft') {
+    chats[active].draft = field.value;
+  } else if (field.id === 'model') {
+    switchModel(field);
+  } else if (field.id === 'gravityMode') {
+    chats[active].bFast = field.value === '1';
+    render();
+  } else if (field.id === 'level') {
+    chats[active].level = Number(field.value);
+  } else if (field.hasAttribute('data-pick')) {
+    const picks = chats[active].picks;
+    const id = Number(field.dataset.pick);
+
+    if (field.checked) {
+      picks.add(id);
+    } else {
+      picks.delete(id);
+    }
+  }
+}
+
+function applyTheme(theme) {
+
+  data.theme = theme;
+  document.body.dataset.theme = theme;
+  byId('theme').value = theme;
+}
+
+function taskSnapshot() {
+
+  const entries = [];
+
+  for (const chat of chats) {
+    entries.push([chat.title, chat.messages]);
+  }
+
+  return JSON.stringify([tasks, log, revision, version, entries]);
+}
+
+function invalidateCheck(id) {
+
+  if (!tasks[id].planKey) {
+    if (id < 9) {
+      const check = tasks[9];
+
+      if (check.status !== 4) {
+        check.history.push('前置任务变动，等待重新验证');
+        check.status = 4;
+        check.owner = -1;
+      }
+    }
+  }
+
+  refreshQueues();
+}
+
+function retryDialog(id) {
+
+  const task = tasks[id];
+  const title = `重新执行 ${taskId(id)} · ${task.title}`;
+
+  const hint = task.owner < 0 ? '保留已有修改，重新执行前需要分配会话。' : '保留已有修改，在原会话追加一轮。';
+
+  showDialog(title, `<p>${hint}</p><label>问题与验收要求<textarea id="reason" placeholder="例如，进入房间后没有停止跟随"></textarea></label>${button('确认重新执行', 'requeue', id, 'primary')}`);
+}
+
+function retryTask(id) {
+
+  const task = tasks[id];
+  const reason = byId('reason').value.trim() || '按原要求重新验证并修正';
+
+  task.history.push(`上次已完成 · 重新执行原因：${reason}`);
+  task.status = 3;
+  invalidateCheck(id);
+  log.push(`${taskId(id)} 重新执行 · ${reason}`);
+  advance(task.owner);
+  popup.close();
+}
+
+function revisionTarget() {
+
+  let id = current().revisionId;
+
+  if (!tasks[id]) {
+    id = tasks[0].planKey ? 0 : 6;
+  }
+
+  return tasks[id];
+}
+
+function affectedTask(task) {
+
+  const target = revisionTarget();
+  let bAffected = target === task;
+  let list = prerequisites(task);
+
+  while (list.length) {
+    if (list.includes(target)) {
+      bAffected = true;
+    }
+
+    list = list.flatMap(prerequisites);
+  }
+
+  return bAffected;
+}
+
+function revisionDialog(stage) {
+
+  const label = stage === '需求讨论中' ? '重新讨论需求' : '调整计划';
+  const mode = stage === '需求讨论中' ? 0 : 1;
+
+  let options = '';
+
+  for (const task of tasks) {
+    const mark = task === revisionTarget() ? 'selected' : '';
+    options += `<option value="${task.id}" ${mark}>${taskId(task.id)} · ${task.title}</option>`;
+  }
+
+  showDialog(label, `<label>调整任务<select id="revisionTarget">${options}</select></label><label>影响范围<select id="scope"><option value="local">选中任务及依赖它的任务</option><option value="all">范围不明 · 暂停整个需求</option></select></label><label>变更说明<textarea id="reason">${escapeText(current().goal)}</textarea></label>${button('暂停相关任务并继续', 'begin', mode, 'primary')}`);
+}
+
+function scopeNote() {
+
+  let note = `仅暂停 ${taskId(revisionTarget().id)} 和依赖它的任务，其他任务可继续。`;
+
+  if (bWhole) {
+    note = '范围不明 · 当前需求所有队列已暂停，仍可讨论和设计计划。';
+  }
+
+  return note;
+}
+
+function canContinue(task) {
+
+  return task.bHeld;
+}
+
+function resumeRow(task) {
+
+  const name = taskId(task.id);
+  let field = '<input type="checkbox" disabled>';
+  let reason = states[task.status];
+
+  if (task.bHeld) {
+    field = `<input type="checkbox" data-release="${task.id}" checked>`;
+    reason = `原${states[task.before]} · ${ownerName(task.owner)}`;
+  } else if (task.bReview) {
+    reason = '原计划结果需重新验证';
+  } else if (task.bRevoked) {
+    reason = '等待决策确认';
+  }
+
+  return `<label class="choice">${field}<span>${name}　${task.title}<br><small>${reason}</small></span></label>`;
+}
+
+function showRecovery() {
+
+  const rows = tasks.filter(canContinue).map(resumeRow);
+  const label = bApproved ? '按新计划继续' : '继续执行原计划';
+  let action = button(label, 'release', 0, 'primary');
+
+  if (bDrain) {
+    action = '<p>请先恢复后台队列。</p>';
+  } else if (!tasks.some(canContinue)) {
+    action = '<p>没有可批量恢复的任务。原本暂停的任务需单独处理。</p>';
+  }
+
+  showDialog(`手动恢复 · v${version}`, `<p>仅勾选因本次变更暂停的工作，未勾选的任务保持暂停，之后可在详情中单独恢复。</p>${rows.join('')}${action}${button('暂不恢复', 'cancel')}`);
+}
+
+function releaseBatch() {
+
+  const ids = [];
+
+  for (const input of popup.querySelectorAll('[data-release]:checked')) {
+    const task = tasks[Number(input.dataset.release)];
+
+    if (blockedOwner(task.owner)) {
+      continue;
+    }
+
+    if (task.bHeld) {
+      task.bHeld = false;
+      task.status = 3;
+      ids.push(taskId(task.id));
+    }
+  }
+
+  for (const task of tasks) {
+    task.bHeld = false;
+  }
+
+  for (const index of chats.keys()) {
+    advance(index);
+  }
+
+  if (ids.length) {
+    log.push(`手动恢复 · ${ids.join('、')}`);
+  }
+
+  popup.close();
+}
+
+function freezeTask(task) {
+
+  const item = tasks[task.id];
+  item.before = item.status;
+
+  if (item.owner >= 0) {
+    if ([1, 3].includes(item.status)) {
+      item.bHeld = true;
+      item.status = 5;
+    }
+  }
+}
+
+function beginRevision(mode) {
+
+  current().revisionId = Number(byId('revisionTarget').value);
+  bWhole = byId('scope').value === 'all';
+  draftPlan = byId('reason').value.trim() || '重新评估任务';
+  revision = mode === 0 ? '需求讨论中' : '计划调整中';
+
+  for (const task of tasks) {
+    if (bWhole) {
+      freezeTask(task);
+    } else if (affectedTask(task)) {
+      freezeTask(task);
+    }
+  }
+
+  advance(revisionTarget().owner);
+  log.push(`${revision} · ${scopeNote()} ${draftPlan}`);
+  openChat(-1);
+  reviewRevision();
+}
+
+function reviewRevision() {
+
+  const label = revision === '需求讨论中' ? '转入计划设计' : '提交新版计划';
+  let body = `<label>草稿 · ${taskId(revisionTarget().id)}<textarea id="revisionText">${escapeText(draftPlan)}</textarea></label>${button(label, 'propose', 0, 'primary')}`;
+
+  if (revision === '待确认') {
+    body = `<small>当前 v${version}</small>${message(plans.at(-1))}<small>拟发布 v${version + 1}</small>${message(draftPlan)}<p>本次修改 ${taskId(revisionTarget().id)}，相关任务需重新验证。</p>${button('确认新版计划', 'approve', 0, 'primary')}${button('返回编辑', 'editPlan')}`;
+  }
+
+  showDialog(revision, `<div class="box">${scopeNote()}</div>${body}${button('放弃草稿', 'discard')}`);
+}
+
+function editPlan() {
+
+  revision = '计划调整中';
+  reviewRevision();
+}
+
+function proposePlan() {
+
+  draftPlan = byId('revisionText').value.trim() || draftPlan;
+  revision = revision === '需求讨论中' ? '计划调整中' : '待确认';
+  reviewRevision();
+}
+
+function finishRevision() {
+
+  revision = '';
+  bWhole = false;
+
+  for (const task of tasks) {
+    if (task.bHeld) {
+      task.status = 2;
+    }
+  }
+
+  openChat(-1);
+  showRecovery();
+}
+
+function approvePlan() {
+
+  version += 1;
+  plans.push(draftPlan);
+  bApproved = true;
+  log.push(`已确认 v${version} · ${draftPlan}`);
+
+  const target = revisionTarget();
+  target.history.push(`v${version} · 待按新计划执行 · ${draftPlan}`);
+
+  if (target.owner < 0) {
+    target.status = 3;
+  } else if (isDone(target)) {
+    target.status = 2;
+    target.bReview = true;
+  }
+
+  for (const task of tasks) {
+    if (task === target) {
+      continue;
+    }
+
+    if (affectedTask(task)) {
+      if (isDone(task)) {
+        task.status = 2;
+        task.bReview = true;
+      }
+    }
+  }
+
+  invalidateCheck(target.id);
+  finishRevision();
+}
+
+function discardPlan() {
+
+  bApproved = false;
+  log.push(`放弃草稿 · 保留 v${version}`);
+  finishRevision();
+}
+
+function compareVersions() {
+
+  const left = Number(byId('leftVersion').value);
+  const right = Number(byId('rightVersion').value);
+  const summary = plans[left] === plans[right] ? '内容一致' : '计划内容有变化';
+
+  byId('diff').innerHTML = `<p>${summary}</p><small>原版本 v${left + 1}</small>${message(plans[left])}<small>对比版本 v${right + 1}</small>${message(plans[right])}`;
+}
+
+function versions() {
+
+  const options = [];
+
+  for (const index of plans.keys()) {
+    options.push(`v${index + 1}`);
+  }
+
+  const left = Math.max(0, version - 2);
+  showDialog('需求与计划版本', `<div class="row">${selectBox('leftVersion', options, left)} → ${selectBox('rightVersion', options, version - 1)}</div><div id="diff" class="history"></div><small>确认新计划后自动保留历史版本。</small>`);
+  compareVersions();
+}
+
+function decisions() {
+
+  let body = '<p>更改决定会暂停相关执行。重新确认后仍需手动启动。</p>';
+
+  for (const id of tasks.keys()) {
+    const task = tasks[id];
+    const label = task.title;
+    body += `<div class="box"><small>${taskId(id)} · 需求讨论</small><h3>${label}</h3>${selectBox(`decision${id}`, decisionNames, task.decision)}</div>`;
+  }
+
+  showDialog('决策管理', body + button('保存决定', 'saveDecisions', 0, 'primary'));
+}
+
+function applyDecision(id, value) {
+
+  const task = tasks[id];
+  task.decision = value;
+  task.bRevoked = value !== 1;
+  const entry = `${taskId(id)} · 决策改为${decisionNames[value]}`;
+
+  log.push(entry);
+  task.history.push(entry);
+
+  if (task.bRevoked) {
+    task.bHeld = false;
+
+    if (task.owner >= 0) {
+      task.status = 2;
+      advance(task.owner);
+    }
+
+    invalidateCheck(id);
+  }
+}
+
+function saveDecisions() {
+
+  for (const id of tasks.keys()) {
+    const value = Number(byId(`decision${id}`).value);
+
+    if (tasks[id].decision !== value) {
+      applyDecision(id, value);
+    }
+  }
+
+  popup.close();
+}
+
+function transfer(id) {
+
+  const task = tasks[id];
+  let options = '';
+
+  for (const [index, chat] of chats.entries()) {
+    if (chat.stage === 2) {
+      if (blockedOwner(index)) {
+        continue;
+      }
+
+      if (index !== task.owner) {
+        options += `<option value="${index}">${ownerName(index)} · ${models[chat.model]}</option>`;
+      }
+    }
+  }
+
+  if (!options) {
+    options = '<option value="-1">新建执行会话</option>';
+  }
+
+  showDialog(`重新分配 · ${taskId(id)}`, `<p>当前归属　${ownerName(task.owner)}</p><label>目标执行会话<select id="destination">${options}</select></label><p>转移后保留历史，任务暂停，需在目标会话手动恢复。</p>${button('确认转移', 'move', id, 'primary')}`);
+}
+
+function moveTask(id) {
+
+  const task = tasks[id];
+  const source = task.owner;
+  let target = Number(byId('destination').value);
+
+  if (target < 0) {
+    makeChat('接手执行', 2, data.defaults[2], data.effort[2]);
+    target = chats.length - 1;
+    chats[target].source = task.planKey;
+  }
+
+  const previous = source < 0 ? '未分配' : chats[source].title;
+  const entry = `${taskId(id)} · ${previous} → ${chats[target].title}`;
+
+  task.owner = target;
+  task.status = 2;
+  task.bHeld = false;
+  task.history.push(entry);
+  log.push(entry);
+
+  if (source >= 0) {
+    advance(source);
+  }
+
+  popup.close();
+  openChat(target);
+  selectTask(id);
+}
+
+function handleClick(event) {
+
+  const target = event.target.closest('button:not([popovertarget])');
+  byId('quoteMenu').hidePopover();
+
+  if (target) {
+    const action = target.dataset.action || target.id;
+    const index = Number(target.dataset.index);
+    const actions = {
+      editor: setPreview.bind(null, false),
+      menu: toggleTree,
+      dismissTree,
+      plus: newMenu,
+      new: newMenu,
+      size: setPreview.bind(null, true),
+      step: completeRound,
+      exitDemo: exitMenu,
+      reset: resetPrompt,
+      clearDemo,
+      requirement: newRequirement,
+      sample,
+      submitReq,
+      record: toggleRecord,
+      settings,
+      saveDefaults,
+      guide,
+      section,
+      searchChats,
+      closeSearch: closePopup,
+      saveSettings,
+      download,
+      archive,
+      referenceMenu,
+      commandMenu,
+      runCommand,
+      citeEntry,
+      artifactReview,
+      annotate,
+      citePlan,
+      clearPlanQuote,
+      branchChat,
+      fold: foldBranch,
+      toggleChat: requestToggle,
+      disableChat,
+      contextPanel,
+      continueChat,
+      confirmScope,
+      launchPlan,
+      deletePrompt,
+      inspectChat,
+      removeChat,
+      trashPanel,
+      restoreChat,
+      editChat,
+      saveChat,
+      all: selectAll,
+      run: runUntilWait,
+      single,
+      skip: changeTask.bind(null, index, true),
+      accept,
+      requestRemoval,
+      removeRequirement,
+      restoreRequirement,
+      example: focusRecord,
+      collapse: setExpansion.bind(null, false),
+      expand: setExpansion.bind(null, true),
+      open: openChat,
+      close: closeChat,
+      detail: selectTask,
+      dismiss: selectTask.bind(null, -1),
+      plan: chooseView.bind(null, false),
+      session: chooseView.bind(null, true),
+      pause: changeTask.bind(null, index, true),
+      resume: changeTask.bind(null, index, false),
+      create: quickCreate,
+      custom: customize,
+      save: saveCustom,
+      assign: assignTask,
+      start: startQueue,
+      send: sendMessage,
+      cancel: closePopup,
+      leave,
+      connect: reconnect,
+      restart,
+      versions,
+      editPlan,
+      transfer,
+      move: moveTask,
+      decisions,
+      saveDecisions,
+      recovery: showRecovery,
+      release: releaseBatch,
+      retry: retryDialog,
+      requeue: retryTask,
+      discuss: revisionDialog.bind(null, '需求讨论中'),
+      revise: revisionDialog.bind(null, '计划调整中'),
+      begin: beginRevision,
+      review: reviewRevision,
+      propose: proposePlan,
+      approve: approvePlan,
+      discard: discardPlan,
+    };
+
+    const group = target.closest('[data-record]');
+
+    if (group) {
+      const owner = Number(group.dataset.record);
+
+      if (owner !== data.current) {
+        loadRecord(owner);
+      }
+    }
+
+    const before = taskSnapshot();
+    actions[action](index);
+
+    if (!['reset', 'record', 'submitReq', 'clearDemo', 'example', 'removeRequirement', 'restoreRequirement'].includes(action)) {
+      if (before !== taskSnapshot()) {
+        modified = new Date().toLocaleString('zh-CN', { hour12: false });
+      }
+    }
+
+    if (!['searchChats', 'closeSearch', 'menu', 'dismissTree', 'size', 'editor'].includes(action)) {
+      render();
+    }
+
+    if (action === 'citePlan' || action === 'clearPlanQuote') {
+      byId('draft').focus();
+    }
+  }
+}
+
+function closePopup() {
+
+  popup.close();
+}
+
+function reconnect() {
+
+  popup.close();
+
+  if (bDrain) {
+    notice.innerHTML = `队列暂停中 · ${button('恢复队列', 'restart')}`;
+  }
+}
+
+function quickCreate(stage) {
+
+  createChat(stage, '', data.defaults[stage], data.effort[stage]);
+}
+
+function saveCustom() {
+
+  createChat(Number(byId('stage').value), byId('titleField').value.trim(), Number(byId('customModel').value), Number(byId('customLevel').value));
+}
+
+function assignTask(id) {
+
+  quickCreate(2);
+  chats[active].source = tasks[id].planKey;
+  revealChat(active);
+  chats[active].picks.add(id);
+}
+
+function selectTask(id) {
+
+  selected = id;
+  info.scrollTop = 0;
+}
+
+function chooseView(bGrouped) {
+
+  bSession = bGrouped;
+  content.scrollTop = 0;
+}
+
+function toggleRecord(index) {
+
+  const item = data.records[index];
+
+  if (item.bExpanded) {
+    item.bExpanded = false;
+  } else {
+    focusRecord(index);
+  }
+}
+
+function setExpansion(bExpand) {
+
+  for (const item of data.records) {
+    if (item.project !== data.project) {
+      continue;
+    }
+
+    item.bExpanded = bExpand;
+
+    for (const chat of item.chats) {
+      chat.bFolded = !bExpand;
+    }
+  }
+}
+
+function dismissTree() {
+
+  shell.classList.add('hide');
+  byId('menu').focus({ preventScroll: true });
+}
+
+function handleTreeEscape(event) {
+
+  if (event.key === 'Escape') {
+    if (!popup.open) {
+      if (!document.querySelector(':popover-open')) {
+        if (byId('treeShade').getClientRects().length) {
+          dismissTree();
+        }
+      }
+    }
+  }
+}
+
+function toggleTree() {
+
+  const bHidden = shell.classList.toggle('hide');
+
+  if (!bHidden) {
+    const close = byId('tree').querySelector('.treeClose');
+
+    if (close.getClientRects().length) {
+      close.focus({ preventScroll: true });
+    }
+  }
+}
+
+function setPreview(bPreview) {
+
+  shell.classList.toggle('preview', bPreview);
+  fitSidebar();
+}
+
+function resetDemo() {
+
+  version = 1;
+  revision = '';
+  draftPlan = '';
+  log.length = 0;
+  plans.length = 0;
+  plans.push('进入房间后继续跟随，始终保持原有距离。');
+  bWhole = false;
+  bApproved = false;
+  modified = '2026/12/17 16:20';
+
+  tasks.length = 0;
+  chats.length = 0;
+  opened.clear();
+  bDrain = false;
+  shell.className = '';
+  shell.classList.toggle('hide', window.innerWidth <= 780);
+  seed();
+  openChat(-1);
+  chooseView(false);
+
+  if (window.innerWidth > 1000) {
+    selected = 7;
+  }
+
+  notice.textContent = '模拟数据 · 点击任务查看详情，或打开多个会话页签。';
+}
+
+const divider = byId('divider');
+
+function resizeSidebar(width) {
+
+  const maximum = Math.max(220, shell.clientWidth - 390);
+  const value = Math.round(Math.max(220, Math.min(width, maximum)));
+  shell.style.setProperty('--side', `${value}px`);
+  divider.setAttribute('aria-valuemin', '220');
+  divider.setAttribute('aria-valuemax', String(maximum));
+  divider.setAttribute('aria-valuenow', String(value));
+}
+
+function fitSidebar() {
+
+  const bSmall = window.innerWidth <= 780;
+
+  if (bSmall) {
+    shell.classList.remove('preview');
+  }
+
+  const bNarrow = bSmall || shell.classList.contains('preview');
+
+  if (shell.classList.contains('narrow') !== bNarrow) {
+    shell.classList.toggle('narrow', bNarrow);
+    shell.classList.toggle('hide', bNarrow);
+  }
+
+  byId('size').disabled = bSmall;
+  byId('size').textContent = bSmall ? '窄屏模式' : '窄屏预览';
+  byId('size').classList.toggle('on', bNarrow);
+  byId('editor').classList.toggle('on', !bNarrow);
+  resizeSidebar(data.sidebarWidth || 270);
+}
+
+function beginResize(event) {
+
+  if (event.button === 0) {
+    event.preventDefault();
+    divider.setPointerCapture(event.pointerId);
+    divider.classList.add('moving');
+  }
+}
+
+function dragSidebar(event) {
+
+  if (divider.hasPointerCapture(event.pointerId)) {
+    resizeSidebar(event.clientX - shell.getBoundingClientRect().left);
+  }
+}
+
+function saveWidth() {
+
+  divider.classList.remove('moving');
+  data.sidebarWidth = Number(divider.getAttribute('aria-valuenow'));
+  persist();
+}
+
+function defaultWidth() {
+
+  resizeSidebar(270);
+  saveWidth();
+}
+
+function resizeByKey(event) {
+
+  if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    const step = event.key === 'ArrowLeft' ? -16 : 16;
+    resizeSidebar(Number(divider.getAttribute('aria-valuenow')) + step);
+    saveWidth();
+  }
+}
+
+initDemo();
+fitSidebar();
+divider.addEventListener('pointerdown', beginResize);
+divider.addEventListener('pointermove', dragSidebar);
+divider.addEventListener('lostpointercapture', saveWidth);
+divider.addEventListener('dblclick', defaultWidth);
+divider.addEventListener('keydown', resizeByKey);
+window.addEventListener('resize', fitSidebar);
+
+document.addEventListener('contextmenu', planMenu);
+document.addEventListener('contextmenu', quoteMenu);
+document.addEventListener('keydown', handleTreeEscape);
+document.addEventListener('click', handleClick);
+document.addEventListener('input', handleInput);
+document.addEventListener('input', persist);
+</script></html>
