@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "chatmanager",
+  "version": "0.6.0",
+  "description": "与 VS Code 共享本机需求树，在讨论、计划和执行会话中使用 Codex 或 Antigravity，逐项核对文件改动。",
+  "author": { "name": "ChatManager" },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "ChatManager",
+        "shortDescription": "与 VS Code 共享本机需求、分支会话与计划",
+        "longDescription": "讨论、计划和执行会话都可以查当前项目的代码和 Git。分支材料沿祖先链隔离。执行会话支持核对差异、写入、编译和测试。按任务逐项验收，提交和推送分别确认。未选模型时也可查看项目。",
+        "developerName": "ChatManager",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write", "Interactive"],
+        "logo": "./assets/icon.svg",
+        "defaultPrompt": ["打开 ChatManager 面板"]
+      }
+    }
+  }
+}

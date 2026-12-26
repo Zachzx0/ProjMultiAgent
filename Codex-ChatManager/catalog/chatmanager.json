@@ -1,0 +1,12 @@
+{
+  "name": "chatmanager-local",
+  "interface": { "displayName": "ChatManager 本机验证" },
+  "plugins": [
+    {
+      "name": "chatmanager",
+      "source": { "source": "local", "path": "./plugins/chatmanager" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -11,3 +11,4 @@ playwright-report/
 *.log
 plugins/codex-hub/runtime/
 apps/vscode-bridge/out/
+apps/chatmanager/vscode/out/

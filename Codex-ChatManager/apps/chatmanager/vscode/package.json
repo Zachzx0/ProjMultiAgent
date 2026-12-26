@@ -1,0 +1,37 @@
+{
+  "name": "chatmanager",
+  "publisher": "chatmanager-local",
+  "displayName": "ChatManager",
+  "version": "0.6.0",
+  "description": "与 Codex 桌面端共用本机需求和会话。查源码和 Git，按计划修改、编译和测试，逐次确认提交与推送。",
+  "engines": { "vscode": "^1.110.0" },
+  "categories": ["Other"],
+  "extensionKind": ["workspace"],
+  "main": "./out/extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "chatmanager", "title": "ChatManager", "icon": "activity.svg" }
+      ]
+    },
+    "views": {
+      "chatmanager": [
+        { "id": "chatmanager.projects", "name": "需求与会话", "icon": "activity.svg", "contextualTitle": "ChatManager" }
+      ]
+    },
+    "commands": [
+      { "command": "chatmanager.open", "title": "ChatManager: 打开会话面板", "icon": "$(comment-discussion)" },
+      { "command": "chatmanager.refresh", "title": "ChatManager: 重新连接项目", "icon": "$(refresh)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "chatmanager.open", "when": "view == chatmanager.projects", "group": "navigation@1" },
+        { "command": "chatmanager.refresh", "when": "view == chatmanager.projects", "group": "navigation@2" }
+      ]
+    }
+  }
+}

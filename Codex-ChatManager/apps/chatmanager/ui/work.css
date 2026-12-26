@@ -1,0 +1,174 @@
+/* 主题在工作区根节点切换，弹窗和抽屉继承同一套颜色。 */
+main { background: var(--bg); color: var(--fg); }
+main[data-palette=dark] {
+  color-scheme: dark;
+  --bg: #1f2228; --canvas: #191c21; --line: #343a45; --fg: #e9ebf1; --dim: #a3adbf;
+  --accent: #6150d5; --accent-fg: #c2bbff; --highlight: #303958; --bubble: #2a2f38;
+  --positive: #6fd4b0; --warn: #ffa49c;
+}
+main[data-palette=light] {
+  color-scheme: light;
+  --bg: #fff; --canvas: #f6f7fb; --line: #dce0e9; --fg: #202636; --dim: #58677b;
+  --accent: #5848cd; --accent-fg: #5041ba; --highlight: #e5e5ff; --bubble: #fff;
+  --positive: #067252; --warn: #a42a21;
+}
+main[data-palette=ocean] {
+  color-scheme: dark;
+  --bg: #102038; --canvas: #0c192b; --line: #2a4260; --fg: #e5f4ff; --dim: #a3bace;
+  --accent: #1664bb; --accent-fg: #82cdff; --highlight: #183d62; --bubble: #18304b;
+  --positive: #55e0c4; --warn: #ffc18c;
+}
+main[data-palette=forest] {
+  color-scheme: dark;
+  --bg: #142723; --canvas: #0e1d1b; --line: #304b44; --fg: #e3f2e8; --dim: #abc6b9;
+  --accent: #217353; --accent-fg: #8cdfb2; --highlight: #204738; --bubble: #233b34;
+  --positive: #9ae398; --warn: #ffbe96;
+}
+main[data-palette=contrast] {
+  color-scheme: dark;
+  --bg: #000; --canvas: #000; --line: #c4c4c4; --fg: #fff; --dim: #eee;
+  --accent: #0347a1; --accent-fg: #ffe534; --highlight: #072b54; --bubble: #121212;
+  --positive: #8bfda1; --warn: #ffc68a;
+}
+main button.primary:enabled:hover { background: color-mix(in srgb, var(--accent) 90%, black); }
+.cm-book-link { min-width: 0; }
+.cm-book-link b { color: var(--fg); }
+.cm-trail button:not(.cm-book-link) { max-width: 35%; }
+.cm-dialog select { cursor: pointer; }
+.cm-dialog fieldset { min-width: 0; display: grid; gap: 9px; padding: 12px; margin: 0; }
+.cm-dialog fieldset label, .cm-choices label { display: grid; gap: 5px; }
+.cm-dialog legend { font-weight: 600; color: var(--accent-fg); }
+.cm-dialog .cm-model-window, .cm-dialog .cm-review { overflow-wrap: anywhere; }
+.cm-dialog .cm-choice { align-items: flex-start; padding-block: 6px; gap: 10px; cursor: pointer; }
+.cm-choice input { position: relative; top: 3px; }
+.cm-choice:has(:disabled) { opacity: .6; cursor: default; }
+.cm-choice span, .cm-review .cm-card { white-space: pre-wrap; min-width: 0; }
+.cm-dialog .cm-choice span > *, .cm-review .cm-card > *, .cm-review .cm-card small {
+  display: block; margin-block: 4px; color: inherit;
+}
+.cm-review .cm-card > small, .cm-dialog .cm-choice small, .cm-review .cm-card p small { color: var(--dim); }
+.cm-tools { display: flex; gap: 3px; border: 1px solid var(--line); border-radius: 9px; padding: 3px; flex-wrap: wrap; }
+.cm-tools button { flex: 1; color: var(--dim); border: none; }
+.cm-tools button[aria-pressed=true] { background: var(--highlight); color: var(--accent-fg); font-weight: 600; }
+.cm-choices, .cm-sides { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.cm-running, .cm-progress, .cm-job > div { display: flex; align-items: center; gap: 8px; }
+.cm-running { font-size: 13px; color: var(--accent-fg); }
+.cm-running i { background: var(--positive); width: 7px; height: 7px; border-radius: 50%; }
+.cm-compose .actions { flex-wrap: wrap; justify-content: end; }
+.cm-compose .cm-model { max-width: min(48%, 260px); color: var(--accent-fg); }
+.cm-compose .cm-model span { overflow: hidden; text-overflow: ellipsis; }
+.cm-compose[data-tool=Antigravity] .cm-model { border-style: dashed; }
+.cm-compose .cm-warning { max-height: 100px; overflow: auto; }
+.cm-progress { margin-block: 12px; }
+.cm-progress progress { min-width: 0; height: 6px; accent-color: var(--positive); flex: 1; }
+.cm-progress small { font-variant-numeric: tabular-nums; }
+.cm-job-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.cm-job-group { margin-block: 16px; }
+.cm-job-group > button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.cm-job {
+  display: flex; align-items: stretch; flex-direction: column; justify-content: start; background: var(--canvas);
+  text-align: left; width: 100%; min-width: 0; padding: 12px; white-space: normal; overflow-wrap: anywhere; gap: 5px;
+}
+.cm-job b { font-variant-numeric: tabular-nums; }
+.cm-job em { margin-left: auto; }
+.cm-job span, .cm-job small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cm-job [data-job=已验收] { color: var(--positive); }
+.cm-job [data-job=需返工], .cm-job [data-job=失败], .cm-job [data-job=待核对], .cm-attention { color: var(--warn); }
+.cm-job:has([data-job=等待授权], [data-job=待验收]) { border-color: var(--accent-fg); }
+.cm-queue { display: grid; gap: 10px; margin-block: 12px 18px; grid-template-columns: minmax(0,1fr); }
+.cm-queue .line { flex-wrap: wrap; }
+.cm-queue .cm-progress { margin-block: 0; }
+.cm-board { margin-block: 20px; }
+.cm-dialog:has(.cm-review) {
+  margin: 0 0 0 auto; padding: 18px 22px; width: min(730px, 94%); height: calc(100dvh - var(--host-space));
+  max-height: none; border-radius: 0; border-width: 0 0 0 1px;
+}
+.cm-review .cm-card, .cm-review p, .cm-review h3 { margin: 0; }
+.cm-review .cm-card + .cm-card { margin-top: 8px; }
+.cm-review .bare { white-space: normal; text-align: left; justify-content: start; overflow-wrap: anywhere; }
+.cm-review .buttons, .cm-model-window .buttons {
+  position: sticky; bottom: -18px; padding-block: 12px; background: var(--bg);
+  border-top: 1px solid var(--line); margin-top: 0; justify-content: end;
+}
+.cm-review details { border: 1px solid var(--line); padding: 10px; border-radius: 7px; margin-top: 8px; }
+.cm-review summary svg { vertical-align: middle; margin-right: 6px; }
+.cm-review .cm-sides { margin-top: 9px; }
+.cm-review .cm-sides pre {
+  max-height: 48vh; min-height: 45px; overflow: auto; margin: 3px 0; word-break: break-word; padding: 10px;
+  border: 0; font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; tab-size: 2; user-select: text;
+}
+.cm-sides > div:first-child pre { background: color-mix(in srgb, var(--warn) 10%, var(--canvas)); }
+.cm-sides > div:last-child pre { background: color-mix(in srgb, var(--positive) 12%, var(--canvas)); }
+.cm-warning button { margin-left: 8px; }
+@container discussion (width < 740px) {
+  .cm-compose .actions small { display: none; }
+  .cm-compose .actions .bare { padding-inline: 5px; }
+  .cm-compose .cm-model { max-width: 36%; }
+}
+@container main (width < 550px) {
+  .cm-compose .actions .bare { font-size: 0; gap: 0; }
+  .cm-compose .actions .bare svg { display: block; }
+  .cm-heading .line { flex-wrap: wrap; }
+  .cm-heading h1 { max-width: calc(100% - 115px); }
+  .cm-trail { gap: 1px; }
+  .cm-trail .bare { padding-inline: 4px; }
+  .cm-trail span.spacer { flex-basis: 0; }
+  .cm-trail button:not(.cm-book-link) { max-width: 28%; }
+}
+@container discussion (320px <= width < 550px) {
+  .cm-compose .actions { flex-wrap: nowrap; }
+  .cm-compose .cm-model { min-width: 0; }
+}
+@media (max-width: 630px) {
+  .cm-sides { grid-template-columns: minmax(0,1fr); }
+  .cm-dialog:has(.cm-review) { padding: 13px; }
+  .cm-dialog .buttons button { white-space: normal; }
+}
+.cm-heading .cm-project-link, .cm-compose button.cm-receipt { color: var(--accent-fg); }
+.cm-query-trace, .cm-compose button.cm-receipt { font-size: 12px; }
+.cm-query-trace pre {
+  max-height: 12vh; overflow: auto; margin: 0 0 5px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.cm-dialog:has(.cm-project) { width: min(780px, 95%); }
+.cm-project { overflow-wrap: anywhere; }
+.cm-project-body:not([hidden]) { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.cm-project-root { user-select: text; }
+.cm-project .line { flex-wrap: wrap; gap: 6px; }
+.cm-project .cm-project-tabs { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.cm-project button[aria-pressed=true] {
+  background: var(--highlight); border-color: var(--accent-fg); color: var(--accent-fg);
+}
+.cm-project .cm-project-path input { flex: 1 1 130px; min-width: 95px; }
+.cm-project .cm-project-tools input { width: 80px; }
+.cm-project pre {
+  min-width: 0; margin: 0; font: 12px/1.65 Consolas, monospace; white-space: pre-wrap; tab-size: 2;
+  border: 1px solid var(--line); border-radius: 7px; max-height: min(44vh, 460px);
+}
+.cm-project .cm-project-preview pre {
+  max-height: clamp(110px, 100dvh - var(--host-space) - 370px, 49vh); margin-block: 12px;
+}
+.cm-project .cm-project-preview h3 { margin: 0; }
+.cm-project-files { max-height: 35vh; overflow: auto; }
+.cm-project-files button.bare {
+  width: 100%; white-space: normal; text-align: left; justify-content: start; padding: 6px;
+}
+.cm-project-files button.bare span { min-width: 0; overflow-wrap: anywhere; }
+.cm-project-files svg { flex-shrink: 0; color: var(--accent-fg); }
+.cm-project-files .cm-check { padding: 4px; cursor: pointer; }
+.cm-project-card, .cm-record {
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0;
+}
+.cm-project-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cm-project-card > div { min-width: 0; flex: 1 1 160px; }
+.cm-project-card small, .cm-record small { display: block; margin-block: 5px; }
+.cm-record summary { color: var(--fg); }
+.cm-record summary strong { color: var(--accent-fg); }
+@container main (width < 610px) {
+  .cm-project-link span { display: none; }
+}
+@media (max-width: 500px) {
+  .cm-dialog:has(.cm-project) { padding: 12px; }
+  .cm-project button { padding-inline: 7px; }
+  .cm-project .cm-project-tabs { gap: 4px; }
+  .cm-project-preview .buttons { margin-top: 10px; }
+}
