@@ -96,7 +96,7 @@ async function ask(frame, message, index) {
   await input.press('Enter');
   const response = frame.locator('.cm-message').filter({ hasText: /· 回复/ }).nth(index);
   const failure = frame.locator('.cm-compose .cm-warning').first();
-  await response.or(failure).first().waitFor({ timeout: 125000 });
+  await response.or(failure).first().waitFor({ timeout: 360000 });
 
   if (await failure.isVisible()) {
     throw new Error((await failure.innerText()).slice(0, 240));
@@ -186,7 +186,7 @@ async function runTask(test) {
   await frame.locator('.cm-heading h1').filter({ hasText: '执行 · 标签计划' }).waitFor();
   await openAside(frame, '执行队列');
   const badge = frame.locator('.cm-queue [data-job]');
-  await badge.filter({ hasText: /等待授权|失败|待核对|待确认范围/ }).waitFor({ timeout: 125000 });
+  await badge.filter({ hasText: /等待授权|失败|待核对|待确认范围/ }).waitFor({ timeout: 360000 });
   await badge.click();
   const dialog = frame.getByRole('dialog');
   await dialog.waitFor();
@@ -276,12 +276,12 @@ try {
   await palette(panel.frame);
 
   if (process.argv.includes('--live')) {
-    if (!process.argv.includes('--second')) {
-      await pair('Codex', 'Antigravity', 1);
-    }
-
-    if (!process.argv.includes('--first')) {
-      await pair('Antigravity', 'Codex', 2);
+    if (process.argv.includes('--only')) {
+      const tool = process.argv[process.argv.indexOf('--only') + 1];
+      assert.ok(['Codex', 'Antigravity'].includes(tool), '请指定 Codex 或 Antigravity');
+      await pair(tool, tool, 'single');
+    } else {
+      await bothTools();
     }
   }
 } catch (error) {
@@ -291,4 +291,15 @@ try {
 } finally {
   agent.close();
   await Promise.all([panel.close(), editor.close()]);
+}
+
+async function bothTools() {
+
+  if (!process.argv.includes('--second')) {
+    await pair('Codex', 'Antigravity', 1);
+  }
+
+  if (!process.argv.includes('--first')) {
+    await pair('Antigravity', 'Codex', 2);
+  }
 }

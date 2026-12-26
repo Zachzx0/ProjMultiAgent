@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fixture } from './fixture.mjs';
 import { EditorTest, PanelTest, button, commit } from './embedded.mjs';
@@ -72,6 +73,50 @@ async function browse(frame) {
   await button(dialog, '关闭对话框').click();
 }
 
+async function navigateSource(host, location, name) {
+
+  const dialog = await openProject(host.frame);
+  const keyword = dialog.getByLabel('关键词');
+  const path = dialog.getByLabel('项目相对路径');
+  const first = dialog.getByLabel('起始行');
+  const hit = button(dialog, 'src/示例 文件.txt:5');
+  const output = dialog.locator('pre');
+  await keyword.fill('查找第五行');
+  await button(dialog, '搜代码').click();
+  await hit.waitFor();
+  await snapshot(host, location.root, name + '-search');
+  await hit.click();
+  await output.filter({ hasText: '5  查找第五行' }).waitFor();
+  assert.equal(await first.inputValue(), '5');
+  assert.equal(await path.inputValue(), 'src/示例 文件.txt');
+  await button(dialog, '下一段 · 第 185 行').click();
+  await output.filter({ hasText: '最后一行' }).waitFor();
+  assert.equal(await first.inputValue(), '185');
+  assert.equal(await button(dialog, '下一段 · 第 185 行').count(), 0);
+  await button(dialog, '上一段').click();
+  await output.filter({ hasText: '查找第五行' }).waitFor();
+  assert.equal(await first.inputValue(), '5');
+  await snapshot(host, location.root, name + '-page');
+  await first.fill('0');
+  await button(dialog, '读取文件').click();
+  await dialog.getByRole('alert').filter({ hasText: '起始行' }).waitFor();
+  await keyword.fill('尚未提交的其他查询');
+  await button(dialog, '返回搜索结果').click();
+  await hit.waitFor();
+  assert.equal(await path.inputValue(), '');
+  assert.equal(await keyword.inputValue(), '查找第五行');
+  await hit.click();
+  await keyword.fill('最后一行');
+  await button(dialog, '搜代码').click();
+  await button(dialog, 'src/示例 文件.txt:185').click();
+  await output.filter({ hasText: '最后一行' }).waitFor();
+  await button(dialog, '引用到会话').click();
+  const input = host.frame.getByLabel('会话消息输入');
+  assert.match(await input.inputValue(), /185  最后一行/u);
+  await input.fill('');
+  console.log('PASS ·', name, 'search, jump, next, back, return, file-only search and citation');
+}
+
 async function checks(panel, root) {
 
   const dialog = await openProject(panel.frame);
@@ -107,6 +152,7 @@ async function jumpToExecution(frame) {
 async function commitFile(editor, location) {
 
   await jumpToExecution(editor.frame);
+  await navigateSource(editor, location, 'vscode');
   const dialog = await openProject(editor.frame);
   await button(dialog, '运行记录').click();
   await dialog.locator('.cm-record').first().getByText(/pass 1/u).waitFor();
@@ -153,6 +199,10 @@ async function verifyClients() {
 
   const location = await fixture();
   const origin = setup(location);
+  const rows = Array(185).fill('示例内容');
+  rows[4] = '查找第五行';
+  rows[184] = '最后一行';
+  await writeFile(join(location.alpha, 'src/示例 文件.txt'), rows.join('\n'));
   const editor = new EditorTest();
   const panel = new PanelTest();
 
@@ -164,6 +214,9 @@ async function verifyClients() {
     assert.equal(left, right);
     await newBook(panel.frame);
     await browse(panel.frame);
+    await panel.page.setViewportSize({ width: 355, height: 660 });
+    await navigateSource(panel, location, 'narrow');
+    await panel.page.setViewportSize({ width: 1300, height: 925 });
     await newStage(panel.frame, '计划');
     await browse(panel.frame);
     console.log('PASS · discussion and plan read code, quote, inspect Git, cannot publish');

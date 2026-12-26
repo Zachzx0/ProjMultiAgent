@@ -7,7 +7,7 @@ import {
 import { probeSchema, preferenceSchema, bufferSchema, themeSchema, type Agents } from './work';
 
 export const PROTOCOL = 4;
-export const VERSION = '0.6.0';
+export const VERSION = '0.6.1';
 export const EDITOR = 'VS Code';
 export const DESKTOP = 'Codex';
 

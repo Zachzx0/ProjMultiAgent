@@ -2,7 +2,7 @@
   "name": "chatmanager",
   "publisher": "chatmanager-local",
   "displayName": "ChatManager",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "与 Codex 桌面端共用本机需求和会话。查源码和 Git，按计划修改、编译和测试，逐次确认提交与推送。",
   "engines": { "vscode": "^1.110.0" },
   "categories": ["Other"],

@@ -14,7 +14,7 @@ function report(key, message) {
 
 async function waitFor(signal) {
 
-  const duration = name === 'test' ? 1200000 : 90000;
+  const duration = name === 'test' ? 3600000 : 90000;
   const timeout = Date.now() + duration;
 
   while (!existsSync(join(root, signal))) {

@@ -10,6 +10,7 @@
   "scripts": {
     "chatmanager:build": "node scripts/chatmanager.mjs",
     "chatmanager:pack": "node scripts/chatmanager.mjs --pack",
+    "chatmanager:verify": "node scripts/chatmanager.mjs --pack && node tests/chatmanager/verify.mjs",
     "chatmanager:test": "node scripts/chatmanager.mjs && node tests/chatmanager/integration.mjs",
     "chatmanager:bridge": "node scripts/chatmanager.mjs && node tests/chatmanager/integration.mjs --native",
     "chatmanager:ide": "node scripts/chatmanager.mjs && node tests/chatmanager/ide.mjs",

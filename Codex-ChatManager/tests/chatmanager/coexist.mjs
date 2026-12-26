@@ -5,20 +5,23 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve, sep } from 'node:path';
 import { unzipSync } from 'fflate';
 import { fixture } from './fixture.mjs';
+import { desktopBinary } from '../../packages/chatmanager/desktop-binary.ts';
+import { editorBinary } from './editor-bin.mjs';
 
 const { root } = await fixture();
 const profile = join(root, 'isolated-codex');
 const market = join(root, 'isolated-market');
 const extensions = join(root, 'isolated-extensions');
 const editor = join(root, 'isolated-vscode');
-const bin = process.env.CHATMANAGER_CODEX_BIN;
-const code = process.env.VSCODE_BIN || 'C:/Application/Microsoft VS Code/Code.exe';
+const bin = process.env.CHATMANAGER_CODEX_BIN || desktopBinary();
 const manager = 'chatmanager@chatmanager-local';
 const hub = 'codex-hub@codex-hub-local';
 const extension = 'chatmanager-local.chatmanager';
 const bridge = 'codex-hub-local.codex-hub-bridge@0.3.0';
 const current = JSON.parse(readFileSync('plugins/chatmanager/plugin.json', 'utf8')).version;
-const old = '0.2.0';
+const old = process.env.CHATMANAGER_PREVIOUS_VERSION || '0.2.0';
+assert.match(old, /^\d+\.\d+\.\d+$/u);
+assert.notEqual(old, current);
 
 for (const path of [profile, market, extensions, editor]) {
   mkdirSync(path);
@@ -88,7 +91,7 @@ function verifyDesktop() {
 
 function cliEntry() {
 
-  const dir = dirname(code);
+  const dir = dirname(editorBinary());
   const locations = [dir];
 
   for (const name of readdirSync(dir)) {
@@ -115,7 +118,7 @@ function cliEntry() {
 function vscode(...args) {
 
   const input = [cliEntry(), '--user-data-dir', editor, '--extensions-dir', extensions, ...args];
-  return execFileSync(code, input, {
+  return execFileSync(editorBinary(), input, {
     cwd: root, encoding: 'utf8', windowsHide: true, timeout: 45000,
     env: { ...process.env, VSCODE_DEV: '', ELECTRON_RUN_AS_NODE: '1', VSCODE_PORTABLE: '' },
   });

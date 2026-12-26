@@ -80,6 +80,7 @@ async function packageEditor() {
 await mkdir(market + '/.agents/plugins', { recursive: true });
 await cp('plugins/chatmanager', market + '/plugins/chatmanager', { recursive: true });
 await copyFile('catalog/chatmanager.json', market + '/.agents/plugins/marketplace.json');
+await copyFile('docs/chatmanager/install.md', market + '/README.md');
 await mkdir(runtime, { recursive: true });
 await mkdir(out, { recursive: true });
 await Promise.all([

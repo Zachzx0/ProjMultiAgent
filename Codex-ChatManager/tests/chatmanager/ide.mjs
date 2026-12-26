@@ -5,9 +5,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { action, desktop, fixture, openView, panel } from './fixture.mjs';
+import { editorBinary } from './editor-bin.mjs';
 
 const { root, alpha, beta, home } = await fixture();
-const bin = process.env.VSCODE_BIN || 'C:/Application/Microsoft VS Code/Code.exe';
+const bin = editorBinary();
 const running = [];
 const client = await startDesktop();
 const view = await openView(client);

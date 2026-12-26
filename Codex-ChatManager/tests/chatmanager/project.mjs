@@ -34,9 +34,9 @@ async function reply(rig, data) {
   return result;
 }
 
-async function inspect(rig, kind, path = '', text = '') {
+async function inspect(rig, kind, path = '', text = '', line = 1) {
 
-  return reply(rig, { phase: 'inspect', query: { kind, path, text } });
+  return reply(rig, { phase: 'inspect', query: { kind, path, text, line } });
 }
 
 async function prepare(rig, intent) {
@@ -306,6 +306,69 @@ async function interruption(rig, session) {
   console.log('PASS · last disconnect cancels an active command and disabled sessions cannot read');
 }
 
+async function sourceNavigation() {
+
+  const rig = await createRig();
+
+  try {
+    const discussion = rig.create();
+    focus(rig, discussion);
+    const path = '带 空格.txt';
+    const values = [];
+
+    for (let i = 1; i <= 370; i += 1) {
+      values.push('同步' + i + ' ' + 'x'.repeat(135));
+    }
+
+    writeFileSync(join(rig.alpha, path), values.join('\r\n') + '\r\n');
+    writeFileSync(join(rig.alpha, 'other.txt'), '同步289');
+    const result = await inspect(rig, 'search', path, '同步289');
+    assert.match(result.text, /带 空格.txt:289/u);
+    assert.doesNotMatch(result.text, /other.txt/u);
+    assert.equal(result.matches.length, 1);
+    assert.equal(result.matches[0].path, path);
+    assert.equal(result.matches[0].line, 289);
+    await assert.rejects(inspect(rig, 'search', '.env', 'token'), /受保护/u);
+
+    let line = 1;
+
+    while (line <= values.length) {
+      const page = await inspect(rig, 'read', path, '', line);
+      assert.ok(page.text.length <= 12000);
+      assert.match(page.text, /共 370 行/u);
+      const next = page.nextLine ?? values.length + 1;
+      assert.ok(next > line);
+      assert.ok(next - line <= 180);
+
+      for (let i = line; i < next; i += 1) {
+        assert.ok(page.text.includes('\n' + i + '  ' + values[i - 1]), '缺少第 ' + i + ' 行');
+      }
+
+      line = next;
+    }
+
+    await assert.rejects(inspect(rig, 'read', path, '', 371), /起始行/u);
+    writeFileSync(join(rig.alpha, path), 'x'.repeat(18000) + '\n下一行');
+    const long = await inspect(rig, 'read', path);
+    assert.match(long.text, /本行已截断/u);
+    assert.equal(long.nextLine, 2);
+    assert.match((await inspect(rig, 'read', path, '', 2)).text, /下一行/u);
+    writeFileSync(join(rig.alpha, path), '相同关键词\n'.repeat(61));
+    const capped = await inspect(rig, 'search', path, '关键词');
+    assert.equal(capped.matches.length, 60);
+    assert.match(capped.text, /已达/u);
+    writeFileSync(join(rig.alpha, path), 'token=' + 'hidden'.repeat(30) + ' needle');
+    const safe = await inspect(rig, 'search', '.', 'NEEDLE');
+    assert.equal(safe.matches.length, 1);
+    assert.match(safe.matches[0].excerpt, /token=\*\*\* needle/u);
+    assert.doesNotMatch(JSON.stringify(safe), /hidden/u);
+    await assert.rejects(inspect(rig, 'search', path), /请输入/u);
+    console.log('PASS · single-file search, locations, bounded pages, long lines and search limits');
+  } finally {
+    await rig.dispose();
+  }
+}
+
 async function verifyProject() {
 
   const rig = await createRig();
@@ -418,6 +481,7 @@ async function firstCommit() {
   }
 }
 
+await sourceNavigation();
 await verifyProject();
 await nestedRepository();
 await firstCommit();

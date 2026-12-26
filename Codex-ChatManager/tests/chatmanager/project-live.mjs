@@ -37,7 +37,8 @@ async function profileOf(agent, binding, tool) {
 
 async function untilAnswered(agent, binding, session) {
 
-  const deadline = Date.now() + 150000;
+  // 一轮可包含多次独立模型请求。单次调用由服务在五分钟后中断。
+  const deadline = Date.now() + 960000;
   let node;
   let turn;
 
@@ -46,7 +47,7 @@ async function untilAnswered(agent, binding, session) {
     const view = await agent.request({ op: 'read', binding });
     node = view.current.library.book.sessions.find(selected.bind(null, session));
     turn = node.turns.at(-1);
-    assert.ok(Date.now() < deadline, '未等到模型回复');
+    assert.ok(Date.now() < deadline, '未等到模型回复，当前阶段 ' + node.stage + '，状态 ' + turn.status);
   } while (['准备中', '运行中'].includes(turn.status));
 
   assert.equal(turn.status, '完成', turn.summary.slice(0, 200));

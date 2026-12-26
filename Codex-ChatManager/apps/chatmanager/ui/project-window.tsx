@@ -1,7 +1,9 @@
 import { Component, createRef, type ChangeEvent, type SyntheticEvent } from 'react';
 import { ArrowUp, CornerUpLeft, FileCode2, Folder, GitCommitHorizontal, RefreshCw, Upload } from 'lucide-react';
 import { errorText } from '../../../packages/chatmanager/protocol';
-import { actionName, type ProjectResult, type ProjectRun, type RecipeInfo } from '../../../packages/chatmanager/project';
+import {
+  actionName, maxSourceLine, type ProjectResult, type ProjectRun, type RecipeInfo, type SourceMatch,
+} from '../../../packages/chatmanager/project';
 import { matchesId } from '../../../packages/chatmanager/records';
 import { dateText, trimmedSelection } from './controls';
 import { Frame, type ModalProps } from './forms';
@@ -17,6 +19,14 @@ interface State {
   keyword: string;
 
   line: string;
+
+  pages: number[];
+
+  search?: {
+    path: string;
+
+    text: string;
+  };
 
   result: ProjectResult;
 
@@ -74,7 +84,7 @@ function fileOption(name: string) {
 export class ProjectWindow extends Component<ModalProps, State> {
   public override state: State = {
     tab: this.props.spec.target ?? 'code', kind: '', path: '', keyword: '', line: '1',
-    bBusy: false, result: { text: '' }, error: '',
+    bBusy: false, result: { text: '' }, error: '', pages: [],
   };
 
   private readonly channel = new ProjectChannel(this.props);
@@ -135,7 +145,7 @@ export class ProjectWindow extends Component<ModalProps, State> {
   private show(tab: string) {
 
     const kind = initialKind(tab);
-    this.setState({ tab, kind, error: '', path: '', line: '1', keyword: '', result: { text: '' } });
+    this.setState({ tab, kind, error: '', path: '', line: '1', keyword: '', result: { text: '' }, pages: [], search: undefined });
 
     if (kind) {
       void this.submit({ phase: 'inspect', query: { kind } });
@@ -219,7 +229,7 @@ export class ProjectWindow extends Component<ModalProps, State> {
 
   private updatePath(event: ChangeEvent<HTMLInputElement>) {
 
-    this.setState({ path: event.target.value, line: '1', result: { text: '' }, error: '' });
+    this.setState({ path: event.target.value, line: '1', result: { text: '' }, error: '', pages: [], search: undefined });
   }
 
   private updateLine(event: ChangeEvent<HTMLInputElement>) {
@@ -240,15 +250,58 @@ export class ProjectWindow extends Component<ModalProps, State> {
         <button disabled={bBusy} onClick={this.query.bind(this, 'list')}>列目录</button>
         <button disabled={bBusy} onClick={this.query.bind(this, 'read')}>读取文件</button>
         <label className="line">起始行<input aria-label="起始行" type="number" value={line}
-          min="1" max="1000000" onChange={this.updateLine.bind(this)}/></label>
+          min="1" max={maxSourceLine} disabled={bBusy} onChange={this.updateLine.bind(this)}/></label>
       </div>
       <div className="line cm-project-path">
-        <input aria-label="关键词" placeholder="文件名或代码片段" value={keyword} maxLength={180}
+        <input aria-label="关键词" placeholder="文件名或代码片段" value={keyword} maxLength={180} disabled={bBusy}
           onChange={this.updateKeyword.bind(this)}/>
         <button disabled={bBusy} onClick={this.query.bind(this, 'find')}>找文件</button>
         <button disabled={bBusy} onClick={this.query.bind(this, 'search')}>搜代码</button>
       </div>
+      {this.navigation()}
     </>;
+  }
+
+  private navigation() {
+
+    const { pages, result, search, kind, bBusy, path } = this.state;
+    let back;
+    let next;
+    let previous;
+
+    if (kind === 'read') {
+      if (search) {
+        back = <button disabled={bBusy} onClick={this.returnToSearch.bind(this)}>返回搜索结果</button>;
+      }
+
+      if (pages.length > 1) {
+        previous = <button disabled={bBusy} onClick={this.readPage.bind(this, pages.slice(0, -1), path)}>上一段</button>;
+      }
+
+      if (result.nextLine) {
+        next = <button disabled={bBusy} onClick={this.readPage.bind(this, [...pages, result.nextLine], path)}>
+          下一段 · 第 {result.nextLine} 行</button>;
+      }
+    }
+
+    return (back || previous || next) && <div className="line cm-project-tools">{back}{previous}{next}</div>;
+  }
+
+  private readPage(pages: number[], path: string) {
+
+    const line = pages[pages.length - 1];
+    this.setState({ kind: 'read', path, line: String(line), pages, result: { text: '' } });
+    void this.submit({ phase: 'inspect', query: { kind: 'read', path, line } });
+  }
+
+  private returnToSearch() {
+
+    const { search } = this.state;
+
+    if (search) {
+      this.setState({ kind: 'search', path: search.path, keyword: search.text, line: '1', pages: [], result: { text: '' } });
+      void this.submit({ phase: 'inspect', query: { kind: 'search', ...search } });
+    }
   }
 
   private gitButton([kind, label]: string[]) {
@@ -270,16 +323,29 @@ export class ProjectWindow extends Component<ModalProps, State> {
       scope = '';
     }
 
-    const first = kind === 'read' ? Number(line) : 1;
-    this.setState({ kind, result: { text: '' } });
-    void this.submit({ phase: 'inspect', query: { kind, path: scope, text, line: first } });
+    if (kind === 'read') {
+      const first = Number(line);
+
+      if (!Number.isInteger(first)) {
+        this.setState({ error: '起始行须为整数。' });
+      } else if (first < 1 || first > maxSourceLine) {
+        this.setState({ error: '起始行须在 1 至 ' + maxSourceLine + ' 之间。' });
+      } else {
+        this.readPage([first], scope);
+      }
+    } else {
+      const search = kind === 'search' ? { path: scope, text } : undefined;
+      this.setState({ kind, search, pages: [], result: { text: '' } });
+      void this.submit({ phase: 'inspect', query: { kind, path: scope, text } });
+    }
   }
 
   private browse(path: string) {
 
     const kind = path.endsWith('/') ? 'list' : 'read';
     const target = path.replace(/\/$/u, '');
-    this.setState({ kind, path: target, line: '1', result: { text: '' } });
+    const pages = kind === 'read' ? [1] : [];
+    this.setState({ kind, path: target, line: '1', pages, search: undefined, result: { text: '' } });
     void this.submit({ phase: 'inspect', query: { kind, path: target } });
   }
 
@@ -307,12 +373,40 @@ export class ProjectWindow extends Component<ModalProps, State> {
       </div>;
     } else if (result.text) {
       body = <>
-        <pre ref={this.output} tabIndex={0}>{result.text}</pre>
+        <pre ref={this.output} tabIndex={0}>{this.resultBody(result)}</pre>
         {tab !== 'checks' && this.citationTools()}
       </>;
     }
 
     return body;
+  }
+
+  private resultBody(result: ProjectResult) {
+
+    const matches = result.matches ?? [];
+    let body;
+
+    if (matches.length) {
+      body = <>
+        {matches.map(this.searchHit.bind(this))}
+        {result.bLimited && <small>已达本次查询上限，请缩小范围或调整关键词。</small>}
+      </>;
+    } else {
+      body = result.text;
+    }
+
+    return body;
+  }
+
+  private searchHit(match: SourceMatch) {
+
+    const { path, line, excerpt } = match;
+    const location = path + ':' + line;
+
+    return <span key={location} className="cm-hit">
+      <button className="bare" title="从此行读取" disabled={this.state.bBusy}
+        onClick={this.readPage.bind(this, [line], path)}>{location}</button>{'  '}{excerpt}{'\n'}
+    </span>;
   }
 
   private citationTools() {

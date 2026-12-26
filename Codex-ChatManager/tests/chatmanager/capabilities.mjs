@@ -1,8 +1,10 @@
 import { strict as assert } from 'node:assert';
-import { join } from 'node:path';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { fixture } from './fixture.mjs';
+import { desktopBinary } from '../../packages/chatmanager/desktop-binary.ts';
 
 const { root } = await fixture();
 const entry = join(root, 'adapter.mjs');
@@ -40,6 +42,33 @@ class Protocol {
     assert.ok(Object.hasOwn(this.responses, method), method);
     return this.responses[method];
   }
+}
+
+function installedDesktop() {
+
+  const bin = join(root, 'OpenAI', 'Codex', 'bin');
+  const first = join(bin, '0123456789abcdef');
+  const second = join(bin, 'abcdef0123456789');
+  const empty = join(bin, '1111111111111111');
+  const other = join(bin, 'project');
+
+  for (const path of [first, second, empty, other]) {
+    mkdirSync(path, { recursive: true });
+  }
+
+  writeFileSync(join(other, 'codex.exe'), '');
+  assert.equal(desktopBinary(root, other), '');
+  assert.equal(desktopBinary('.', other), '');
+  const original = join(first, 'codex.exe');
+  const current = join(second, 'codex.exe');
+  writeFileSync(original, '');
+  writeFileSync(current, '');
+  utimesSync(original, 1000, 1000);
+
+  assert.equal(desktopBinary(root, [other, empty].join(delimiter)), current);
+  assert.equal(desktopBinary(root, [other, '"' + first + '"', second].join(delimiter)), original);
+  assert.equal(desktopBinary(root, ''), current);
+  console.log('PASS desktop CLI discovery · empty, unrelated and multiple version directories');
 }
 
 async function missingTool() {
@@ -103,6 +132,7 @@ async function agy() {
   assert.ok(!rpc.requests.includes('session/prompt'));
 }
 
+installedDesktop();
 await missingTool();
 await codex();
 await agy();

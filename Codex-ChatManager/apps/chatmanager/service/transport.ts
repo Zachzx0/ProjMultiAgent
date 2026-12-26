@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmdirSync, writeFileS
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { desktopBinary } from '../../../packages/chatmanager/desktop-binary';
 import { object, string, type RecordData } from '../../../packages/session-reader/record';
 
 interface Pending {
@@ -28,6 +29,7 @@ function executable(tool: string) {
       const modules = join(env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'node_modules', '@openai');
       candidates.push(join(modules, 'codex-win32-x64', 'vendor', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe'));
       candidates.push(join(homedir(), '.local', 'bin', 'codex.exe'));
+      candidates.push(desktopBinary());
     }
   } else if (env.CHATMANAGER_MODEL_AGY) {
     candidates.push(env.CHATMANAGER_MODEL_AGY);
@@ -47,7 +49,8 @@ function executable(tool: string) {
   }
 
   if (!binary) {
-    throw new Error('未找到 ' + tool + ' 的本机程序。请检查安装位置和工具设置。');
+    const variable = tool === 'Codex' ? 'CHATMANAGER_MODEL_CODEX' : 'CHATMANAGER_MODEL_AGY';
+    throw new Error('未找到 ' + tool + ' 的本机程序。请检查安装位置，或用 ' + variable + ' 指定程序绝对路径。');
   }
 
   return binary;

@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import { openBrowser } from '../edge.mjs';
 import { resource } from './fixture.mjs';
 import { connectNative } from './native.mjs';
+import { editorBinary } from './editor-bin.mjs';
 
 function watchError(error) {
 
@@ -109,7 +110,7 @@ export class EditorTest {
       'telemetry.telemetryLevel': 'off', 'workbench.secondarySideBar.defaultVisibility': 'hidden',
     }));
 
-    const bin = process.env.VSCODE_BIN || 'C:/Application/Microsoft VS Code/Code.exe';
+    const bin = editorBinary();
     const args = [
       '--new-window', '--skip-welcome', '--skip-release-notes', '--disable-updates',
       '--disable-workspace-trust', '--user-data-dir=' + profile, '--extensions-dir=' + join(root, 'extensions'),
@@ -159,7 +160,7 @@ export class PanelTest {
 
   frame;
 
-  async open({ root, alpha, home }) {
+  async open({ root, alpha, home }, bGranted = false) {
 
     this.client = await connectNative(root, alpha, home);
     const bundle = await build({
@@ -177,7 +178,13 @@ export class PanelTest {
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     const frame = page.frameLocator('#panel');
     await frame.locator('.project').first().click();
-    await commit(frame, '授权并连接');
+
+    if (bGranted) {
+      await frame.locator('.cm-studio').waitFor();
+    } else {
+      await commit(frame, '授权并连接');
+    }
+
     this.frame = frame;
   }
 

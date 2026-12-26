@@ -4,9 +4,10 @@ import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CodexRpc } from '../../packages/codex-client/rpc.ts';
+import { desktopBinary } from '../../packages/chatmanager/desktop-binary.ts';
 import { runtime } from './fixture.mjs';
 
-const bin = process.env.CHATMANAGER_CODEX_BIN;
+const bin = process.env.CHATMANAGER_CODEX_BIN || desktopBinary();
 assert.ok(bin, '请用 CHATMANAGER_CODEX_BIN 指向 Codex 桌面安装目录中随附的 codex.exe。');
 const source = resolve('dist/chatmanager/marketplace');
 const pluginId = 'chatmanager@chatmanager-local';

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "chatmanager",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "与 VS Code 共享本机需求树，在讨论、计划和执行会话中使用 Codex 或 Antigravity，逐项核对文件改动。",
   "author": { "name": "ChatManager" },
   "extensions": {

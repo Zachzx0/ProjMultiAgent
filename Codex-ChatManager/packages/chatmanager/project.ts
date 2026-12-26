@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
+export const maxSourceLine = 4 * 1024 * 1024;
+
 export const inspection = z.strictObject({
   kind: z.enum(['list', 'read', 'find', 'search', 'status', 'diff', 'staged', 'log', 'branches', 'remotes', 'recipes']),
   path: z.string().trim().max(1024).default(''),
   text: z.string().trim().max(180).default(''),
-  line: z.number().int().min(1).max(1000000).default(1),
+  line: z.number().int().min(1).max(maxSourceLine).default(1),
 });
 
 export const projectIntent = z.strictObject({
@@ -40,8 +42,22 @@ export interface RecipeInfo {
   detail: string;
 }
 
+export interface SourceMatch {
+  path: string;
+
+  line: number;
+
+  excerpt: string;
+}
+
 export interface ProjectResult {
   text: string;
+
+  nextLine?: number;
+
+  matches?: SourceMatch[];
+
+  bLimited?: boolean;
 
   choices?: string[];
 

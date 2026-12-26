@@ -1,6 +1,10 @@
 # Codex ChatManager 工作区与需求会话管理
 
-**ChatManager 0.6.0** · [项目访问、编译与 Git](project-access.md) · [桌面端显示和重连](desktop-display.md) · [原有使用流程](phase5-verification.md) · [VS Code 扩展](../../dist/chatmanager/chatmanager-0.6.0.vsix)
+**ChatManager 0.6.1** · [安装与更新](install.md) · [本轮验证和复测命令](verification-0.6.1.md) · [项目访问、编译与 Git](project-access.md) · [桌面端显示和重连](desktop-display.md) · [原有使用流程](phase5-verification.md)
+
+[VS Code 扩展](../../dist/chatmanager/chatmanager-0.6.1.vsix) · [Codex 桌面插件](../../dist/chatmanager/chatmanager-desktop-0.6.1.zip)。安装包由 `pnpm run chatmanager:pack` 生成。根目录 `pnpm run pack` 生成旧版 Hub。
+
+0.6.1 支持自动识别 Windows 桌面版随附的 Codex。搜索结果可以直接跳到源码行，长文件支持前后翻页，打开文件后可以只查这一个文件。
 
 在 Codex 新对话中选择 ChatManager，输入「打开 ChatManager 面板」。支持时优先在对话内显示。从侧栏直接打开时，底部的「Do anything」属于 Codex，ChatManager 会为它留出空间。给当前需求发送消息请用会话内的输入区。
 
