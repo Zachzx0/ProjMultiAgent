@@ -3,9 +3,18 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { type Requirement, type Session, type Summary, stateOf } from '../../../packages/chatmanager/records';
 import { newBook, newSession } from './requirements';
+import { prepareProjects } from './project-storage';
 
-const schemaVersion = 3;
+const schemaVersion = 4;
 const schema = `
+  CREATE TABLE IF NOT EXISTS events (
+    project TEXT NOT NULL REFERENCES projects(id), id TEXT NOT NULL,
+    topic TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, target TEXT NOT NULL,
+    result TEXT NOT NULL, author TEXT NOT NULL, time INTEGER NOT NULL,
+    revision INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+    PRIMARY KEY(project, id), UNIQUE(project, revision)
+  ) STRICT;
+  CREATE UNIQUE INDEX IF NOT EXISTS one_decision ON events(project, target) WHERE kind='decide';
   CREATE TABLE IF NOT EXISTS books(
     project TEXT NOT NULL REFERENCES projects(id), id TEXT NOT NULL,
     summary TEXT NOT NULL, document TEXT NOT NULL,
@@ -124,14 +133,19 @@ export function prepareStorage(db: DatabaseSync, directory: string, existing: nu
     throw new Error('本机数据版本较新，请更新 ChatManager。');
   }
 
-  if (existing > 0 && existing < schemaVersion) {
-    const name = 'before-v3-' + randomUUID() + '.sqlite';
+  const bUpgrade =     existing > 0
+                   &&  existing < schemaVersion;
+
+  if (bUpgrade) {
+    const version = existing < 3 ? 3 : schemaVersion;
+    const name = `before-v${version}-${randomUUID()}.sqlite`;
     db.prepare('VACUUM INTO ?').run(join(directory, name));
+    db.exec('PRAGMA foreign_keys=OFF');
   }
 
-  db.exec('BEGIN IMMEDIATE');
-
   try {
+    db.exec('BEGIN IMMEDIATE');
+    prepareProjects(db, existing);
     db.exec(schema);
 
     if (existing === 1) {
@@ -139,10 +153,22 @@ export function prepareStorage(db: DatabaseSync, directory: string, existing: nu
     }
 
     rebuild(db);
-    db.exec('PRAGMA user_version=3');
+
+    if (bUpgrade) {
+      if (db.prepare('PRAGMA foreign_key_check').get()) {
+        throw new Error('项目历史关联异常，已取消升级。');
+      }
+    }
+
+    db.exec(`PRAGMA user_version=${schemaVersion}`);
     db.exec('COMMIT');
   } catch (error) {
-    db.exec('ROLLBACK');
+    if (db.isTransaction) {
+      db.exec('ROLLBACK');
+    }
+
     throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys=ON');
   }
 }

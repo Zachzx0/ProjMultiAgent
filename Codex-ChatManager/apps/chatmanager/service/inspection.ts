@@ -37,6 +37,11 @@ export function requestedQueries(reply: string) {
 export async function inspectProject(root: string, query: Inspection, signal: AbortSignal) {
 
   signal.throwIfAborted();
+
+  if (!root) {
+    throw new Error('独立项目未绑定目录，不能查询文件或 Git。');
+  }
+
   let result: ProjectResult;
 
   if (['list', 'read', 'search', 'find'].includes(query.kind)) {

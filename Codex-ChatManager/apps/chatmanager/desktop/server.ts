@@ -157,6 +157,8 @@ class Panel {
 }
 
 class Desktop {
+  private activation?: Channel;
+
   private readonly server = new Server(
     { name: 'chatmanager', version: VERSION }, { capabilities: { resources: {}, tools: {} } },
   );
@@ -177,6 +179,22 @@ class Desktop {
     // 宿主结束标准输入时主动释放连接，不等面板超时或宿主强制停止插件进程。
     process.stdin.once('end', this.server.onclose);
     await this.server.connect(new StdioServerTransport());
+    await this.connectBackground();
+  }
+
+  private async connectBackground() {
+
+    try {
+      const channel = await Channel.open(DESKTOP, __dirname, process.execPath);
+
+      if (this.bClosed) {
+        channel.close();
+      } else {
+        this.activation = channel;
+      }
+    } catch (error) {
+      console.error('ChatManager 后台将在打开项目时重试', errorText(error));
+    }
   }
 
   private async call(request: CallToolRequest): Promise<CallToolResult> {
@@ -292,6 +310,10 @@ class Desktop {
     }
 
     clearInterval(this.sweep);
+
+    if (this.activation) {
+      this.activation.close();
+    }
 
     for (const panel of this.panels.values()) {
       panel.close();

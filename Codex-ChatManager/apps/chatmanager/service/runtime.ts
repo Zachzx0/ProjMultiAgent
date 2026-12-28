@@ -3,7 +3,7 @@ import { ModelCatalog } from './catalog';
 import { Actions } from './actions';
 import { Dispatcher, type Gate } from './dispatch';
 import { Reservations } from './reservations';
-import { activity, disconnectBook, recoverBook } from './lifecycle';
+import { activity, pendingCount, recoverBook } from './lifecycle';
 import type { WorkspaceStore } from './store';
 import type { Provider } from './provider';
 import { Review } from './review';
@@ -18,11 +18,13 @@ export class Runtime implements Gate {
 
   public readonly runs: ProjectRuns;
 
-  private readonly online = new Set<string>();
+  private listener?: () => void;
 
   private readonly dispatcher: Dispatcher;
 
   private readonly database: WorkspaceStore;
+
+  private readonly fileChanged = this.notify.bind(this);
 
   private warning = '';
 
@@ -50,9 +52,9 @@ export class Runtime implements Gate {
     return this.catalog.snapshot(this.warning);
   }
 
-  public enter(project: string) {
+  public onProgress(listener: () => void) {
 
-    this.online.add(project);
+    this.listener = listener;
   }
 
   public locked(project: string) {
@@ -60,37 +62,29 @@ export class Runtime implements Gate {
     return this.runs.locked(project);
   }
 
-  public connected(project: string) {
+  public available() {
 
-    let bOnline = false;
-
-    if (!this.warning) {
-      bOnline = this.online.has(project);
-    }
-
-    return bOnline;
+    return !this.warning;
   }
 
-  public leave(project: string) {
+  public hasPendingWork() {
 
-    this.online.delete(project);
+    let bPending = this.bQueued;
 
-    try {
-      for (const item of this.database.library.allBooks()) {
-        if (item.project === project) {
-          if (disconnectBook(item.book)) {
-            activity(item.book);
-            this.database.library.event(project, item.book, '', '最后一个客户端已断开，立即请求暂停');
-          }
+    if (!bPending) {
+      bPending = this.runs.busy();
+    }
+
+    if (!bPending) {
+      for (const { book } of this.database.library.allBooks()) {
+        if (pendingCount(book) > 0) {
+          bPending = true;
+          break;
         }
       }
-    } catch (error) {
-      this.fault(error);
-    } finally {
-      this.runs.stopProject(project);
-      this.dispatcher.stopProject(project);
-      this.progress();
     }
+
+    return bPending;
   }
 
   public notify() {
@@ -105,10 +99,8 @@ export class Runtime implements Gate {
 
     this.warning = '后台停止派发，请核对本机记录和工程状态后重启。' + errorText(problem);
 
-    for (const project of this.online) {
-      this.runs.stopProject(project);
-      this.dispatcher.stopProject(project);
-    }
+    this.runs.stopAll();
+    this.dispatcher.stopAll();
   }
 
   public progress() {
@@ -117,11 +109,18 @@ export class Runtime implements Gate {
       try {
         this.runs.stopExpired();
         const records = this.database.library.allBooks();
+
+        for (const item of records) {
+          this.dispatcher.pauseChangedFiles(item);
+        }
+
         this.reservations.refresh(records);
 
         for (const item of records) {
           this.dispatcher.progress(item);
         }
+
+        this.reservations.monitor(records, this.fileChanged);
       } catch (error) {
         this.fault(error);
       }
@@ -132,5 +131,9 @@ export class Runtime implements Gate {
 
     this.bQueued = false;
     this.progress();
+
+    if (this.listener) {
+      this.listener();
+    }
   }
 }

@@ -2,7 +2,7 @@
   "name": "chatmanager",
   "publisher": "chatmanager-local",
   "displayName": "ChatManager",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "与 Codex 桌面端共用本机需求和会话。查源码和 Git，按计划修改、编译和测试，逐次确认提交与推送。",
   "engines": { "vscode": "^1.110.0" },
   "categories": ["Other"],
@@ -24,11 +24,13 @@
       ]
     },
     "commands": [
+      { "command": "chatmanager.switchProject", "title": "ChatManager: 切换项目", "icon": "$(arrow-swap)" },
       { "command": "chatmanager.open", "title": "ChatManager: 打开会话面板", "icon": "$(comment-discussion)" },
       { "command": "chatmanager.refresh", "title": "ChatManager: 重新连接项目", "icon": "$(refresh)" }
     ],
     "menus": {
       "view/title": [
+        { "command": "chatmanager.switchProject", "when": "view == chatmanager.projects", "group": "navigation@3" },
         { "command": "chatmanager.open", "when": "view == chatmanager.projects", "group": "navigation@1" },
         { "command": "chatmanager.refresh", "when": "view == chatmanager.projects", "group": "navigation@2" }
       ]

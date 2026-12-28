@@ -26,6 +26,8 @@ interface Props {
 
   leave: () => void;
 
+  upgrade: () => void;
+
   bOffline: boolean;
 }
 
@@ -289,14 +291,14 @@ export class Studio extends Component<Props, State> {
     }
   }
 
-  private async leave() {
+  private async prepareProjectAction(action: () => void) {
 
     try {
       if (this.conversation.current) {
         await this.conversation.current.flush();
       }
 
-      this.props.leave();
+      action();
     } catch (error) {
       this.setState({ error: errorText(error) });
     }
@@ -342,6 +344,18 @@ export class Studio extends Component<Props, State> {
     const { snapshot, host } = this.props;
     const { project, editors, desktops, library } = snapshot;
     const { book } = library;
+    let actions;
+
+    if (host === DESKTOP) {
+      actions = <>
+        {project.bStandalone && <button title="独立项目" onClick={this.prepareProjectAction.bind(this, this.props.upgrade)}>
+          升级为目录项目</button>}
+        <button className="bare" title="切换项目" aria-label="切换项目"
+          onClick={this.prepareProjectAction.bind(this, this.props.leave)}>
+          <ArrowLeftRight/><span>切换项目</span></button>
+      </>;
+    }
+
     return <div className="cm-trail">
       <button className="bare" title="需求列表" onClick={this.toggleTree.bind(this)}><Menu/></button>
       <button className="bare" title={project.path} onClick={this.navigate.bind(this, '', '', '')}>
@@ -352,8 +366,7 @@ export class Studio extends Component<Props, State> {
       <span className="spacer"/>
       <small title={'项目变更版本 ' + library.revision}>VS Code · {editors}　Codex · {desktops}</small>
       <button className="bare" title="工具与主题" onClick={this.open.bind(this, 'preferences', {})}><Settings2/></button>
-      {host === DESKTOP && <button className="bare" title="切换项目" onClick={this.leave.bind(this)}>
-        <ArrowLeftRight/><span>切换项目</span></button>}
+      {actions}
     </div>;
   }
 
@@ -413,8 +426,8 @@ export class Studio extends Component<Props, State> {
         <button aria-pressed={!bSettings} onClick={this.manage.bind(this)}>会话管理</button>
         <button aria-pressed={bSettings} onClick={this.settings.bind(this)}>需求设置</button>
         <span className="spacer"/>
-        <button title="引用 Codex 历史" className="bare" onClick={this.open.bind(this, 'history', { book })}>
-          <History/><span>引用历史</span></button>
+        {!controls.snapshot.project.bStandalone && <button title="引用 Codex 历史" className="bare"
+          onClick={this.open.bind(this, 'history', { book })}><History/><span>引用历史</span></button>}
         <button title="搜索会话" className="bare" onClick={this.open.bind(this, 'search', { book })}><Search/></button>
       </div>
       {!bSettings && this.tabs(book)}

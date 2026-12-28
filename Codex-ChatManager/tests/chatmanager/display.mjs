@@ -99,13 +99,13 @@ async function verifyRecovery(frame) {
 
   const alert = frame.getByRole('alert');
   await alert.waitFor();
-  assert.match(await alert.textContent(), /旧后台.*协议 1.*需要 4/);
+  assert.match(await alert.textContent(), /旧后台.*协议 1.*需要 5/);
   assert.equal(await frame.locator('textarea').count(), 0);
   await verifyHeight(frame, 920 - 78);
 
   // 超过前台面板的 15 秒空闲期限，保活不能给旧后台续期。
   await delay(16500);
-  assert.equal(greetings, 1);
+  assert.equal(greetings, 2);
   console.log('PASS protocol 1 refused · no plugin composer or repeated connections during the wait');
 }
 
@@ -289,13 +289,13 @@ async function verifyReview(page, frame) {
 }
 
 const server = createServer(oldGreeting);
+server.listen(endpoint(realpathSync.native(home)));
+await once(server, 'listening');
 const client = await testClient();
 let browser;
 let page;
 
 try {
-  server.listen(endpoint(realpathSync.native(home)));
-  await once(server, 'listening');
   browser = await openBrowser();
   page = await browser.newPage({ viewport: { width: 1230, height: 920 } });
   const frame = await mount(page, client);

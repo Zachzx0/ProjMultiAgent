@@ -359,7 +359,8 @@ export class EditWindow extends Component<ModalProps, EditState> {
     return <>
       <label>任务内容<textarea required maxLength={4000} name="text" defaultValue={task ? task.text : ''}/></label>
       <label>验收条件<input name="acceptance" defaultValue={task ? task.acceptance : ''}/></label>
-      <label>预计文件范围<textarea name="files" rows={2} placeholder="项目内相对路径，每行一个文件" defaultValue={task ? task.files : ''}/></label>
+      {!this.props.snapshot.project.bStandalone && <label>预计文件范围<textarea name="files" rows={2}
+        placeholder="项目内相对路径，每行一个文件" defaultValue={task ? task.files : ''}/></label>}
       <label>依赖任务<input name="needs" placeholder="例如 T01、T02" defaultValue={task ? task.needs.join('、') : ''}/></label>
       {choices.length > 0 && <fieldset><legend>关联决定</legend>{choices}</fieldset>}
     </>;
@@ -406,7 +407,9 @@ export class EditWindow extends Component<ModalProps, EditState> {
       }
     }
 
-    return <><p>只保存当前版本并创建执行子会话。需要时再勾选任务并启动。</p>{rows}</>;
+    return <><p>只保存当前版本并创建执行子会话。
+      {this.props.snapshot.project.bStandalone && '升级为目录项目后可启动任务。'}
+      {!this.props.snapshot.project.bStandalone && '需要时再勾选任务并启动。'}</p>{rows}</>;
   }
 
   private keyboard(event: KeyboardEvent<HTMLFormElement>) {

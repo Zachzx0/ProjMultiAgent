@@ -111,7 +111,9 @@ function configurationError(profile: Selection, current: Capability) {
   return reason;
 }
 
-function modelControls(choice: Selection, current: Capability, change: (event: ChangeEvent<HTMLSelectElement>) => void) {
+function modelControls(
+  choice: Selection, current: Capability, bStandalone: boolean, change: (event: ChangeEvent<HTMLSelectElement>) => void,
+) {
 
   const item = current.models.find(sameModel.bind(null, choice.model));
   const bCodex = current.tool === 'Codex';
@@ -135,7 +137,8 @@ function modelControls(choice: Selection, current: Capability, change: (event: C
         {current.modes.map(settingLabel)}</select></label>
     </div>
     <small>{bCodex ? 'Codex 使用只读临时对话。' : 'Antigravity 使用独立的受限会话。'}
-      后台按需提供当前项目的代码片段和 Git 查询结果，会话材料只沿当前分支读取。提交和推送需分别确认。</small>
+      {bStandalone && '独立项目只提供当前分支的会话材料，不访问项目文件。'}
+      {!bStandalone && '后台按需提供当前项目的代码片段和 Git 查询结果，会话材料只沿当前分支读取。提交和推送需分别确认。'}</small>
   </>;
 }
 
@@ -328,7 +331,7 @@ export class ModelWindow extends Component<ModalProps, ChoiceState> {
           {providers.map(this.toolButton.bind(this))}
         </div>
         {!selection.tool && <small>未选工具时只在本机记录消息，不会向模型发送。</small>}
-        {current.status === '就绪' && modelControls(choice, current, this.select.bind(this))}
+        {current.status === '就绪' && modelControls(choice, current, snapshot.project.bStandalone, this.select.bind(this))}
         {reason && <p role="status" className="cm-warning">{reason}</p>}
         {error && <p role="alert" className="alert">{error}</p>}
         <div className="buttons">

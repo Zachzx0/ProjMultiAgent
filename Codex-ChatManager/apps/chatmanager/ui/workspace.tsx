@@ -14,6 +14,12 @@ interface Props {
   host: Host;
 }
 
+interface ProjectField {
+  name: string;
+
+  value: string;
+}
+
 interface State {
   data?: View;
 
@@ -26,6 +32,14 @@ interface State {
   title: string;
 
   path: string;
+
+  grantProject: string;
+
+  projectName: string;
+
+  folderMode: string;
+
+  folderPath: string;
 
   draft: string;
 
@@ -109,6 +123,7 @@ class Workspace extends Component<Props, State> {
   public override state: State = {
     topic: '', dialog: '', title: '', path: '', draft: '', error: '', bBusy: false, bOffline: false, bProbe: false,
     displayTarget: '', displayNotice: '', bSwitching: false,
+    grantProject: '', projectName: '', folderMode: 'none', folderPath: '',
   };
 
   private readonly list = createRef<HTMLDivElement>();
@@ -230,6 +245,7 @@ class Workspace extends Component<Props, State> {
           body = this.workspace(data.current);
         } else {
           body = <Studio key={data.current.binding} snapshot={data.current} host={name} bOffline={bOffline}
+            upgrade={this.prepareProject.bind(this, true)}
             call={this.studioRequest.bind(this)} leave={this.perform.bind(this, 'leave', {})}/>;
         }
       } else {
@@ -264,9 +280,11 @@ class Workspace extends Component<Props, State> {
 
     const appearance = this.current();
     let theme = 'host';
+    let bShowProbe = false;
 
     if (appearance) {
       theme = appearance.agents.theme;
+      bShowProbe = !appearance.project.bStandalone;
     }
 
     return <main data-palette={theme}>
@@ -275,7 +293,7 @@ class Workspace extends Component<Props, State> {
         <span className="tag">{name}</span>
         <span className="spacer"/>
         {this.displayControl()}
-        {this.current() && <button className="bare cm-probe" onClick={this.toggleProbe.bind(this)}>
+        {bShowProbe && <button className="bare cm-probe" onClick={this.toggleProbe.bind(this)}>
           {this.state.bProbe ? '返回需求' : '双端联调'}
         </button>}
         <span className="indicator" data-online={bOnline}><i/>{status}</span>
@@ -474,7 +492,7 @@ class Workspace extends Component<Props, State> {
       if (current) {
         input.binding = current.binding;
 
-        if (op !== 'leave') {
+        if (op !== 'leave' && op !== 'upgradeProject') {
           input.id = crypto.randomUUID();
 
           if (op !== 'create') {
@@ -508,13 +526,19 @@ class Workspace extends Component<Props, State> {
       draft = '';
     }
 
+    let { bProbe } = this.state;
+
     if (data.current) {
       topic = selectedTopic(data.current, topic);
       draft = this.drafts.get(topic) ?? draft;
+
+      if (data.current.project.bStandalone) {
+        bProbe = false;
+      }
     }
 
     this.setState({
-      data, topic, draft, title: '', path: '', dialog: '', target: undefined,
+      data, topic, draft, bProbe, title: '', path: '', dialog: '', target: undefined,
       error: '', bBusy: false, bOffline: false,
     });
 
@@ -629,14 +653,14 @@ class Workspace extends Component<Props, State> {
       if (project.bApproved) {
         void this.perform('choose', { project: project.id });
       } else {
-        this.setState({ path: project.path, dialog: 'grant', error: '' });
+        this.setState({ path: project.path, grantProject: project.id, dialog: 'grant', error: '' });
       }
     }
   }
 
   private openDialog(dialog: string, target?: Entry) {
 
-    this.setState({ dialog, target, error: '' });
+    this.setState({ dialog, target, grantProject: '', error: '' });
   }
 
   private dismiss() {
@@ -654,7 +678,10 @@ class Workspace extends Component<Props, State> {
       if (dialog === 'decide' && target) {
         void this.perform('decide', { target: target.id, result: event.currentTarget.value });
       } else if (dialog === 'grant') {
-        void this.perform('grant', { path: path.trim() });
+        const project = this.state.grantProject || undefined;
+        void this.perform('grant', { path: path.trim(), project });
+      } else if (dialog === 'createProject' || dialog === 'upgradeProject') {
+        this.submitProject();
       } else if (dialog === 'create') {
         void this.perform('create', { text: title.trim() });
       } else if (dialog === 'scope' || dialog === 'review') {
@@ -663,12 +690,80 @@ class Workspace extends Component<Props, State> {
     }
   }
 
+  private prepareProject(bUpgrade: boolean) {
+
+    const current = this.current();
+    const dialog = bUpgrade ? 'upgradeProject' : 'createProject';
+    const folderMode = bUpgrade ? 'existing' : 'none';
+    const projectName = current ? current.project.name : '';
+
+    this.setState({ dialog, folderMode, projectName, folderPath: '', error: '' });
+  }
+
+  private updateProject(event: ChangeEvent<ProjectField>) {
+
+    const { name, value } = event.target;
+
+    if (name === 'projectName') {
+      this.setState({ projectName: value, error: '' });
+    } else if (name === 'folderMode') {
+      this.setState({ folderMode: value, error: '' });
+    } else {
+      this.setState({ folderPath: value, error: '' });
+    }
+  }
+
+  private submitProject() {
+
+    const { dialog, folderMode, folderPath, projectName } = this.state;
+    const bNewFolder = folderMode === 'new';
+    let path = '';
+
+    if (folderMode !== 'none') {
+      path = folderPath.trim();
+    }
+
+    if (dialog === 'upgradeProject') {
+      void this.perform(dialog, { path, bNewFolder });
+    } else {
+      void this.perform(dialog, { name: projectName.trim(), path, bNewFolder });
+    }
+  }
+
+  private projectFields(bUpgrade: boolean) {
+
+    const { bBusy, projectName, folderMode, folderPath } = this.state;
+    const change = this.updateProject.bind(this);
+    const bNewFolder = folderMode === 'new';
+    const pathLabel = bNewFolder ? '新文件夹的完整绝对路径' : '已有文件夹的绝对路径';
+
+    return <div className="cm-form">
+      {bUpgrade && <p>「{projectName}」将保留全部需求、会话和任务。升级后不能恢复为独立项目。</p>}
+      {!bUpgrade && <label>项目名称<input name="projectName" maxLength={120} disabled={bBusy} autoComplete="off"
+        value={projectName} onChange={change}/></label>}
+      <label>项目目录<select name="folderMode" value={folderMode} disabled={bBusy} onChange={change}>
+        {!bUpgrade && <option value="none">独立项目 · 暂不关联目录</option>}
+        <option value="existing">关联已有文件夹</option>
+        <option value="new">新建文件夹</option>
+      </select></label>
+      {folderMode === 'none' && <small>可管理需求、会话和计划任务。需要访问代码或执行任务时，可升级为目录项目。</small>}
+      {folderMode !== 'none' && <>
+        <label>{pathLabel}<input name="folderPath" placeholder="例如 D:\Projects\Demo" value={folderPath}
+          disabled={bBusy} maxLength={4096} autoComplete="off" onChange={change}/></label>
+        <small>授权后，模型可按需查询此目录的代码和 Git 状态。共用目录的项目会看到相同的文件变更。</small>
+      </>}
+    </div>;
+  }
+
   private projectRow(project: Project) {
 
     const label = project.bApproved ? '连接' : '核对目录';
+    const location = project.bStandalone ? '独立项目' : project.path;
+
     return <button key={project.id} className="project" onClick={this.choose.bind(this, project)}
       disabled={this.state.bBusy}>
-      <FolderClosed/><span><b>{project.name}</b><small>{project.path}</small></span><em>{label}</em>
+      <FolderClosed/><span><b>{project.name}</b><small>{location} · #{project.id.slice(0, 8)}</small>
+        <small>待处理 {project.pendingCount ?? 0}</small></span><em>{label}</em>
     </button>;
   }
 
@@ -677,14 +772,18 @@ class Workspace extends Component<Props, State> {
     const { bBusy, path } = this.state;
     return <section className="chooser">
       <div className="sheet">
-        <h1>连接本机项目</h1>
-        <p>选择已授权的项目，或核对 VS Code 正在使用的目录。一次连接一个项目。</p>
+        <div className="line">
+          <h1>连接本机项目</h1><span className="spacer"/>
+          <button className="primary" disabled={bBusy} onClick={this.prepareProject.bind(this, false)}>
+            <Plus/>新建项目</button>
+        </div>
+        <p>选择已有项目，或只填名称创建独立项目。多个项目可以共用一个目录，各自保存需求和会话。</p>
         <div className="projects">{data.projects.map(this.projectRow.bind(this))}</div>
-        <label htmlFor="path">本机文件夹路径</label>
+        <label htmlFor="path">按路径连接本机文件夹</label>
         <div className="line">
           <input id="path" name="path" placeholder="例如 D:\Projects\Demo" autoComplete="off" value={path}
             onChange={this.handleChange.bind(this)} disabled={bBusy}/>
-          <button className="primary" onClick={this.openDialog.bind(this, 'grant', undefined)}
+          <button onClick={this.openDialog.bind(this, 'grant', undefined)}
             disabled={missingInput(bBusy, path)}><FolderPlus/>连接项目</button>
         </div>
         <small>空文件夹也能使用。需求和会话只保存在本机数据目录。</small>
@@ -826,12 +925,28 @@ class Workspace extends Component<Props, State> {
     let description = '';
     let button = '确认';
     let bDisabled = bBusy;
+    let fields;
     let cancel = <button disabled={bBusy} onClick={this.dismiss.bind(this)}>取消</button>;
 
     if (dialog === 'create') {
       heading = '新建测试需求';
       button = '创建并打开';
       bDisabled = missingInput(bBusy, title);
+    } else if (dialog === 'createProject' || dialog === 'upgradeProject') {
+      const bUpgrade = dialog === 'upgradeProject';
+      const { projectName, folderMode, folderPath } = this.state;
+      heading = bUpgrade ? '升级为目录项目' : '新建项目';
+      button = bUpgrade ? '确认授权并升级' : '创建并打开';
+      fields = this.projectFields(bUpgrade);
+      bDisabled = missingInput(bBusy, projectName);
+
+      if (folderMode !== 'none') {
+        bDisabled = missingInput(bDisabled, folderPath);
+
+        if (!bUpgrade) {
+          button = '授权并创建';
+        }
+      }
     } else if (dialog === 'grant') {
       heading = '授权并连接此项目';
       description = `允许此面板访问以下项目的需求、会话、源码和 Git 状态？\n${path}\n模型可按需获取项目片段。写入文件、运行项目命令、提交和推送仍需分别确认。`;
@@ -846,13 +961,14 @@ class Workspace extends Component<Props, State> {
       button = '发起请求';
     }
 
-    return <dialog ref={this.modal} aria-labelledby="heading" onCancel={this.dismiss.bind(this)}>
+    return <dialog className="cm-dialog" ref={this.modal} aria-labelledby="heading" onCancel={this.dismiss.bind(this)}>
       <div className="line"><h2 id="heading">{heading}</h2><span className="spacer"/>
         <button className="bare" aria-label="关闭对话框" disabled={bBusy} onClick={this.dismiss.bind(this)}><X/></button>
       </div>
       {dialog === 'create' && <input name="title" aria-label="需求名称" value={title} placeholder="例如 背包搜索"
         maxLength={70} disabled={bBusy} onChange={this.handleChange.bind(this)}/>}
       {description && <p>{description}</p>}
+      {fields}
       {error && <p role="alert" className="alert">{error}</p>}
       <div className="buttons">
         {cancel}

@@ -155,16 +155,33 @@ export class ProjectRuns {
     this.reservations = reservations;
   }
 
+  public busy() {
+
+    return this.running.size > 0;
+  }
+
   public locked(project: string) {
 
     let bLocked = false;
+    let root = '';
 
-    for (const item of this.running.values()) {
-      const root = this.database.resolveProject(project).path;
-
-      if (overlaps(pathKey(root), pathKey(item.root))) {
+    if (this.busy()) {
+      try {
+        root = this.database.resolveProject(project).path;
+      } catch {
+        // 历史项目的目录可能已被移动。仅阻止此项目派发，其他项目仍可继续。
         bLocked = true;
-        break;
+      }
+    }
+
+    if (root) {
+      const key = pathKey(root);
+
+      for (const item of this.running.values()) {
+        if (overlaps(key, pathKey(item.root))) {
+          bLocked = true;
+          break;
+        }
       }
     }
 
@@ -248,19 +265,21 @@ export class ProjectRuns {
     }
   }
 
-  public stopProject(project: string) {
+  public stopAll() {
 
     for (const item of this.running.values()) {
-      if (item.project === project) {
-        item.controller.abort();
-      }
+      item.controller.abort();
     }
   }
 
   private live(scope: RunScope) {
 
-    if (!this.gate.connected(scope.project)) {
-      throw new Error('项目已离线。');
+    if (!this.gate.available()) {
+      throw new Error('后台停止派发。');
+    }
+
+    if (!scope.root) {
+      throw new Error('独立项目未绑定目录，不能执行工程命令或操作 Git。');
     }
 
     if (this.database.resolveProject(scope.project).path !== scope.root) {
@@ -281,11 +300,7 @@ export class ProjectRuns {
     }
 
     if (publishing(intent)) {
-      for (const other of this.running.values()) {
-        if (publishing(other.intent)) {
-          throw new Error('已有 Git 操作正在执行，请等待结束。');
-        }
-      }
+      this.reservations.checkBuild(scope.project, scope.root, current.book.id, '');
 
       if (intent.action === 'commit') {
         this.reservations.checkPublication(scope.root, versions(scope.root, intent.files));

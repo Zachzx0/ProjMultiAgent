@@ -30,7 +30,7 @@ async function waitForLeave(id, timeout) {
 
   const start = Date.now();
 
-  while (!lastEvent(id).includes('已请求暂停')) {
+  while (!lastEvent(id).includes('最后一端已断开')) {
     if (Date.now() - start > timeout) {
       throw new Error('未在时限内检测到最后一个客户端离开');
     }

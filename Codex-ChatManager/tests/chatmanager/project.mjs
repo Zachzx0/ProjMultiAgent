@@ -1,8 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { action } from './fixture.mjs';
 import { agy, createRig, task } from './rig.mjs';
 import { git, initRepository, setup } from './project-fixture.mjs';
 
@@ -289,8 +290,24 @@ async function publicationChecks(rig, session, origin) {
   console.log('PASS · selected content only, separate commit/push, unchanged staging, local bare remote only');
 }
 
+function moveHistoricalProject(rig) {
+
+  const path = join(rig.root, '历史项目');
+  mkdirSync(path);
+  const request = rig.service.handle.bind(rig.service, 'history', 'VS Code');
+  const { binding } = request({ op: 'workspace', path }).current;
+  const seed = request(action(binding, 'change', { action: 'new', name: '历史需求', requirement: '', version: 0 }));
+  const requirement = seed.receipt;
+  const session = action(binding, 'change', { action: 'session', requirement, version: 1, stage: '执行' });
+  request(session);
+  rig.service.leave('history', '历史项目离线');
+
+  renameSync(path, join(rig.root, '已移动的历史项目'));
+}
+
 async function interruption(rig, session) {
 
+  moveHistoricalProject(rig);
   const intent = { action: 'test', recipe: 'npm:test:stop' };
   const preview = await prepare(rig, intent);
   const run = confirm(rig, preview);
@@ -298,12 +315,15 @@ async function interruption(rig, session) {
   rig.service.leave('d', '先关闭一端');
   assert.equal(rig.session(session).runs.at(-1).status, '运行中');
   rig.service.leave('v', '最后一端断开');
+  assert.equal(rig.service.hasPendingWork(), true);
   rig.connect();
   focus(rig, session);
+  assert.equal(rig.session(session).runs.at(-1).status, '运行中');
+  panel(rig, { phase: 'cancel', token: run.token });
   await receipt(rig, session, run.token, '已中断');
   rig.change('disable', session);
   assert.throws(panel.bind(null, rig, { phase: 'inspect', query: { kind: 'status' } }), /禁用/u);
-  console.log('PASS · last disconnect cancels an active command and disabled sessions cannot read');
+  console.log('PASS · command survives missing historical directory and disconnect, manual stop works');
 }
 
 async function sourceNavigation() {

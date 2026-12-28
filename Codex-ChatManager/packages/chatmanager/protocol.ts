@@ -6,8 +6,8 @@ import {
 
 import { probeSchema, preferenceSchema, bufferSchema, themeSchema, type Agents } from './work';
 
-export const PROTOCOL = 4;
-export const VERSION = '0.6.1';
+export const PROTOCOL = 5;
+export const VERSION = '0.7.0';
 export const EDITOR = 'VS Code';
 export const DESKTOP = 'Codex';
 
@@ -27,7 +27,16 @@ export const directorySchema = z.string().trim().min(1).max(4096);
 
 const operation = z.object({ op: z.string() });
 const catalog = z.strictObject({ op: z.literal('catalog') });
-const grant = z.strictObject({ op: z.literal('grant'), path: directorySchema });
+const grant = z.strictObject({ op: z.literal('grant'), path: directorySchema, project: idSchema.optional() });
+const createProject = z.strictObject({
+  op: z.literal('createProject'),
+  name: z.string().trim().min(1).max(120),
+  path: z.string().trim().max(4096),
+  bNewFolder: z.boolean(),
+});
+const upgradeProject = z.strictObject({
+  op: z.literal('upgradeProject'), binding: idSchema, path: directorySchema, bNewFolder: z.boolean(),
+});
 const choose = z.strictObject({ op: z.literal('choose'), project: idSchema });
 const bound = z.strictObject({ op: z.enum(['leave', 'read']), binding: idSchema });
 
@@ -54,6 +63,10 @@ export function parseDesktopCommand(input: unknown): Record<string, unknown> {
 
   if (op === 'catalog') {
     command = catalog.parse(input);
+  } else if (op === 'createProject') {
+    command = createProject.parse(input);
+  } else if (op === 'upgradeProject') {
+    command = upgradeProject.parse(input);
   } else if (op === 'grant') {
     command = grant.parse(input);
   } else if (op === 'choose') {
@@ -88,6 +101,10 @@ export function parseDesktopCommand(input: unknown): Record<string, unknown> {
 }
 
 export interface Project {
+  pendingCount?: number;
+
+  bStandalone: boolean;
+
   id: string;
 
   path: string;

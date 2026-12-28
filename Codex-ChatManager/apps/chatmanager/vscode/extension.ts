@@ -4,7 +4,7 @@ import {
   commands, env, EventEmitter, ThemeIcon, TreeItem, TreeItemCollapsibleState, Uri,
   window, workspace, type ExtensionContext, type TreeDataProvider, type WorkspaceFolder,
 } from 'vscode';
-import { EDITOR, errorText, idSchema, type Snapshot, type View } from '../../../packages/chatmanager/protocol';
+import { EDITOR, errorText, idSchema, type Project, type Snapshot, type View } from '../../../packages/chatmanager/protocol';
 import { Channel } from '../../../packages/chatmanager/channel';
 import { phaseOf, stateOf, liveChildOf, matchesId } from '../../../packages/chatmanager/records';
 import { Editor } from './editor';
@@ -150,6 +150,16 @@ class Row extends TreeItem {
   }
 }
 
+function projectOption(project: Project) {
+
+  return { label: project.name, description: project.id, project };
+}
+
+function sameProject(id: string, project: Project) {
+
+  return project.id === id;
+}
+
 class ProjectTree implements TreeDataProvider<Row> {
   public readonly events = new EventEmitter<void>();
 
@@ -164,6 +174,19 @@ class ProjectTree implements TreeDataProvider<Row> {
   private bDisposed = false;
 
   private bPolling = false;
+
+  private readonly context: ExtensionContext;
+
+  public constructor(context: ExtensionContext) {
+
+    this.context = context;
+  }
+
+  public switchProject() {
+
+    this.cycle = this.cycle.then(this.pickFolder.bind(this)).catch(this.report.bind(this));
+    return this.cycle;
+  }
 
   public getTreeItem(item: Row) {
 
@@ -186,7 +209,7 @@ class ProjectTree implements TreeDataProvider<Row> {
         }
 
         const row = new Row(folder, root.name, '');
-        row.description = `${editors + desktops} 端在线 · ${project.path}`;
+        row.description = `${project.name} · ${editors + desktops} 端在线 · ${project.path}`;
         row.tooltip = project.path;
         rows.push(row);
       }
@@ -340,25 +363,87 @@ class ProjectTree implements TreeDataProvider<Row> {
     }
   }
 
-  private async connect(path: string) {
+  private async pickFolder() {
 
-    const channel = await Channel.open(EDITOR, __dirname, 'node');
+    const paths = [...localRoots().keys()];
+    let path = paths[0];
 
-    try {
-      const view = await channel.request({ op: 'workspace', path });
+    if (paths.length > 1) {
+      path = await window.showQuickPick(paths, { title: '选择要切换项目的工作区目录' }) ?? '';
+    }
 
+    if (path) {
+      await this.connect(path, true);
+    }
+  }
+
+  private async selectWorkspace(channel: Channel, path: string, bChoose: boolean) {
+
+    const { projects } = await channel.request({ op: 'workspaceChoices', path });
+    const key = 'chatmanager.project:' + path;
+    const saved = this.context.workspaceState.get<string>(key, '');
+    let selected = projects.find(sameProject.bind(null, saved));
+    let view;
+
+    if (projects.length === 0) {
+      view = await channel.request({ op: 'workspace', path });
+    } else {
+      if (projects.length === 1) {
+        [selected] = projects;
+      } else if (bChoose || !selected) {
+        const choice = await window.showQuickPick(projects.map(projectOption), {
+          title: '选择 ChatManager 项目 · ' + path,
+        });
+
+        if (choice) {
+          selected = choice.project;
+        } else {
+          selected = undefined;
+        }
+      }
+
+      if (selected) {
+        if (localRoots().has(path)) {
+          view = await channel.request({ op: 'workspace', path, project: selected.id });
+        }
+      }
+    }
+
+    if (view) {
       if (!view.current) {
         throw new Error('后台没有返回项目。');
       }
 
-      if (this.bDisposed) {
+      await this.context.workspaceState.update(key, view.current.project.id);
+    }
+
+    return view;
+  }
+
+  private async connect(path: string, bChoose = false) {
+
+    const channel = await Channel.open(EDITOR, __dirname, 'node');
+
+    try {
+      const view = await this.selectWorkspace(channel, path, bChoose);
+
+      if (!view || !view.current) {
+        channel.close();
+      } else if (this.bDisposed) {
         channel.close();
       } else if (!localRoots().has(path)) {
         channel.close();
       } else {
         const folder = new Folder(channel, view.current, this.events.fire.bind(this.events));
-        this.folders.set(path, folder);
         await folder.reportBuffers();
+
+        const previous = this.folders.get(path);
+
+        if (previous) {
+          previous.close();
+        }
+
+        this.folders.set(path, folder);
         this.events.fire();
       }
     } catch (error) {
@@ -407,7 +492,7 @@ function stageIcon(stage: string, bEnabled: boolean) {
 
 export async function activate(context: ExtensionContext) {
 
-  const tree = new ProjectTree();
+  const tree = new ProjectTree(context);
   context.subscriptions.push(
     tree,
     window.registerTreeDataProvider('chatmanager.projects', tree),
@@ -417,6 +502,7 @@ export async function activate(context: ExtensionContext) {
     workspace.onDidSaveTextDocument(tree.reportBuffers.bind(tree)),
     commands.registerCommand('chatmanager.open', tree.open.bind(tree)),
     commands.registerCommand('chatmanager.refresh', tree.sync.bind(tree)),
+    commands.registerCommand('chatmanager.switchProject', tree.switchProject.bind(tree)),
   );
   await tree.sync();
 }

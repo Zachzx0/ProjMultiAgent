@@ -1,3 +1,4 @@
+import { unwatchFile, watchFile } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
 import { stateOf, type Requirement, type Session } from '../../../packages/chatmanager/records';
 import { blocksQueue, byCode, currentTurn, ownedBy, type Job, type FileVersion } from '../../../packages/chatmanager/work';
@@ -50,7 +51,7 @@ function heldBy(reservation: Claim, root: string, job: Job) {
 
   let bBusy = false;
 
-  if (job.bExclusive || reservation.bExclusive) {
+  if (reservation.bExclusive || exclusiveScope(job)) {
     bBusy = overlaps(reservation.root, pathKey(root));
   }
 
@@ -76,7 +77,51 @@ function sameJob(reservation: Claim, project: string, book: string, code: string
 function claimFor(project: string, book: string, job: Job): Claim {
 
   const root = projectKey(job.protectedFiles[0]);
-  return { project, book, code: job.task.code, files: job.protectedFiles, root, bExclusive: job.bExclusive };
+  return { project, book, code: job.task.code, files: job.protectedFiles, root, bExclusive: exclusiveScope(job) };
+}
+
+function directoryScope(file: FileVersion) {
+
+  return file.digest === 'directory';
+}
+
+function exclusiveScope(job: Job) {
+
+  let bExclusive = job.bExclusive;
+
+  if (!bExclusive) {
+    bExclusive = !job.baseline.length || job.baseline.some(directoryScope);
+  }
+
+  return bExclusive;
+}
+
+export function needsVersionCheck(job: Job) {
+
+  return ['待执行', '等待文件', '等待依赖', '执行中', '等待授权', '待验收'].includes(job.status);
+}
+
+function monitoredPaths(records: Stored[]) {
+
+  const paths = new Set<string>();
+
+  for (const { book } of records) {
+    for (const job of book.jobs) {
+      if (!needsVersionCheck(job)) {
+        continue;
+      }
+
+      for (const file of job.baseline) {
+        paths.add(file.key);
+
+        if (file.parent) {
+          paths.add(file.parent.path);
+        }
+      }
+    }
+  }
+
+  return paths;
 }
 
 export function checkReworkScope(book: Requirement, root: string, job: Job, affected: string[]) {
@@ -196,6 +241,28 @@ export class Reservations {
   private readonly claims: Claim[] = [];
 
   private readonly buffers = new Map<string, string[]>();
+
+  private monitored = new Set<string>();
+
+  // 外部编辑可能发生在模型运行或等待用户确认时。写入前仍会同步核对完整版本。
+  public monitor(records: Stored[], notify: () => void) {
+
+    const paths = monitoredPaths(records);
+
+    for (const path of this.monitored) {
+      if (!paths.has(path)) {
+        unwatchFile(path, notify);
+      }
+    }
+
+    for (const path of paths) {
+      if (!this.monitored.has(path)) {
+        watchFile(path, { persistent: false, interval: 500 }, notify);
+      }
+    }
+
+    this.monitored = paths;
+  }
 
   public updateBuffers(client: string, paths: string[]) {
 

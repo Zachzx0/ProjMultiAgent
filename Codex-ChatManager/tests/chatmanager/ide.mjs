@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { action, desktop, fixture, openView, panel } from './fixture.mjs';
 import { editorBinary } from './editor-bin.mjs';
 
-const { root, alpha, beta, home } = await fixture();
+const { root, alpha, beta, empty, home } = await fixture();
 const bin = editorBinary();
 const running = [];
 const client = await startDesktop();
@@ -191,6 +191,21 @@ async function releaseHosts(bridge) {
   }
 }
 
+async function verifyProjectSwitch(first) {
+
+  const extra = await openView(client);
+  const initial = await panel(client, extra, { op: 'grant', path: empty });
+  await panel(client, extra, { op: 'leave', binding: initial.current.binding });
+  const created = await panel(client, extra, { op: 'createProject', name: 'A-Shared', path: empty, bNewFolder: false });
+  await writeFile(join(root, 'shared-path'), empty);
+  await signal('choose-shared');
+  await waitReady('multi-chosen', first);
+  const status = await panel(client, extra, { op: 'read', binding: created.current.binding });
+  assert.equal(status.current.editors, 1);
+  await panel(client, extra, { op: 'close' });
+  console.log('PASS real VS Code shared workspace selection and folder reconnect');
+}
+
 let saved;
 
 try {
@@ -225,6 +240,11 @@ try {
   assert.equal(roots.projects.length, 1);
   assert.equal(roots.projects[0].path, alpha);
   const resumed = await call({ op: 'choose', project: alphaState.current.project.id });
+
+  if (process.argv.includes('--selection')) {
+    await verifyProjectSwitch(first);
+  }
+
   await signal('single-finish');
   await waitExit(second);
   await expectCount(resumed.current.binding, 1);
@@ -243,8 +263,8 @@ try {
 if (saved) {
   const directory = join(root, 'reopening');
   await mkdir(directory);
-  console.log('Waiting for the isolated service to stop after its 60 s idle timeout');
-  await delay(62000);
+  console.log('Waiting for the isolated service to stop after its five-minute idle timeout');
+  await delay(305000);
   const bridge = await startDesktop(directory);
 
   try {

@@ -38,6 +38,8 @@ function exportFile(text: string) {
 
 // 仅由已验证的连接创建。切换项目时连同选文、预览和读取范围一起丢弃。
 export class Notebook {
+  private readonly bStandalone: boolean;
+
   private readonly project: string;
 
   private readonly store: LibraryStore;
@@ -61,6 +63,7 @@ export class Notebook {
     this.store = store;
     this.interaction = interaction;
     this.project = project.id;
+    this.bStandalone = project.bStandalone;
     this.picker = new SourcePicker(project.path);
     this.panel = new ProjectPanel(project, runs);
   }
@@ -89,6 +92,16 @@ export class Notebook {
   }
 
   public handle(input: Record<string, unknown>, host: string, view: View) {
+
+    if (this.bStandalone) {
+      if (input.op === 'project' || input.action === 'import') {
+        throw new Error('独立项目没有关联本地目录。');
+      }
+
+      if (['history', 'transcript', 'excerpt'].includes(String(input.kind))) {
+        throw new Error('关联本地目录后才能导入本机会话。');
+      }
+    }
 
     if (input.op === 'focus') {
       const { requirement, session } = focusSchema.parse(input);

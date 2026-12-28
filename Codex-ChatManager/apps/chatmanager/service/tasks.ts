@@ -178,6 +178,10 @@ function createJob(root: string, owner: Session, task: Task, origin: string, bas
 
 export function authorize(root: string, book: Requirement, node: Session, command: Change, host: string) {
 
+  if (!root) {
+    throw new Error('独立项目未绑定目录，不能执行文件任务。');
+  }
+
   if (node.stage !== '执行') {
     throw new Error('请选择执行会话。');
   }

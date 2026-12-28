@@ -130,13 +130,21 @@ function acceptConnection(socket: Socket) {
 
 function scheduleShutdown() {
 
-  idle = setTimeout(stopService, 60000);
+  clearTimeout(idle);
+
+  if (live.size === 0) {
+    if (!projects.hasPendingWork()) {
+      idle = setTimeout(stopService, 5 * 60 * 1000);
+    }
+  }
 }
 
 function stopService() {
 
   if (live.size === 0) {
-    server.close(closeDatabase);
+    if (!projects.hasPendingWork()) {
+      server.close(closeDatabase);
+    }
   }
 }
 
@@ -164,6 +172,7 @@ async function startService() {
   key = await userKey(directory);
   database = new WorkspaceStore(directory);
   projects = new Projects(database);
+  projects.onProgress(scheduleShutdown);
 
   if (process.platform !== 'win32') {
     rmSync(address, { force: true });

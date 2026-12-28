@@ -145,6 +145,10 @@ export function fileList(text: string) {
 
 export function checkPath(root: string, path: string) {
 
+  if (!root) {
+    throw new Error('独立项目未绑定目录，不能操作工程文件。');
+  }
+
   const verified = cleanPath(path);
 
   if (path !== verified) {

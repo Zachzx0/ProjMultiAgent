@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
-const { commands, extensions, window, workspace, version } = require('vscode');
+const { commands, extensions, window, workspace, version, Uri } = require('vscode');
 
 const root = process.env.CHATMANAGER_TEST_ROOT;
 const name = process.env.CHATMANAGER_TEST_WINDOW;
@@ -62,6 +62,40 @@ async function multiRoot() {
   const selection = readFileSync(join(root, 'selection'), 'utf8');
   await commands.executeCommand('chatmanager.open', workspace.workspaceFolders[0].uri, selection);
   report('single', await expectTab('ChatManager · Demo · 跨端同步成功'));
+  await waitForChoice();
+}
+
+async function waitForChoice() {
+
+  while (!existsSync(join(root, 'multi-finish'))) {
+    if (existsSync(join(root, 'abort'))) {
+      break;
+    }
+
+    if (existsSync(join(root, 'choose-shared'))) {
+      await checkProjectChoice();
+      break;
+    }
+
+    await delay(200);
+  }
+}
+
+async function checkProjectChoice() {
+
+  const folder = { uri: Uri.file(readFileSync(join(root, 'shared-path'), 'utf8')), name: '共享' };
+  assert.ok(workspace.updateWorkspaceFolders(1, 0, folder));
+  await delay(1500);
+  await commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+  await commands.executeCommand('chatmanager.open', folder.uri);
+  await expectTab('ChatManager · A-Shared');
+  assert.ok(workspace.updateWorkspaceFolders(1, 1));
+  await delay(1000);
+  assert.ok(workspace.updateWorkspaceFolders(1, 0, folder));
+  await delay(1000);
+  await commands.executeCommand('chatmanager.open', folder.uri);
+
+  report('chosen', await expectTab('ChatManager · A-Shared'));
 }
 
 async function run() {
@@ -74,8 +108,10 @@ async function run() {
   await commands.executeCommand('workbench.view.extension.chatmanager');
   await delay(1000);
   await commands.executeCommand('chatmanager.open', workspace.workspaceFolders[0].uri);
+
   const title = await expectTab('ChatManager · Demo');
   report('ready', JSON.stringify({ version, title, folders: workspace.workspaceFolders.length }));
+
   if (name !== 'test') {
     await observeSelection();
   }

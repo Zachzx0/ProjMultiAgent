@@ -1,17 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  DESKTOP, EDITOR, parseDesktopCommand, directorySchema, editSchema, type Project, type View,
+  DESKTOP, EDITOR, parseDesktopCommand, directorySchema, editSchema, idSchema, type Project, type View,
 } from '../../../packages/chatmanager/protocol';
 import type { WorkspaceStore } from './store';
 import { Notebook } from './notebook';
 import { bufferSchema } from '../../../packages/chatmanager/work';
 import { NativeProvider, type Provider } from './provider';
 import { Runtime } from './runtime';
+import { pendingCount } from './lifecycle';
 
-const workspace = z.strictObject({ op: z.literal('workspace'), path: directorySchema });
+const workspace = z.strictObject({
+  op: z.enum(['workspace', 'workspaceChoices']), path: directorySchema, project: idSchema.optional(),
+});
+
+function matchesProject(id: string, project: Project) {
+
+  return id === project.id;
+}
 
 interface Presence {
+  previousBinding?: string;
+
   host: string;
 
   notebook: Notebook;
@@ -46,7 +56,21 @@ export class Projects {
         throw new Error('仅允许 VS Code 扩展登记本窗口目录。');
       }
 
-      this.join(connection, host, this.database.open(registration.data.path, false));
+      const { op, path, project } = registration.data;
+
+      if (op === 'workspaceChoices') {
+        reply.projects = this.database.matching(path);
+      } else if (project) {
+        const selected = this.database.matching(path).find(matchesProject.bind(null, project));
+
+        if (!selected) {
+          throw new Error('项目已不属于当前工作区，请重新选择。');
+        }
+
+        this.join(connection, host, selected);
+      } else {
+        this.join(connection, host, this.database.open(path, false));
+      }
     } else {
       this.command(connection, host, input, reply);
     }
@@ -61,11 +85,21 @@ export class Projects {
         const agents = this.runtime.snapshot();
         reply.current = { project, binding, agents, library: current.notebook.snapshot(), ...count, ...this.database.read(project.id) };
       } else if (host === DESKTOP) {
-        reply.projects = this.database.catalog(this.editorProjects());
+        reply.projects = this.catalog();
       }
     }
 
     return reply;
+  }
+
+  public onProgress(listener: () => void) {
+
+    this.runtime.onProgress(listener);
+  }
+
+  public hasPendingWork() {
+
+    return this.runtime.hasPendingWork();
   }
 
   public leave(connection: string, reason: string) {
@@ -76,13 +110,13 @@ export class Projects {
       presence.notebook.close();
       this.clients.delete(connection);
       this.runtime.reservations.leave(connection);
+      this.runtime.progress();
       const { editors, desktops } = this.count(presence.project.id);
       const total = editors + desktops;
       let note = `${presence.host} 已离开，仍有 ${total} 个客户端在线`;
 
       if (total === 0) {
-        this.runtime.leave(presence.project.id);
-        note = `最后一端已断开 · ${reason} · 已请求暂停`;
+        note = `最后一端已断开 · ${reason} · 后台继续处理任务`;
       }
 
       const time = new Date().toLocaleString('zh-CN', { hour12: false });
@@ -95,7 +129,7 @@ export class Projects {
     const command = parseDesktopCommand(input);
     const current = this.clients.get(connection);
 
-    if (['catalog', 'choose', 'grant'].includes(String(command.op))) {
+    if (['catalog', 'choose', 'grant', 'createProject'].includes(String(command.op))) {
       if (host !== DESKTOP) {
         throw new Error('编辑器只能使用当前工作区目录。');
       }
@@ -104,8 +138,12 @@ export class Projects {
         throw new Error('请先离开原项目。');
       }
 
-      if (command.op === 'grant') {
-        this.join(connection, host, this.database.open(String(command.path), true));
+      if (command.op === 'createProject') {
+        const project = this.database.create(String(command.name), String(command.path), command.bNewFolder === true);
+        this.join(connection, host, project);
+      } else if (command.op === 'grant') {
+        const selected = String(command.project ?? '');
+        this.join(connection, host, this.database.open(String(command.path), true, selected));
       } else if (command.op === 'choose') {
         this.join(connection, host, this.database.approved(String(command.project)));
       }
@@ -115,11 +153,24 @@ export class Projects {
       }
 
       if (current.binding !== command.binding) {
-        throw new Error('此操作来自已失效的项目连接。');
+        if (command.op !== 'read') {
+          throw new Error('此操作来自已失效的项目连接。');
+        }
+
+        if (current.previousBinding !== command.binding) {
+          throw new Error('此操作来自已失效的项目连接。');
+        }
       }
 
       if (command.op === 'leave') {
         this.leave(connection, '切换项目');
+      } else if (command.op === 'upgradeProject') {
+        if (host !== DESKTOP) {
+          throw new Error('请在 Codex 中升级独立项目。');
+        }
+
+        const project = this.database.upgrade(current.project.id, String(command.path), command.bNewFolder === true);
+        this.rebindProject(project);
       } else {
         this.database.checkProject(current.project.id);
 
@@ -149,6 +200,35 @@ export class Projects {
     }
   }
 
+  private rebindProject(project: Project) {
+
+    for (const presence of this.clients.values()) {
+      if (presence.project.id === project.id) {
+        presence.notebook.close();
+        presence.notebook = new Notebook(this.database.library, project, this.runtime.actions, this.runtime.runs);
+        presence.project = project;
+        presence.previousBinding = presence.binding;
+        presence.binding = randomUUID();
+      }
+    }
+  }
+
+  private catalog() {
+
+    const projects = this.database.catalog(this.editorProjects());
+    const counts = new Map<string, number>();
+
+    for (const { project, book } of this.database.library.allBooks()) {
+      counts.set(project, (counts.get(project) ?? 0) + pendingCount(book));
+    }
+
+    for (const project of projects) {
+      project.pendingCount = counts.get(project.id) ?? 0;
+    }
+
+    return projects;
+  }
+
   private editorProjects() {
 
     const active = new Set<string>();
@@ -169,7 +249,6 @@ export class Projects {
     }
 
     const notebook = new Notebook(this.database.library, project, this.runtime.actions, this.runtime.runs);
-    this.runtime.enter(project.id);
     this.clients.set(connection, { project, host, notebook, binding: randomUUID() });
   }
 

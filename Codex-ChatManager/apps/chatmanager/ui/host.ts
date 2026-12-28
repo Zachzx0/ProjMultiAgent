@@ -141,8 +141,7 @@ class DesktopHost implements Host {
     let data: View;
 
     try {
-      const catalog = await this.call({ op: 'catalog' });
-      data = await this.selectKnownProject(catalog);
+      data = await this.call({ op: 'catalog' });
     } catch (error) {
       // 等待用户重连时只保活面板，不反复连接旧后台，以免阻止它空闲退出。
       if (this.bConnected) {
@@ -231,22 +230,6 @@ class DesktopHost implements Host {
     document.addEventListener('visibilitychange', this.visibility);
     window.addEventListener('resize', this.resize);
     this.bConnected = true;
-  }
-
-  private async selectKnownProject(data: View) {
-
-    let view = data;
-
-    for (const project of data.projects) {
-      if (project.bApproved) {
-        if (data.suggested === project.path) {
-          view = await this.call({ op: 'choose', project: project.id });
-          break;
-        }
-      }
-    }
-
-    return view;
   }
 
   private acceptIdentity(result: { _meta?: Record<string, unknown> }) {

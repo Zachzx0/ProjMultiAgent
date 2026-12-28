@@ -11,7 +11,22 @@ function executionResult(root: string, job: Job, turn: Turn, outcome: Outcome) {
 
   let evidence;
 
-  if (outcome.status === '完成') {
+  if (outcome.status !== '待核对') {
+    try {
+      requireFresh(root, job.scope, job.baseline);
+    } catch (error) {
+      job.status = '待复核';
+      job.reason = errorText(error);
+      turn.status = '已暂停';
+      turn.summary = job.reason;
+    }
+  }
+
+  if (job.status === '待复核') {
+    if (!job.bUnreviewed) {
+      job.protectedFiles = [];
+    }
+  } else if (outcome.status === '完成') {
     const response = proposalOf(outcome.text);
     job.requested = scopeRequest(root, job, response);
     turn.summary = response.summary;
@@ -24,7 +39,6 @@ function executionResult(root: string, job: Job, turn: Turn, outcome: Outcome) {
         job.protectedFiles = [];
       }
     } else {
-      requireFresh(root, job.scope, job.baseline);
       evidence = evidenceFor(root, job, randomUUID(), response);
       const attempt = attemptFor(job);
       attempt.evidence = evidence.id;

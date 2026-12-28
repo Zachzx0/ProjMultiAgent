@@ -12,7 +12,7 @@ function checkWidth(element) {
 
 async function snapshot(host, root, name) {
 
-  const dialog = host.frame.locator('.cm-dialog');
+  const dialog = host.frame.getByRole('dialog', { name: '项目代码与 Git', exact: true });
   assert.ok(await dialog.evaluate(checkWidth) <= 2, name + ' 有横向溢出');
   await host.page.screenshot({ path: join(root, name + '.png') });
 }

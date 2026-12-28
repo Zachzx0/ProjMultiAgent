@@ -1,6 +1,6 @@
 import type { Requirement, Session } from '../../../packages/chatmanager/records';
-import { currentTurn, ownedBy, type Job } from '../../../packages/chatmanager/work';
-import { attemptFor, hold, ownJob, pauseQueue } from './tasks';
+import { blocksQueue, currentTurn, isWorking, ownedBy, type Job, type Turn } from '../../../packages/chatmanager/work';
+import { attemptFor, hold, ownJob } from './tasks';
 
 function unfinished(job: Job) {
 
@@ -80,29 +80,60 @@ export function recoverBook(book: Requirement) {
   return bChanged;
 }
 
-export function disconnectBook(book: Requirement) {
+function pendingChat(turn: Turn) {
 
-  let bChanged = false;
+  let bPending = false;
+
+  if (!turn.code) {
+    bPending = isWorking(turn) || turn.status === '待核对';
+  }
+
+  return bPending;
+}
+
+function pendingJob(job: Job) {
+
+  let bPending = job.bUnreviewed;
+
+  if (!bPending) {
+    bPending = blocksQueue(job) || ['待执行', '等待文件', '等待依赖'].includes(job.status);
+  }
+
+  return bPending;
+}
+
+export function pendingCount(book: Requirement): number {
+
+  const jobs = book.jobs.filter(pendingJob);
+  let count = jobs.length;
 
   for (const node of book.sessions) {
-    const jobs = book.jobs.filter(ownedBy.bind(null, node.id)).filter(unfinished);
-    const turn = currentTurn(node.turns);
+    count += node.turns.filter(pendingChat).length;
+    const run = (node.runs ?? []).at(-1);
 
-    if (jobs.length || turn) {
-      pauseQueue(book, node, '项目已断开');
+    if (!run) {
+      continue;
+    }
 
-      for (const job of jobs) {
-        if (job.status === '写入中') {
-          job.status = '已暂停';
-          job.reason = '连接已断开，尚未开始写入，请重新核对。';
-        }
+    if (run.status !== '运行中') {
+      continue;
+    }
+
+    let bCounted = false;
+
+    for (const job of jobs) {
+      if (job.task.code === run.task) {
+        bCounted = true;
+        break;
       }
+    }
 
-      bChanged = true;
+    if (!bCounted) {
+      count += 1;
     }
   }
 
-  return bChanged;
+  return count;
 }
 
 export function activity(book: Requirement) {

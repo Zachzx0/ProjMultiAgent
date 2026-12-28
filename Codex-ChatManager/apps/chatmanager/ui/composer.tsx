@@ -156,12 +156,14 @@ export class Composer extends Component<ChatProps, ComposerState> {
       confirm = <>
         <button disabled={bNoTask} title="只确认版本，不派发" onClick={open.bind(null, 'confirm', { book, node })}>
           <Check/>确认计划</button>
-        <button className="primary" disabled={bNoTask} onClick={open.bind(null, 'execute', { book, node })}>
-          <Play/>执行</button>
+        {!snapshot.project.bStandalone && <button className="primary" disabled={bNoTask}
+          onClick={open.bind(null, 'execute', { book, node })}><Play/>执行</button>}
       </>;
     } else if (node.stage === '执行') {
-      confirm = <button className="primary" disabled={node.activity === '运行中'} onClick={open.bind(null, 'launch', { book, node })}>
-        <Play/>开始执行</button>;
+      if (!snapshot.project.bStandalone) {
+        confirm = <button className="primary" disabled={node.activity === '运行中'}
+          onClick={open.bind(null, 'launch', { book, node })}><Play/>开始执行</button>;
+      }
     }
 
     return <div className="cm-compose" data-tool={node.profile ? node.profile.tool : 'local'}>

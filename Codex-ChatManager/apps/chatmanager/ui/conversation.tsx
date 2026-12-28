@@ -74,6 +74,7 @@ export class Conversation extends Component<ConversationProps, Menu> {
   public override render() {
 
     const { book, node, open, navigate } = this.props;
+    const { bStandalone } = this.props.snapshot.project;
     const toggle = node.bEnabled ? 'disable' : 'enable';
     const label = node.bEnabled ? '禁用会话' : '启用会话';
     let mode = node.stage === '计划' ? '任务草稿' : '会话要点';
@@ -89,12 +90,26 @@ export class Conversation extends Component<ConversationProps, Menu> {
     if (node.stage === '讨论') {
       hint = '选中消息文字，右键生成计划。';
     } else if (node.stage === '执行') {
-      hint = '点击任务核对写入和验收。编译、测试或提交请打开「项目代码与 Git」。';
+      hint = '升级为目录项目后可启动任务。';
+
+      if (!bStandalone) {
+        hint = '点击任务核对写入和验收。编译、测试或提交请打开「项目代码与 Git」。';
+      }
     }
 
     if (parent) {
       origin = <button className="bare" onClick={navigate.bind(null, book.id, parent.id, '')}>
         <CornerUpLeft/> {parent.name}</button>;
+    }
+
+    let welcome = '消息仅在本机记录。选择模型后即可开始对话。';
+
+    if (node.profile) {
+      welcome = '可以直接问当前项目的代码和 Git 状态，模型会按需查询。';
+
+      if (bStandalone) {
+        welcome = '可以和模型讨论需求、整理计划。独立项目未关联本机目录。';
+      }
     }
 
     return <div className="cm-conversation" onClick={this.hideMenu.bind(this)}>
@@ -107,9 +122,9 @@ export class Conversation extends Component<ConversationProps, Menu> {
           <button title={label} className="bare" onClick={open.bind(null, toggle, { book, node })}><Power/></button>
           <em className={sessionClass(node.stage)}>{node.stage}</em>
           <span className="spacer"/>
-          <button title="项目代码与 Git" aria-label="项目代码与 Git" className="bare cm-project-link"
+          {!bStandalone && <button title="项目代码与 Git" aria-label="项目代码与 Git" className="bare cm-project-link"
             disabled={this.props.bReadOnly} onClick={open.bind(null, 'project', { book, node, cite: this.cite.bind(this) })}>
-            <FolderGit2/><span>项目代码与 Git</span></button>
+            <FolderGit2/><span>项目代码与 Git</span></button>}
           <button className="cm-panel-toggle" onClick={this.togglePanel.bind(this)}><ListChecks/>{mode}</button>
         </div>
         <div className="line cm-source">{origin}<small>{hint}</small></div>
@@ -119,7 +134,7 @@ export class Conversation extends Component<ConversationProps, Menu> {
           <div role="log" aria-label="会话记录" className="cm-feed" ref={this.feed} onScroll={this.track.bind(this)}>
             <div className="cm-start">{dateText(node.created)}　·　#{node.id.slice(0, 8)}</div>
             {book.description && <article className="cm-description">{book.description}</article>}
-            {!node.messages.length && <p className="cm-start">{node.profile ? '可以直接问当前项目的代码和 Git 状态，模型会按需查询。' : '消息仅在本机记录。选择模型后即可开始对话。'}</p>}
+            {!node.messages.length && <p className="cm-start">{welcome}</p>}
             {node.messages.map(this.message.bind(this))}
           </div>
           <Composer ref={this.composer} {...this.props}/>
@@ -320,7 +335,12 @@ export class Conversation extends Component<ConversationProps, Menu> {
         </details>);
       }
     } else if (node.stage === '执行') {
-      rows.push(<QueuePanel key="queue" {...this.props}/>);
+      if (this.props.snapshot.project.bStandalone) {
+        rows.push(<small key="queue">升级为目录项目后可启动任务。</small>);
+      } else {
+        rows.push(<QueuePanel key="queue" {...this.props}/>);
+      }
+
       const parent = book.sessions.find(matchesId.bind(null, node.parent));
 
       if (parent) {

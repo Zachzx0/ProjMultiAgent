@@ -5,8 +5,8 @@ import type { WorkspaceStore } from './store';
 import type { Stored } from './library';
 import { requiredSession, writable } from './context';
 import { activity } from './lifecycle';
-import { attemptFor, ownJob, reserve } from './tasks';
-import { allowDispatch, jobReady, type Reservations } from './reservations';
+import { attemptFor, ownJob, requestStop, reserve } from './tasks';
+import { allowDispatch, jobReady, needsVersionCheck, type Reservations } from './reservations';
 import { applyFiles, requireFresh } from './files';
 import { executionInput, chatInput } from './materials';
 import { finishCall } from './outcomes';
@@ -31,7 +31,7 @@ interface InFlight extends Ticket {
 }
 
 export interface Gate {
-  connected: (project: string) => boolean;
+  available: () => boolean;
 
   locked: (project: string) => boolean;
 
@@ -76,13 +76,11 @@ export class Dispatcher {
     this.provider = provider;
   }
 
-  public stopProject(id: string) {
+  public stopAll() {
 
     for (const item of this.running.values()) {
-      if (item.project === id) {
-        item.controller.abort();
-        item.call.cancel();
-      }
+      item.controller.abort();
+      item.call.cancel();
     }
   }
 
@@ -97,7 +95,7 @@ export class Dispatcher {
       if (turn) {
         const next = ticket(project, book, node, turn);
         this.processTurn(next, turn, ready);
-      } else if (this.gate.connected(project)) {
+      } else if (this.gate.available()) {
         if (node.stage === '执行') {
           if (!this.gate.locked(project)) {
             this.processQueue(project, book, node, ready);
@@ -109,6 +107,43 @@ export class Dispatcher {
     // 同一需求的预约全部保存后才启动工具，避免同步回执被后续的旧快照覆盖。
     for (const item of ready) {
       this.start(item);
+    }
+  }
+
+  public pauseChangedFiles(row: Stored) {
+
+    const { project, book } = row;
+
+    for (const job of book.jobs) {
+      if (!needsVersionCheck(job)) {
+        continue;
+      }
+
+      try {
+        const root = this.database.resolveProject(project).path;
+        requireFresh(root, job.scope, job.baseline);
+      } catch (error) {
+        const node = requiredSession(book, job.owner);
+        job.reason = errorText(error);
+
+        if (job.status === '执行中') {
+          requestStop(node, job);
+        } else {
+          if (job.status === '等待授权') {
+            const attempt = attemptFor(job);
+            attempt.approval = '文件版本已变化，旧候选已撤销';
+            attempt.approvalTime = Date.now();
+          }
+
+          if (!job.bUnreviewed) {
+            job.protectedFiles = [];
+          }
+
+          job.status = '待复核';
+        }
+
+        this.save(project, book, node, job.task.code + ' · 文件版本变化，已暂停');
+      }
     }
   }
 
@@ -204,8 +239,8 @@ export class Dispatcher {
 
   private start(item: Ticket) {
 
-    if (!this.gate.connected(item.project)) {
-      setImmediate(this.finish.bind(this), item, { status: '已暂停', text: '项目离线，未发起调用。' });
+    if (!this.gate.available()) {
+      setImmediate(this.finish.bind(this), item, { status: '已暂停', text: '后台停止派发，未发起调用。' });
     } else {
       void this.invoke(item);
     }
@@ -239,6 +274,7 @@ export class Dispatcher {
 
     const evidence: string[] = [];
     const profile = turn.profile;
+    const bHasRoot = Boolean(this.database.resolveProject(item.project).path);
     let result: Outcome;
 
     for (;;) {
@@ -251,7 +287,14 @@ export class Dispatcher {
         beforeSend: this.beforeSend.bind(this, item, evidence.length > 0), started: this.started.bind(this, item),
       };
       this.running.set(item.id, { ...item, call, controller });
-      result = await call.run(profile, projectPrompt(input, evidence, bFinal), hooks);
+
+      let prompt = '独立项目未绑定目录。仅根据提供的材料回复，不能查询文件、操作 Git 或执行工程命令。\n' + input;
+
+      if (bHasRoot) {
+        prompt = projectPrompt(input, evidence, bFinal);
+      }
+
+      result = await call.run(profile, prompt, hooks);
 
       if (result.status !== '完成') {
         break;
@@ -261,6 +304,10 @@ export class Dispatcher {
 
       if (!queries.length) {
         break;
+      }
+
+      if (!bHasRoot) {
+        throw new Error('独立项目未绑定目录，不能查询文件或 Git。');
       }
 
       if (bFinal) {
@@ -291,6 +338,11 @@ export class Dispatcher {
       }
 
       const root = this.database.resolveProject(item.project).path;
+
+      if (!root) {
+        throw new Error('独立项目未绑定目录，不能查询文件或 Git。');
+      }
+
       turn.inspections ??= [];
       turn.inspections.push([query.kind, query.path, query.text].filter(Boolean).join(' '));
       this.save(item.project, book, node, '查询项目 · ' + query.kind);
@@ -317,8 +369,8 @@ export class Dispatcher {
 
   private beforeSend(item: Ticket, bFollowUp: boolean, native: string, round: string) {
 
-    if (!this.gate.connected(item.project)) {
-      throw new Error('项目离线，未发起调用。');
+    if (!this.gate.available()) {
+      throw new Error('后台停止派发，未发起调用。');
     }
 
     const book = this.database.library.load(item.project, item.book);

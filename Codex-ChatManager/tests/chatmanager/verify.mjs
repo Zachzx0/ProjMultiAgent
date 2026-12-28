@@ -7,7 +7,7 @@ import { unzipSync } from 'fflate';
 const output = 'dist/chatmanager';
 const local = [
   'capabilities', 'recovery', 'queue', 'changes', 'crash', 'books', 'project',
-  'integration', 'lifecycle', 'studio', 'display',
+  'integration', 'lifecycle', 'studio', 'display', 'project-storage', 'multi-project', 'project-management-ui', 'background',
 ];
 const native = ['desktop', 'model-entry', 'integration', 'display', 'ide', 'project-ui', 'review-sync'];
 

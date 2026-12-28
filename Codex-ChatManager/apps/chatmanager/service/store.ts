@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { realpathSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join, normalize } from 'node:path';
+import { mkdirSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { type Edit, type Entry, type Project, idSchema } from '../../../packages/chatmanager/protocol';
 import { LibraryStore } from './library';
@@ -38,18 +38,41 @@ function localDirectory(path: string) {
   return { path: real, identity: [stats.dev, stats.ino].join('-') };
 }
 
+function createFolder(path: string, location: string) {
+
+  const parent = localDirectory(dirname(path));
+  const folder = basename(path);
+
+  if (    !folder
+      ||  /[. ]$/u.test(folder)
+      ||  /[<>:"|?*\x00-\x1f]/u.test(folder)
+      ||  /^(?:con|nul|prn|aux|com[0-9]|lpt[0-9])(?:\.|$)/iu.test(folder)) {
+    throw new Error('请填写有效的新文件夹名称。');
+  }
+
+  const target = join(parent.path, folder);
+  checkWorkspaceData(target, location);
+  mkdirSync(target);
+  return target;
+}
+
 function projectInfo(row: Record<string, unknown>): Project {
 
   const path = String(row.path);
-  return { path, name: basename(path) || path, id: String(row.id), bApproved: row.approved === 1 };
+  return { path, name: String(row.name), id: String(row.id), bApproved: row.approved === 1, bStandalone: path === '' };
 }
 
-function checkLocation(row: Record<string, unknown>) {
+function checkLocation(row: Record<string, unknown>, location: string) {
 
-  const directory = localDirectory(String(row.path));
+  if (row.path !== '') {
+    const directory = localDirectory(String(row.path));
 
-  if (directory.path !== row.path || directory.identity !== row.identity) {
-    throw new Error('项目路径已变化，请重新选择。');
+    if (    directory.path !== row.path
+        ||  directory.identity !== row.identity) {
+      throw new Error('项目路径已变化，请重新选择。');
+    }
+
+    checkWorkspaceData(directory.path, location);
   }
 }
 
@@ -100,30 +123,76 @@ export class WorkspaceStore {
     }
   }
 
-  public open(path: string, bApprove: boolean) {
+  public create(name: string, path: string, bNewFolder: boolean): Project {
 
-    const directory = localDirectory(path);
-    checkWorkspaceData(directory.path, this.directory);
-    const row = this.db.prepare('SELECT * FROM projects WHERE path=?').get(directory.path);
-    const approved = bApprove ? 1 : 0;
+    const title = name.trim();
+
+    if (!title) {
+      throw new Error('请填写项目名称。');
+    }
+
+    let folder = { path: '', identity: '' };
+
+    if (path !== '') {
+      folder = this.projectFolder(path, bNewFolder);
+    } else if (bNewFolder) {
+      throw new Error('请填写新文件夹的完整路径。');
+    }
+
+    return this.insertProject(title, folder, true);
+  }
+
+  public upgrade(id: string, path: string, bNewFolder: boolean): Project {
+
+    const project = this.approved(id);
+
+    if (!project.bStandalone) {
+      throw new Error('该项目已绑定目录，不能更换。');
+    }
+
+    const folder = this.projectFolder(path, bNewFolder);
+    const result = this.db.prepare("UPDATE projects SET path=?, identity=? WHERE id=? AND path=''")
+      .run(folder.path, folder.identity, id);
+
+    if (result.changes !== 1) {
+      throw new Error('项目状态已变化，请重新选择。');
+    }
+
+    return { ...project, path: folder.path, bStandalone: false };
+  }
+
+  public matching(path: string): Project[] {
+
+    const directory = this.projectFolder(path, false);
+    return this.projectsAt(directory);
+  }
+
+  public open(path: string, bApprove: boolean, selectedId = '') {
+
+    const directory = this.projectFolder(path, false);
+    const projects = this.projectsAt(directory, selectedId);
     let project: Project;
 
-    if (row) {
-      if (row.identity !== directory.identity) {
-        throw new Error('目录已被替换，请检查项目身份。');
+    if (projects.length > 1) {
+      throw new Error('该目录关联了多个项目，请指定要打开的项目。');
+    }
+
+    if (projects.length === 0) {
+      if (selectedId) {
+        throw new Error('所选项目与目录不匹配。');
       }
 
-      project = projectInfo(row);
-
-      if (bApprove && !project.bApproved) {
-        this.db.prepare('UPDATE projects SET approved=1 WHERE id=?').run(project.id);
-        project.bApproved = true;
-      }
+      const name = basename(directory.path) || directory.path;
+      project = this.insertProject(name, directory, bApprove);
     } else {
-      const id = randomUUID();
-      this.db.prepare('INSERT INTO projects(id,path,identity,approved) VALUES(?,?,?,?)')
-        .run(id, directory.path, directory.identity, approved);
-      project = projectInfo({ id, path: directory.path, approved });
+      [project] = projects;
+
+      if (bApprove) {
+        if (!project.bApproved) {
+          this.db.prepare('UPDATE projects SET approved=1 WHERE id=?').run(project.id);
+          project.bApproved = true;
+        }
+      }
     }
 
     return project;
@@ -137,8 +206,7 @@ export class WorkspaceStore {
       throw new Error('请先在桌面面板中确认该目录。');
     }
 
-    checkLocation(row);
-    checkWorkspaceData(String(row.path), this.directory);
+    checkLocation(row, this.directory);
     return projectInfo(row);
   }
 
@@ -150,8 +218,7 @@ export class WorkspaceStore {
       throw new Error('项目不可用。');
     }
 
-    checkLocation(row);
-    checkWorkspaceData(String(row.path), this.directory);
+    checkLocation(row, this.directory);
     return projectInfo(row);
   }
 
@@ -164,7 +231,7 @@ export class WorkspaceStore {
 
     const result: Project[] = [];
 
-    for (const row of this.db.prepare('SELECT * FROM projects ORDER BY path').all()) {
+    for (const row of this.db.prepare('SELECT * FROM projects ORDER BY path,name,id').all()) {
       const project = projectInfo(row);
 
       if (project.bApproved || active.has(project.id)) {
@@ -227,29 +294,44 @@ export class WorkspaceStore {
 
     this.db.exec('PRAGMA foreign_keys=ON');
 
-    if (schema.user_version === 0) {
-      this.createProjectTables();
-    }
-
     prepareStorage(this.db, directory, Number(schema.user_version));
   }
 
-  private createProjectTables() {
+  private projectFolder(path: string, bNewFolder: boolean) {
 
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS projects (
-        id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, identity TEXT NOT NULL,
-        approved INTEGER NOT NULL, lastChange TEXT NOT NULL DEFAULT ''
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS events (
-        project TEXT NOT NULL REFERENCES projects(id), id TEXT NOT NULL,
-        topic TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, target TEXT NOT NULL,
-        result TEXT NOT NULL, author TEXT NOT NULL, time INTEGER NOT NULL,
-        revision INTEGER NOT NULL, fingerprint TEXT NOT NULL,
-        PRIMARY KEY(project, id), UNIQUE(project, revision)
-      ) STRICT;
-      CREATE UNIQUE INDEX IF NOT EXISTS one_decision ON events(project, target) WHERE kind='decide';
-    `);
+    let target = path;
+
+    if (bNewFolder) {
+      target = createFolder(path, this.directory);
+    }
+
+    const folder = localDirectory(target);
+    checkWorkspaceData(folder.path, this.directory);
+    return folder;
+  }
+
+  private projectsAt(folder: ReturnType<typeof localDirectory>, selectedId = ''): Project[] {
+
+    const rows = this.db.prepare("SELECT * FROM projects WHERE path=? AND (?='' OR id=?) ORDER BY name,id")
+      .all(folder.path, selectedId, selectedId);
+
+    for (const row of rows) {
+      if (row.identity !== folder.identity) {
+        throw new Error('目录已被替换，请检查项目身份。');
+      }
+    }
+
+    return rows.map(projectInfo);
+  }
+
+  private insertProject(name: string, folder: ReturnType<typeof localDirectory>, bApprove: boolean): Project {
+
+    const id = randomUUID();
+    const approved = bApprove ? 1 : 0;
+    this.db.prepare('INSERT INTO projects(id,name,path,identity,approved) VALUES(?,?,?,?,?)')
+      .run(id, name, folder.path, folder.identity, approved);
+
+    return projectInfo({ id, name, path: folder.path, approved });
   }
 
   private append(project: string, author: string, edit: Edit, fingerprint: string) {
